@@ -33,57 +33,13 @@ import numpy as np
 import serial
 
 import config
-from experiments.pan_step_real import (ACCELERATION, GOAL_POSITION, GOAL_SPEED, P_GAIN,
-                                       PRESENT_POSITION, check_ready, signed)
-from experiments.stream_test_commands import ARM, check_sequence, ramp, run_order
-from so101.servo_bus import BAUDRATE, MOTORS, ServoBus, word
+from experiments.stream_test_commands import run_order
+from so101.servo_bus import (ACCELERATION, ARM, BAUDRATE, GOAL_SPEED, MOTORS, P_GAIN, ServoBus,
+                             signed, word)
+# ask/play/write_goals moved to so101/session.py (stage 3 cleanup); re-exported here.
+from so101.session import ask, check_ready, check_sequence, play, ramp, write_goals  # noqa: F401
 
 SETTLE_AT_READY_S = 2.0
-
-
-def ask(message):
-    """Wait for Enter. Returns False on Ctrl+C, so the caller can stop cleanly."""
-    try:
-        input(f"\n>>> {message} Press Enter (Ctrl+C to stop). ")
-        return True
-    except (KeyboardInterrupt, EOFError):
-        print()
-        return False
-
-
-def write_goals(bus, goal):
-    """Single-servo writes (~1 ms each, reply read). sync_write sleeps 20 ms: too slow at 30 Hz.
-    Returns the time each write finished."""
-    times = []
-    for motor, value in zip(ARM, goal):
-        bus.write(motor, GOAL_POSITION, word(int(value)))
-        times.append(time.monotonic())
-    return times
-
-
-def play(bus, schedule, t0, log):
-    """schedule: list of (t, goal, phase), t relative to t0. Reads all joints between writes
-    until the last entry's time. Last entry may have goal None (end marker)."""
-    # The schedule is checked before EVERY single-joint read (~1 ms), so a goal is written
-    # at most ~1 ms late. Checking only after reading all 6 joints would allow ~7 ms.
-    index, cycle = 0, 0
-    while index < len(schedule):
-        due_t, goal, phase = schedule[index]
-        if time.monotonic() - t0 >= due_t:
-            if goal is not None:
-                times = write_goals(bus, goal)
-                log["goal_writes"].append({"t_due": due_t, "t": [x - t0 for x in times],
-                                           "goal": list(goal), "phase": phase})
-            index += 1
-            continue
-        motor = MOTORS[cycle % len(MOTORS)]
-        cycle += 1
-        data = bus.read(motor, PRESENT_POSITION, 6)
-        s = log["samples"][str(motor)]
-        s["t"].append(time.monotonic() - t0)  # after the reply: ~0.5 ms after the servo sampled
-        s["position"].append(signed(int.from_bytes(data[0:2], "little"), 15))
-        s["speed"].append(signed(int.from_bytes(data[2:4], "little"), 15))
-        s["load"].append(signed(int.from_bytes(data[4:6], "little"), 10))
 
 
 def run_file(bus, command, previous_goal):

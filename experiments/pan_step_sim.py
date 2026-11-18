@@ -8,7 +8,6 @@ Output: outputs/pan_step_compare.png
 """
 
 import json
-import math
 
 import matplotlib
 matplotlib.use("Agg")
@@ -17,37 +16,13 @@ import mujoco
 import numpy as np
 
 import config
+# Moved to sim/arm.py (stage 3 cleanup); re-exported so old imports keep working.
+from sim.arm import COUNTS_TO_RAD, JOINT_NAMES, MODEL_PATH, counts_to_sim_angles, sim_angles_to_counts  # noqa: F401
 
-MODEL_PATH = config.ROOT / "sim" / "robotstudio_so101" / "so101.xml"
-JOINT_NAMES = ["shoulder_pan", "shoulder_lift", "elbow_flex", "wrist_flex", "wrist_roll", "gripper"]
-COUNTS_TO_RAD = 2 * math.pi / 4096
 MENAGERIE_P = 16  # the model's gains were derived for this servo P (see so101.xml)
 
 # Follower rest pose read on 2026-11-18, in raw counts. Used if no real log exists.
 DEFAULT_START_POSE = {1: 1348, 2: 836, 3: 3127, 4: 2910, 5: 2100, 6: 2181}
-
-
-def counts_to_sim_angles(pose):
-    """ASSUMPTION: sim angle 0 = middle of the calibrated range, same sign as the servo.
-    That matches LeRobot's convention, but signs are not verified against the model."""
-    calibration = json.loads(config.FOLLOWER_CALIBRATION.read_text())
-    angles = []
-    for name in JOINT_NAMES:
-        item = calibration[name]
-        middle = (item["range_min"] + item["range_max"]) / 2
-        angles.append((pose[item["id"]] - middle) * COUNTS_TO_RAD)
-    return np.array(angles)
-
-
-def sim_angles_to_counts(angles, motors=(1, 2, 3, 4, 5, 6)):
-    """Inverse of counts_to_sim_angles (same assumption). Returns {motor: raw count}."""
-    calibration = json.loads(config.FOLLOWER_CALIBRATION.read_text())
-    by_id = {item["id"]: item for item in calibration.values()}
-    counts = {}
-    for motor, angle in zip(motors, angles):
-        middle = (by_id[motor]["range_min"] + by_id[motor]["range_max"]) / 2
-        counts[motor] = int(round(middle + angle / COUNTS_TO_RAD))
-    return counts
 
 
 def simulate(start_angles, p_gain, amplitude_counts, motor=1):

@@ -38,7 +38,7 @@ import numpy as np
 
 import config
 from sim.clearance import clearance_for
-from sim.fitted_servo import MODEL_PATH
+from sim.arm import MODEL_PATH
 from sim.servo_v2 import ArmServos as ArmServosV2
 
 ACTUATED = 4                   # shoulder_pan, shoulder_lift, elbow_flex, wrist_flex

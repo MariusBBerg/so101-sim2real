@@ -16,8 +16,7 @@ import math
 import mujoco
 import numpy as np
 
-from experiments.pan_step_sim import counts_to_sim_angles
-from sim.fitted_servo import MODEL_PATH
+from sim.arm import MODEL_PATH, counts_to_sim_angles
 
 COUNTS_TO_RAD = 2 * math.pi / 4096
 

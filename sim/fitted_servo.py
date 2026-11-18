@@ -18,16 +18,15 @@ joints are untested with either mode.
 """
 
 import json
-import math
 
 import mujoco
 import numpy as np
 
 import config
+# Moved to sim/arm.py (stage 3 cleanup); re-exported so old imports keep working.
+from sim.arm import COUNTS_TO_RAD, MODEL_PATH, effective_inertia  # noqa: F401
 
-MODEL_PATH = config.ROOT / "sim" / "robotstudio_so101" / "so101.xml"
 PARAMS_PATH = config.ROOT / "sim" / "servo_params.json"  # written by experiments/servo_model.py
-COUNTS_TO_RAD = 2 * math.pi / 4096
 STALL_TORQUE = 2.94  # N*m, the force limit Menagerie uses for the STS3215
 # Friction constraint stiffness (time constant s, damping ratio). MuJoCo's default 0.02 s
 # lets the joint creep under sub-friction forces (stops ~35% too close to the goal).
@@ -37,14 +36,6 @@ FRICTION_SOLREF = (0.005, 1.0)
 
 def load_params():
     return json.loads(PARAMS_PATH.read_text())
-
-
-def effective_inertia(model, data, joint):
-    """Diagonal of the joint-space mass matrix, including rotor armature. Pose dependent."""
-    mujoco.mj_forward(model, data)
-    full = np.zeros((model.nv, model.nv))
-    mujoco.mj_fullM(model, data, full)  # MuJoCo 4 signature: (model, data, dst)
-    return full[joint, joint]
 
 
 class FittedServo:

@@ -9,7 +9,7 @@ Use implicitfast at 1 ms for parity with the stand-alone model.
 import mujoco
 import numpy as np
 
-from sim.fitted_servo import COUNTS_TO_RAD
+from sim.arm import COUNTS_TO_RAD
 from sim.servo_model_v2 import FITTED
 
 

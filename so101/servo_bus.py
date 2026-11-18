@@ -13,10 +13,27 @@ import time
 
 BAUDRATE = 1_000_000
 MOTORS = tuple(range(1, 7))  # 1 shoulder_pan ... 6 gripper
+ARM = (1, 2, 3, 4)  # the joints policies command; roll (5) and gripper (6) are held
+
+# Register addresses (Feetech STS3215)
+P_GAIN = 21
+MODE = 33
+TORQUE_ENABLE = 40
+ACCELERATION = 41
+GOAL_POSITION = 42
+GOAL_SPEED = 46
+PRESENT_POSITION = 56  # followed by present speed (58) and present load (60)
+VOLTAGE = 62
 
 
 def word(value):
     return value.to_bytes(2, "little")
+
+
+def signed(raw, sign_bit):
+    """Feetech stores signed values as sign bit + magnitude, not two's complement."""
+    magnitude = raw & ((1 << sign_bit) - 1)
+    return -magnitude if raw & (1 << sign_bit) else magnitude
 
 
 class ServoStatusError(RuntimeError):

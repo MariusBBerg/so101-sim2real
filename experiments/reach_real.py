@@ -45,15 +45,13 @@ import serial
 from stable_baselines3 import PPO
 
 import config
-from experiments.pan_step_real import (ACCELERATION, GOAL_SPEED, P_GAIN, PRESENT_POSITION,
-                                       check_ready, load_limits, signed)
-from experiments.pan_step_sim import counts_to_sim_angles, sim_angles_to_counts
-from experiments.stream_test_commands import ARM, LIMIT_MARGIN, check_sequence, ramp
-from experiments.stream_test_real import ask, play, write_goals
+from sim.arm import counts_to_sim_angles, load_limits, sim_angles_to_counts
 from sim.clearance import clearance_for, lowest_gripper_point
 from sim.reach_env import HISTORY, ReachEnv, eval_targets, tip_position
 from sim.reach_reference import Reference
-from so101.servo_bus import BAUDRATE, MOTORS, ServoBus, word
+from so101.servo_bus import (ACCELERATION, ARM, BAUDRATE, GOAL_SPEED, MOTORS, P_GAIN,
+                             PRESENT_POSITION, ServoBus, signed, word)
+from so101.session import LIMIT_MARGIN, ask, check_ready, check_sequence, play, ramp, write_goals
 
 RATE = config.REACH_CONTROL_HZ
 STEPS = round(config.REACH_EPISODE_S * RATE)          # 60 actions

@@ -19,36 +19,11 @@ import serial
 import config
 from sim.clearance import lowest_gripper_point
 from so101.servo_bus import BAUDRATE, MOTORS, ServoBus, word
-
-# Register addresses (Feetech STS3215)
-P_GAIN = 21
-MODE = 33
-ACCELERATION = 41
-GOAL_POSITION = 42
-GOAL_SPEED = 46
-PRESENT_POSITION = 56  # followed by present speed (58) and present load (60)
-VOLTAGE = 62
-
-
-def signed(raw, sign_bit):
-    """Feetech stores signed values as sign bit + magnitude, not two's complement."""
-    magnitude = raw & ((1 << sign_bit) - 1)
-    return -magnitude if raw & (1 << sign_bit) else magnitude
-
-
-def load_limits():
-    calibration = json.loads(config.FOLLOWER_CALIBRATION.read_text())
-    return {item["id"]: (item["range_min"], item["range_max"]) for item in calibration.values()}
-
-
-def check_ready(bus):
-    bus.verify_torque(0)
-    low, high = config.FOLLOWER_VOLTAGE_RANGE
-    for motor in MOTORS:
-        if not low <= bus.read(motor, VOLTAGE, 1)[0] <= high:
-            raise RuntimeError(f"Unexpected follower voltage at joint {motor}")
-        if bus.read(motor, MODE, 1) != b"\x00":
-            raise RuntimeError(f"Joint {motor} is not in position mode")
+# Moved to so101/servo_bus.py, sim/arm.py, so101/session.py (stage 3 cleanup); re-exported.
+from so101.servo_bus import (ACCELERATION, GOAL_POSITION, GOAL_SPEED, MODE, P_GAIN,  # noqa: F401
+                             PRESENT_POSITION, VOLTAGE, signed)
+from sim.arm import load_limits  # noqa: F401
+from so101.session import check_ready  # noqa: F401
 
 
 def run_step(bus, motor, commanded_start, p_gain, amplitude):

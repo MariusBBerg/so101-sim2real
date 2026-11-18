@@ -19,17 +19,20 @@
 | `config.py` | Ports, calibration paths, speed/safety limits, experiment settings. Edit settings here. |
 | `calibration/` | LeRobot-format calibrations for both arms (from `goated`, 2026-11-18). |
 | `so101/servo_bus.py` | Minimal Feetech STS3215 serial driver. Note: writing a goal switches torque on. |
+| `so101/session.py` | Building blocks for real-arm sessions: readiness check, prompts, clearance screening, ramps, 30 Hz goal loop. |
 | `so101/teleop.py` | Leader → follower teleoperation, all six joints. |
 | `so101/inspect_arm.py`, `which_motor.py`, `pose_check.py` | Read-only: servo settings; which ID a joint is; render the current pose in sim. |
+| `sim/arm.py` | Model path, joint names, counts ↔ sim angles (original mapping), calibrated ranges, joint inertia. |
 | `sim/robotstudio_so101/` | MuJoCo Menagerie SO-101 model (pinned commit, hashes in `manifest.json`). |
 | `sim/servo_v2.py`, `servo_model_v2.py`, `servo_v2_stream.py` | **Current servo model (v2)**, MuJoCo controller for all 6 joints. Notes: `notes/servo_model_v2.md`. |
 | `sim/reach_env.py`, `reach_reference.py` | Stage 3 reaching env (stock or v2 actuators) and the non-learned reference controller. |
 | `sim/clearance.py` | Lowest gripper point (mesh vertices): the 5 cm safety rule for every real-arm script. |
 | `sim/kinematic_mapping.py` | Calibrated counts → angles (opt-in; most code still uses `experiments/pan_step_sim.counts_to_sim_angles`). |
 | `sim/fitted_servo.py`, `servo_params.json` | Servo model **v1** (historical; still used by the old exp 3–8 analyses). |
-| `experiments/` | Real-arm scripts, fits, predictions, scoring. Which script belongs to which experiment: see below. |
+| `experiments/` | Real-arm scripts, fits, predictions, scoring (flat files = stage 1–3; new projects in `experiments/<project>/`). See below. |
 | `policies/` | Trained exp 9 policies (`stock_delta`, `fitted_delta`) with `results.json` (gates, selected seed). |
 | `data/` | Raw real-arm measurements and frozen predictions (tracked). `outputs/` holds regenerable plots (ignored). |
+| `CLAUDE.md` | Rules for every Claude session here: safety, pre-registration, layout, git. |
 | `notes/` | Pre-registrations and model notes. `plans/` project designs. `STRATEGY.md` long term. |
 
 ### Scripts by experiment

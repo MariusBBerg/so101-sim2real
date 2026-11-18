@@ -16,9 +16,8 @@ import PIL.Image
 import serial
 
 import config
-from experiments.pan_step_sim import JOINT_NAMES, counts_to_sim_angles
+from sim.arm import JOINT_NAMES, MODEL_PATH, counts_to_sim_angles, effective_inertia
 from sim.clearance import lowest_gripper_point
-from sim.fitted_servo import MODEL_PATH, effective_inertia
 from so101.servo_bus import BAUDRATE, ServoBus
 
 REST_POSE_INERTIA = 0.03002

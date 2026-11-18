@@ -28,20 +28,16 @@ Output: data/stream_test/commands/<batch>/*.json
 """
 
 import json
-import math
 
 import numpy as np
 
 import config
-from experiments.pan_step_sim import counts_to_sim_angles, sim_angles_to_counts
-from experiments.pan_step_real import load_limits
-from sim.clearance import lowest_gripper_point
+from experiments.pan_step_sim import sim_angles_to_counts
 from sim.reach_env import ReachEnv, sample_target, tip_position
+# Moved to so101/session.py (stage 3 cleanup); re-exported so old imports keep working.
+from so101.session import ARM, HALF_COUNT_DEG, LIMIT_MARGIN, check_sequence, ramp  # noqa: F401
 
 RATE = config.REACH_CONTROL_HZ
-ARM = (1, 2, 3, 4)
-LIMIT_MARGIN = 50  # counts from the calibrated range ends, as pan_step_real
-HALF_COUNT_DEG = 0.5 * 360 / 4096  # rounding a goal to whole counts moves it this much at most
 
 
 def ready_counts():
@@ -52,41 +48,6 @@ def sim_hold_roll_gripper():
     """Roll and gripper as the sim holds them. Gripper mapping is wrong, so this is only
     approximate; the real script re-checks with the real readings."""
     return sim_angles_to_counts(np.radians(config.REACH_HOLD_ROLL_GRIPPER), (5, 6))
-
-
-def check_sequence(poses, hold56):
-    """Safety checks for a list of 4-motor goal poses (counts), including the straight
-    joint-space path between consecutive poses. Returns (lowest gripper point m, problems)."""
-    limits = load_limits()
-    box = np.array(config.REACH_GOAL_BOX)
-    problems, lowest = [], np.inf
-    for i, pose in enumerate(poses):
-        angles = np.degrees(counts_to_sim_angles({**dict(zip(ARM, pose)), **hold56}))[:4]
-        for motor, count, angle, (low, high) in zip(ARM, pose, angles, box):
-            lo, hi = limits[motor]
-            if not lo + LIMIT_MARGIN <= count <= hi - LIMIT_MARGIN:
-                problems.append(f"pose {i}: motor {motor} = {count} outside calibrated range")
-            if not low - HALF_COUNT_DEG <= angle <= high + HALF_COUNT_DEG:  # goals are rounded to counts
-                problems.append(f"pose {i}: motor {motor} = {angle:.1f} deg outside REACH_GOAL_BOX")
-    for i in range(len(poses)):
-        previous = poses[i - 1] if i > 0 else poses[i]
-        for f in np.linspace(0, 1, config.STREAM_PATH_CHECK_POINTS):
-            point = np.round((1 - f) * np.array(previous) + f * np.array(poses[i])).astype(int)
-            z, _ = lowest_gripper_point({**dict(zip(ARM, point.tolist())), **hold56})
-            lowest = min(lowest, z)
-    if lowest < config.MIN_CLEARANCE_M:
-        problems.append(f"gripper comes to {lowest * 100:.1f} cm of the table "
-                        f"(minimum {config.MIN_CLEARANCE_M * 100:.0f} cm)")
-    return lowest, problems
-
-
-def ramp(from_goal, to_goal):
-    """Slow straight move between tests at STREAM_RAMP_COUNTS_PER_S (fastest joint), one goal
-    per control step, ending exactly at to_goal. Deterministic, so a model can replay it."""
-    from_goal, to_goal = np.array(from_goal), np.array(to_goal)
-    steps = math.ceil(np.max(np.abs(to_goal - from_goal)) / (config.STREAM_RAMP_COUNTS_PER_S / RATE))
-    return [np.round(from_goal + (to_goal - from_goal) * (k + 1) / steps).astype(int).tolist()
-            for k in range(steps)]
 
 
 def run_order():

@@ -10,8 +10,7 @@ import math
 import mujoco
 import numpy as np
 
-from experiments.pan_step_sim import counts_to_sim_angles
-from sim.fitted_servo import COUNTS_TO_RAD, MODEL_PATH, effective_inertia
+from sim.arm import COUNTS_TO_RAD, MODEL_PATH, counts_to_sim_angles, effective_inertia
 
 DT = 0.001  # s, integration interval
 
