@@ -10,6 +10,7 @@ known to be wrong (maps to ~-54 deg, outside -10..100), which put an impossibly 
 below the real gripper (2026-11-18: sim said 4.5 cm, real gripper was 10-15 cm up).
 """
 
+import functools
 import math
 
 import mujoco
@@ -34,11 +35,17 @@ def _gripper_geoms(model):
     return [g for g in range(model.ngeom) if model.geom_bodyid[g] in bodies]
 
 
+@functools.cache
+def _model_and_data():
+    """Loaded once: stream_test_real checks thousands of poses. Read-only use."""
+    model = mujoco.MjModel.from_xml_path(str(MODEL_PATH))
+    return model, mujoco.MjData(model)
+
+
 def lowest_gripper_point(pose_counts, motor=None, delta_counts=0):
     """Lowest point (m) of the gripper's bounding boxes, optionally with one motor moved,
     plus the torque gravity applies to that motor (N*m, + = pulls toward increasing counts)."""
-    model = mujoco.MjModel.from_xml_path(str(MODEL_PATH))
-    data = mujoco.MjData(model)
+    model, data = _model_and_data()
     angles = counts_to_sim_angles(pose_counts)
     if motor is not None:
         angles[motor - 1] += delta_counts * COUNTS_TO_RAD

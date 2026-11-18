@@ -156,8 +156,11 @@ class ReachEnv(gym.Env):
                 self.delay = self.params["delay_s"]
                 self.servos.friction_scale = np.ones(6)
 
-        start = np.radians(config.REACH_READY_POSE) + rng.uniform(
-            -1, 1, ACTUATED) * np.radians(config.REACH_START_NOISE)
+        if options and "start" in options:  # explicit start (rad), e.g. a real reading
+            start = np.asarray(options["start"], dtype=float)
+        else:
+            start = np.radians(config.REACH_READY_POSE) + rng.uniform(
+                -1, 1, ACTUATED) * np.radians(config.REACH_START_NOISE)
         start_tip = tip_position(self.model, self.scratch, start)
         if options and "target" in options:
             self.target = np.asarray(options["target"], dtype=float)

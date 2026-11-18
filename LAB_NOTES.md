@@ -2,6 +2,53 @@
 
 Prediction first, then result. Newest entry at the top.
 
+## 2026-11-18 — Exp 11: streamed-goal test (servo models under 30 Hz goal streams) — SETUP
+
+**Why.** Exp 9 change 1: v1 and v2 were fitted/tested only on steps from a resting command. A
+policy changes the goal every 33 ms, mostly mid-motion. This test checks both models there,
+before exp 9 variant (b) is trained on v2.
+
+**Batch 1: FROZEN (command files committed, predictions pending).** `data/stream_test/commands/batch1/`,
+12 files from `experiments/stream_test_commands.py`. Start = exp 9 ready pose (motors 1–4 =
+1522, 1311, 2700, 2789 counts). One joint moves, the others hold. Per joint, amplitude A = 300
+counts (pan +300; lift, elbow, wrist −300, because moving toward the table from the ready
+pose fails the 5 cm clearance):
+- `ramp`: +A over 1.0 s, hold 1.0 s, back over 0.5 s.
+- `reversal`: step +A, step back to 0 after 0.2 s (mid-motion).
+- `change`: step +A/2, change to +A after 0.167 s (mid-motion), hold 1.5 s, step back.
+Each file: pre-hold 1.0 s at the start, goals[k] sent at k/30 s, post-hold 1.0 s.
+
+**Deviation from the plan: no seed-0 policy rollouts in batch 1.** Planned: 4 rollouts of the
+exp 9 stock seed-0 policy. All rollouts failed the clearance check, even for a target 17 cm
+up, while the sim reported no table contact. Cause: the policy **chatters**. While holding,
+its pan goal alternates −65° / ~−15° on every step while the joint sits at −43.5°.
+Last-second goal std per joint: 25.5 / 16.0 / 20.6 / 14.1°, actual: 0.2 / 2.1 / 2.6 / 2.9°.
+The stiff, force-limited stock actuator averages the 30 Hz square wave (like PWM): a stock-sim
+exploit. On the real arm it would shake the joints, and its goals point into the table. Policy
+streams therefore come only from batch 2.
+
+**Batch 2 (later, separately frozen):** 4 rollouts of the delta-action policy (exp 9 training
+fix) once it passes its gate, targets from seed 7 (not the exp 9 eval seed 2026).
+
+**Real protocol** (`experiments/stream_test_real.py`, runs all batches in one session; not run
+yet). The user holds the arm near the ready pose (within 300 counts). Before torque on, every
+commanded pose and the paths between them are checked: calibrated range (±50), `REACH_GOAL_BOX`,
+gripper ≥ 5 cm above the table in sim, with roll and gripper at their real readings. Then
+torque on (goal = held pose); P = 16 on motors 1–4; acceleration and goal speed registers 0. Roll and
+gripper are never commanded. Slow ramp (200 counts/s) to the ready pose, settle 2 s. Then per
+file (Enter between files): ramp from the previous goal to the start (empty within batch 1),
+pre-hold, stream, post-hold. All 6 joints logged (position, speed, load, ~150–250 samples/s
+per joint), every goal write with its time; time 0 = goals[0]. Each log stores the command
+file's SHA-256. Dry run against an emulated servo bus: writes ~1 ms late on average, roll and
+gripper never written, torque off and settings restored at the end.
+
+**Predictions: pending.** The model agent freezes v1 and v2 predictions for these exact files
+(digest-checked) and the scoring rule before the arm session.
+
+**Limits.** One pose, one direction of first motion for lift/elbow/wrist (upward). The ready
+pose clears the table by only 5.3 cm in sim (limit 5), and the wrist mapping is ~10° off, so
+the real margin is uncertain: keep a hand near the arm.
+
 ## 2026-11-18 — Arm session (b): servo model v2 test, and exp 10 (shoulder_lift holding)
 
 Pre-registered before any data (plan below, unchanged). Presets in `config.py` (`STEP_PRESET`).
@@ -110,6 +157,15 @@ Written before any training. Design: `plans/stage3_reach.md`. Env: `sim/reach_en
    Jacobian (integral action on the FK error). Gain k chosen in the v2 sim before any real
    trial. Run on the same 20 real targets. **Descriptive only, not part of the decision
    rule.** It tells us whether this task needs RL at all.
+
+**Reference development (old fitted model v1, sanity check only; the gain is chosen in v2).**
+`sim/reach_reference.py`. First version integrated during the whole reach: worse than open
+loop even in the stock sim (integrator windup: the 10–20 cm reach error piled up in the goal).
+Claude's bug. Fixed with an anti-windup gate (integrate only within 3 cm). Then, 100 targets,
+1 cm success: stock 99% at every gain; v1 + randomization: gain 0 → 38%, **0.1 → 86%**,
+0.2 → 40%, 0.3 → 8%, 0.5 → 1% (higher gains limit-cycle against friction with the delay).
+So in the v1 sim a 20-line controller nearly solves the task. If v2 shows the same, the
+learned policies must beat this reference to show that RL adds anything here.
 
 **Task.** Tip (site `gripperframe`) to a target within 1 s, then stay within 1 cm until 2 s.
 Start: ready pose (pan, lift, elbow, wrist_flex) = (0, −60, 60, 60)°, ±3° noise, held 0.5 s

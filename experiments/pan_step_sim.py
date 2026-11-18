@@ -39,6 +39,17 @@ def counts_to_sim_angles(pose):
     return np.array(angles)
 
 
+def sim_angles_to_counts(angles, motors=(1, 2, 3, 4, 5, 6)):
+    """Inverse of counts_to_sim_angles (same assumption). Returns {motor: raw count}."""
+    calibration = json.loads(config.FOLLOWER_CALIBRATION.read_text())
+    by_id = {item["id"]: item for item in calibration.values()}
+    counts = {}
+    for motor, angle in zip(motors, angles):
+        middle = (by_id[motor]["range_min"] + by_id[motor]["range_max"]) / 2
+        counts[motor] = int(round(middle + angle / COUNTS_TO_RAD))
+    return counts
+
+
 def simulate(start_angles, p_gain, amplitude_counts, motor=1):
     model = mujoco.MjModel.from_xml_path(str(MODEL_PATH))
     model.opt.timestep = config.SIM_TIMESTEP

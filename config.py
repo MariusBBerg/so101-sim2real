@@ -95,3 +95,27 @@ TRAIN_ENVS = 8                 # parallel envs (processes)
 TRAIN_EVAL_EPISODES = 200      # fresh targets for seed selection, in the policy's own sim
 TRAIN_EVAL_SEED_OFFSET = 100_000  # episode seeds for evaluation, disjoint from training
 POLICY_DIR = ROOT / "policies"    # trained policies (tracked: the real-arm policy must be kept)
+
+# Streamed-goal test (before training exp 9 variant (b)): does the servo model hold up when the
+# goal changes every 33 ms? Commands: experiments/stream_test_commands.py; real run:
+# experiments/stream_test_real.py. Both v1 and v2 predictions are frozen before the real run.
+STREAM_DIR = DATA_DIR / "stream_test"
+STREAM_COMMAND_DIR = STREAM_DIR / "commands"   # commands/<batch>/<test>.json (tracked, frozen)
+STREAM_REAL_DIR = STREAM_DIR / "real"           # real/<batch>/<test>.json (real-arm logs)
+# Batches are generated (and frozen) separately; the real script runs all of them in one session.
+#   synthetic: include the synthetic per-joint signals. policy: policies/<name> to roll out.
+STREAM_BATCHES = {
+    # Seed-0 rollouts were planned here but dropped: that policy chatters (goals jump +-25 deg
+    # every step, LAB_NOTES exp 11) and its goals fail the clearance check.
+    "batch1": {"synthetic": True, "policy": None},
+    "batch2": {"synthetic": False, "policy": "stock_delta"},   # delta-action policy (once it passes)
+}
+STREAM_GENERATE_BATCH = "batch1"  # which batch experiments.stream_test_commands writes
+STREAM_POLICY_TARGET_SEED = 7     # NOT the exp 9 eval seed: keep stream data apart from eval targets
+STREAM_POLICY_ROLLOUTS = 4
+STREAM_STEP_COUNTS = 300          # synthetic signal size, counts (26 degrees)
+STREAM_PRE_HOLD_S = 1.0           # at the start pose, before the stream (gravity sag settles)
+STREAM_POST_HOLD_S = 1.0          # at the last goal, after the stream
+STREAM_RAMP_COUNTS_PER_S = 200    # slow move between tests (not part of the test)
+STREAM_MAX_FROM_READY = 300       # counts: the held start pose must be this close to the ready pose
+STREAM_PATH_CHECK_POINTS = 5      # clearance checked at this many points between consecutive goals

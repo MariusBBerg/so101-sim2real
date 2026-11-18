@@ -1,0 +1,20 @@
+{
+  "variant": "stock",
+  "settings": {
+    "actuator": "stock",
+    "randomize": false
+  },
+  "steps": 3000000,
+  "seeds": {
+    "0": {
+      "mean_window_distance_m": 0.00787948918284093,
+      "success_1cm": 0.025,
+      "success_2cm": 0.9,
+      "table_touches": 0,
+      "episodes": 200,
+      "train_minutes": 13.0
+    }
+  },
+  "selected_seed": 0,
+  "status": "stopped during seed 1: seed 0 failed the 80% gate (exp 9). Absolute-goal actions; superseded."
+}
