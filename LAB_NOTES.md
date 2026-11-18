@@ -2,6 +2,28 @@
 
 Prediction first, then result. Newest entry at the top.
 
+## 2026-11-18 — Throw F2 (calibration, not a test): gripper release delay, no ball
+
+`experiments/throw/f2_gripper_real.py`, logs in `data/throw_f2/real/` (10 runs), analysis
+`experiments/throw/f2_analyze.py`. The arm was held at (lift 0, elbow −60, wrist 40), and only the
+gripper moved: from 2379 (jaws touching the 40 mm ball) to an open goal. Gripper P 32, torque
+limit 1000 (unchanged), acceleration and goal speed 0. Jaw gap vs count measured by hand
+(`config.THROW_GRIPPER_GAP_POINTS`; strips make 3260 a hard stop). "Ball free" = 2550 (~6 cm).
+
+| open goal | delay to 2550 | std | dead time (10 counts) | v2 reference alone |
+|---|---|---|---|---|
+| 2600 | 309.7 ms | 0.5 ms | 96.5 ± 7.9 ms | 274 ms |
+| 3200 | 288.1 ms | 0.4 ms | 98.3 ± 0.7 ms | 256 ms |
+
+- Repeatable to < 1 ms: a fixed delay the policy can learn. Earlier I estimated that 5 ms of
+  jitter costs ~3 cm of landing error; this is far below that.
+- A far goal clears 22 ms sooner (v2's reference profile predicted 18 ms). The throw should command 3200.
+- Real ≈ v2 reference + 32–36 ms (looks like tracking lag; the gripper was never fitted). For
+  the sim: replay the measured jaw curve, or fit v2 to these 10 runs.
+- Consequence: "open" must be sent ~290 ms before release, about when the swing starts. Then the
+  ball sits loose (gap 4 → 6 cm) for ~190 ms during the swing. Not yet measured: does it
+  stay against the trailing jaw while the arm accelerates?
+
 ## 2026-11-18 — Throw F1 RESULT: no speed ceiling; v2 holds up to ~230°/s; throw range is worth it
 
 12/12 runs, `data/throw_f1/real/`, all inside the screened envelope, no faults, supply
