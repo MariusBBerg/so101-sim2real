@@ -59,9 +59,9 @@ def oracle(actuator, randomize, episodes=200):
     successes, touched, final, reach_time = 0, 0, [], []
     for ep in range(episodes):
         env.reset(seed=ep)
-        action = env._goal_to_action(env.target_q)
         first_inside = None
         while True:
+            action = env.action_for_goal(env.target_q)
             _, _, terminated, truncated, info = env.step(action)
             if first_inside is None and info["distance"] <= 0.01:
                 first_inside = env.step_count / 30
@@ -90,12 +90,12 @@ def main():
           f"final {a[-1]:.1f} vs {c[-1]:.1f}")
 
     print("3. Gymnasium check_env")
-    for actuator in ("stock", "fitted"):
-        check_env(ReachEnv(**config.REACH_VARIANTS[actuator]), skip_render_check=True)
-        print(f"  {actuator}: OK")
+    for variant in config.REACH_VARIANTS:
+        check_env(ReachEnv(**config.REACH_VARIANTS[variant]), skip_render_check=True)
+        print(f"  {variant}: OK")
 
     print("4. Speed")
-    for actuator in ("stock", "fitted"):
+    for actuator in ("stock_delta", "fitted_delta"):
         env = ReachEnv(**config.REACH_VARIANTS[actuator])
         env.reset(seed=0)
         n, start = 0, time.perf_counter()

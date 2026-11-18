@@ -14,7 +14,9 @@ Observation (float32, 26 values):
   the last 3 goals sent (rad, 12 values: the policy must know what is still "in flight"
   during the ~74 ms delay), target xyz (m), target minus tip xyz (m, tip from forward
   kinematics of q, which the real arm can compute the same way).
-Action: 4 values in [-1, 1], mapped linearly to config.REACH_GOAL_BOX.
+Action: 4 values in [-1, 1]. "absolute": mapped linearly to config.REACH_GOAL_BOX (original exp 9;
+the trained policy chattered, exp 11). "delta": goal += action * REACH_DELTA_MAX_DEG, clipped to
+the box (exp 9 change 5). The reward's action-rate term then penalizes changes in goal speed.
 
 Reward per step (all positive, so ending an episode early never pays):
   1 - tanh(d / 0.15)          coarse: pulls from far away
@@ -93,9 +95,14 @@ def eval_targets(n=20, seed=config.REACH_EVAL_SEED):
 class ReachEnv(gym.Env):
     metadata = {"render_modes": []}
 
-    def __init__(self, actuator, randomize):
+    def __init__(self, actuator, randomize, action="absolute"):
+        # action defaults to "absolute" only so the original exp 9 policy (seed 0) still loads.
         if actuator not in ("stock", "fitted"):
             raise ValueError(f"Unknown actuator: {actuator}")
+        if action not in ("absolute", "delta"):
+            raise ValueError(f"Unknown action mode: {action}")
+        self.action_mode = action
+        self.delta_max = np.radians(config.REACH_DELTA_MAX_DEG)
         self.actuator = actuator
         self.randomize = randomize
         self.model = build_model()
@@ -183,14 +190,19 @@ class ReachEnv(gym.Env):
         self.sent = [(-1.0, goal6.copy())]  # the hold goal has long been active
 
         self.goal_history = [start.copy() for _ in range(HISTORY)]
-        self.prev_action = self._goal_to_action(start)
+        self.goal = start.copy()
+        self.prev_action = self.action_for_goal(start)
         self.step_count = 0
         self.in_window = True  # stays True while every step since success_from_step is <= 1 cm
         return self._observation(), {"target": self.target.copy()}
 
     def step(self, action):
         action = np.clip(np.asarray(action, dtype=float), -1.0, 1.0)
-        goal = self.goal_low + (action + 1.0) / 2.0 * (self.goal_high - self.goal_low)
+        if self.action_mode == "absolute":
+            goal = self.goal_low + (action + 1.0) / 2.0 * (self.goal_high - self.goal_low)
+        else:  # delta: change relative to the last goal
+            goal = np.clip(self.goal + action * self.delta_max, self.goal_low, self.goal_high)
+        self.goal = goal
         self._run(np.concatenate([goal, self.hold]), config.REACH_PHYSICS_STEPS)
         self.goal_history = self.goal_history[1:] + [goal]
         self.step_count += 1
@@ -213,8 +225,11 @@ class ReachEnv(gym.Env):
 
     # ---- helpers ----
 
-    def _goal_to_action(self, goal):
-        return 2.0 * (goal - self.goal_low) / (self.goal_high - self.goal_low) - 1.0
+    def action_for_goal(self, goal):
+        """The action that commands `goal` (delta mode: as close as one step allows)."""
+        if self.action_mode == "absolute":
+            return 2.0 * (goal - self.goal_low) / (self.goal_high - self.goal_low) - 1.0
+        return np.clip((goal - self.goal) / self.delta_max, -1.0, 1.0)
 
     def _tip(self):
         return self.data.site("gripperframe").xpos.copy()

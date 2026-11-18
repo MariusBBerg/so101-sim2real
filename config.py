@@ -60,10 +60,15 @@ SIM_TIMESTEP = 0.001           # finer than the model's 5 ms, to resolve the ste
 # Stage 3: fast reaching (plans/stage3_reach.md, sim/reach_env.py). Angles in degrees.
 # The two pre-registered variants (LAB_NOTES exp 9). "fitted" switches to servo model v2 once
 # sim/servo_v2.py is merged; do not train it before that.
+#   action "absolute": action = goal in REACH_GOAL_BOX. "delta": goal += action * REACH_DELTA_MAX_DEG.
 REACH_VARIANTS = {
-    "stock": {"actuator": "stock", "randomize": False},    # Menagerie actuators, no delay
-    "fitted": {"actuator": "fitted", "randomize": True},   # fitted servo + randomization
+    "stock": {"actuator": "stock", "randomize": False, "action": "absolute"},  # original, failed gate (seed 0)
+    "stock_delta": {"actuator": "stock", "randomize": False, "action": "delta"},    # (a) after change 5
+    "fitted_delta": {"actuator": "fitted", "randomize": True, "action": "delta"},   # (b), after v2 merge
 }
+REACH_DELTA_MAX_DEG = 6.0      # goal change per step at |action| = 1: 180 deg/s, ~1.5x the real
+                               # servo's top speed (~123 deg/s), so some overdrive is possible
+REACH_CHATTER_GATE_DEG = 1.0   # gate: mean over episodes of the largest per-joint goal std, 1-2 s
 REACH_P_GAIN = 16              # servo P on every joint. Menagerie's stock gains assume 16
 REACH_CONTROL_HZ = 30          # policy rate, like teleop
 REACH_PHYSICS_STEPS = 20       # physics steps per control step -> timestep 1/600 s
@@ -88,7 +93,7 @@ REACH_RAND_OBS_NOISE_COUNTS = 1.0       # Gaussian sigma on observed joint posit
 REACH_EVAL_SEED = 2026                  # fixed seed -> the same 20 targets on the real arm
 
 # Stage 3 training (experiments/train_reach.py). PPO with stable-baselines3 defaults.
-TRAIN_VARIANT = "stock"        # which REACH_VARIANTS entry to train
+TRAIN_VARIANT = "stock_delta"  # which REACH_VARIANTS entry to train
 TRAIN_SEEDS = (0, 1, 2)
 TRAIN_STEPS = 3_000_000        # env steps per seed
 TRAIN_ENVS = 8                 # parallel envs (processes)

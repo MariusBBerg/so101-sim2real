@@ -167,6 +167,35 @@ Claude's bug. Fixed with an anti-windup gate (integrate only within 3 cm). Then,
 So in the v1 sim a 20-line controller nearly solves the task. If v2 shows the same, the
 learned policies must beat this reference to show that RL adds anything here.
 
+**Training (a), first attempt: FAILED the 80% gate (sim only, no real trial).** Absolute-goal
+actions, PPO defaults, 3M steps. Seed 0: 2.5% at 1 cm, 90% at 2 cm, mean distance over 1–2 s
+0.79 cm, in the stock sim where the IK oracle gets 94–99%. Stopped during seed 1 to free the CPU,
+so only seed 0 exists (`policies/stock/`); the seed-to-seed spread of this setup is unknown.
+Diagnosis: (1) exploration noise std 0.12 in action units ≈ 8° of goal, against ~2° needed
+precision; (2) worse, the deterministic policy **chatters**: goals jump up to ±25° every step
+while the joints sit still (exp 11 has the numbers). The stiff stock actuator averages this like
+PWM, a stock-sim exploit that would shake the real arm. Chatter metric (below) for seed 0: 24.4°.
+
+**Change 5 (2026-11-18, before any real trial): delta actions + chatter gate.**
+- Action = change of goal: goal += action · 6°, clipped to `REACH_GOAL_BOX`. 6°/step = 180°/s,
+  ~1.5x the real servo's top speed (~123°/s), so some overdrive stays possible. Noise std
+  0.12 → ~0.7° of goal. Everything else unchanged (reward, PPO defaults, 3M steps, 3 seeds).
+  With deltas, the existing action-rate penalty penalizes changes in goal speed.
+  Check: the IK oracle through delta actions still gets 98% (50 targets, stock sim).
+  Same action scheme for (a) and (b). Variants are now `stock_delta` and `fitted_delta`.
+- **Chatter gate (new, before the 80% gate):** chatter = per episode, the largest per-joint std
+  of the goal over 1–2 s, averaged over the 200 eval episodes. Must be ≤ 1.0°. Seed selection:
+  lowest mean distance among seeds that pass. A policy that compensates sag holds a constant
+  offset goal (std ≈ 0), so the gate does not punish holding compensation.
+- **Why delta first, not a residual on IK.** A residual (goal = IK(target) + small learned
+  correction) would make training easy, but the policy would then have the same structure as
+  the closed-loop reference (IK + integral correction). "RL vs reference" would shrink to
+  "learned correction vs hand-tuned integral", and the policy could not command far past
+  the IK goal (no overdrive). Delta actions keep RL learning the whole controller, so the
+  reference comparison asks the bigger question: does RL from scratch at least match a simple
+  controller? Residual is the fallback if delta fails its gates; if used, this caveat goes
+  into the result.
+
 **Task.** Tip (site `gripperframe`) to a target within 1 s, then stay within 1 cm until 2 s.
 Start: ready pose (pan, lift, elbow, wrist_flex) = (0, −60, 60, 60)°, ±3° noise, held 0.5 s
 first. 30 Hz absolute joint goals for 4 joints; wrist_roll and gripper held. Servo P = 16 on

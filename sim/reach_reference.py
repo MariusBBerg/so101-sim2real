@@ -66,6 +66,6 @@ class Reference:
         if self.gain > 0:
             tip, jac = tip_and_jacobian(self.env.model, self.data, q_read)
             if np.linalg.norm(self.target - tip) > INTEGRATE_WITHIN:
-                return self.env._goal_to_action(self.goal)
+                return self.env.action_for_goal(self.goal)
             self.goal = self._clip(self.goal + self.gain * dls_step(jac, self.target - tip))
-        return self.env._goal_to_action(self.goal)
+        return self.env.action_for_goal(self.goal)
