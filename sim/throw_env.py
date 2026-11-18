@@ -1,0 +1,172 @@
+"""Gym env for the throw: land the ball at a target distance (x, straight ahead, y = 0).
+
+Provisional choices (plans/throw.md, 2026-11-18, for review):
+- Start: throw A's wind-up pose (LAB_NOTES Throw F3), wrist roll 90 deg. The ball is seated
+  once per env (2.5 s of sim, as ThrowSim) and that state is restored each episode.
+- Action (CONTROL_HZ): 3 goal deltas for lift, elbow, wrist (x MAX_DELTA_COUNTS) + 1 open
+  signal (> 0 opens the gripper to OPEN_GOAL_COUNT; latched). Pan and roll are held.
+- Episode: CONTROL_S of control; then the last goals are held until the ball lands (or
+  FLIGHT_S passes). Terminal reward from the landing distance d to the target:
+  exp(-d / 3 cm) + 0.5 exp(-d / 10 cm), ONLY for a throw (leaves >= 10 deg upward, >= 15 cm
+  of flight); a drop gets DROP_REWARD. Without that, carrying the ball over the target and
+  dropping it would be the easy optimum (reach ~40 cm > targets). Small penalty on action changes.
+- Failure (reward -1, episode ends): gripper < MIN_CLEARANCE_M above the table, ball touches
+  the arm (not the jaws) after leaving the jaws, or the ball never lands. Released = no jaw
+  contact for RELEASE_MS; touching the jaws again (ball loose in the open hand) cancels it. Goals stay in the calibrated ranges.
+- Randomized per episode: jaw friction, servo acceleration, joint friction, observation noise,
+  target x in TARGET_X.
+"""
+
+import dataclasses
+import json
+import math
+
+import gymnasium as gym
+import mujoco
+import numpy as np
+
+import config
+from sim.arm import COUNTS_TO_RAD, load_limits
+from sim.servo_model_v2 import FITTED
+from sim.servo_v2 import ArmServos
+from sim.throw_model import counts_to_angles
+from sim.throw_sim import OPEN_GOAL_COUNT, SQUEEZE_COUNT, ThrowSim
+from so101.session import LIMIT_MARGIN
+
+CONTROL_HZ = 30
+PHYSICS_PER_CONTROL = 33           # 1 ms steps: 30.3 Hz
+CONTROL_S = 1.2
+FLIGHT_S = 1.5
+MAX_DELTA_COUNTS = 114             # 10 deg per step = ~300 deg/s, above the measured ~230
+TARGET_X = (0.25, 0.38)
+RAND_JAW_FRICTION = (0.6, 1.5)
+RAND_ACCELERATION = (0.95, 1.05)
+RAND_JOINT_FRICTION = config.REACH_RAND_FRICTION
+OBS_NOISE_COUNTS = config.REACH_RAND_OBS_NOISE_COUNTS
+ACTION_RATE_PENALTY = 0.02
+ARM = (2, 3, 4)                    # motors the policy moves
+RELEASE_MS = 20                    # no jaw contact this long (1 ms steps) = released
+MIN_RELEASE_ANGLE_DEG = 10         # a throw, not a drop (same definition as throw A) ...
+MIN_FLIGHT_M = 0.15                # ... the ball leaves upward and flies >= 15 cm
+DROP_REWARD = -0.5                 # carried and dropped: better than a crash, worse than any throw
+CLEARANCE_EVERY = 5                # physics steps between clearance checks (< 1.5 cm of motion)
+
+
+class ThrowEnv(gym.Env):
+    def __init__(self, start=None, randomize=True):
+        if start is None:
+            forecast = json.loads((config.ROOT / "data" / "throw_f3" / "forecast.json").read_text())
+            start = {int(k): v for k, v in forecast["throw"]["start"].items()}
+        self.start = dict(start)
+        self.randomize = randomize
+        self.sim = ThrowSim()
+        m = self.model = self.sim.model
+        self.data = self.sim.data
+        # Seat the ball once: a 0.01 s "throw" that goes nowhere ends right after the settle.
+        r = self.sim.run(self.start, {k: self.start[k] for k in (1, 2, 3, 4)}, 10.0, duration=0.001)
+        if not r["ok"]:
+            raise RuntimeError("ball not held at the start pose")
+        self.seated = mujoco.MjData(m)
+        mujoco.mj_copyData(self.seated, m, self.data)
+        self.base_jaw_friction = m.geom_friction[:, 0].copy()
+        self.jaw_geoms = [g for g in range(m.ngeom) if m.geom_bodyid[g] in self.sim.gripper_bodies]
+        self.other_arm = self.sim.arm_bodies - self.sim.gripper_bodies
+        limits = load_limits()
+        self.low = np.array([limits[k][0] + LIMIT_MARGIN for k in ARM], float)
+        self.high = np.array([limits[k][1] - LIMIT_MARGIN for k in ARM], float)
+        self.steps = round(CONTROL_S * CONTROL_HZ)
+        self.action_space = gym.spaces.Box(-1.0, 1.0, (4,), np.float32)
+        self.observation_space = gym.spaces.Box(-np.inf, np.inf, (15,), np.float32)
+        self.rng = np.random.default_rng()
+
+    def reset(self, seed=None, options=None):
+        if seed is not None:
+            self.rng = np.random.default_rng(seed)
+        m, d = self.model, self.data
+        mujoco.mj_copyData(d, m, self.seated)
+        params, jaw, joint = FITTED, 1.0, 1.0
+        if self.randomize:
+            params = dataclasses.replace(FITTED, acceleration=FITTED.acceleration * self.rng.uniform(*RAND_ACCELERATION))
+            jaw = self.rng.uniform(*RAND_JAW_FRICTION)
+            joint = self.rng.uniform(*RAND_JOINT_FRICTION)
+        m.geom_friction[:, 0] = self.base_jaw_friction
+        m.geom_friction[self.jaw_geoms, 0] *= jaw
+        self.servos = ArmServos(m, range(6), 32, params)
+        self.servos.friction_scale[:] = joint
+        held = counts_to_angles({**self.start, 6: SQUEEZE_COUNT})
+        self.servos.reset(held)  # the seated state holds this command at rest
+        self.goal_counts = np.array([self.start[k] for k in ARM], float)
+        self.command = held.copy()
+        self.opened = False
+        self.released = False
+        self.off_jaws_ms = 0
+        self.release_pos = self.release_vel = None
+        self.step_count = 0
+        self.prev_action = np.zeros(4)
+        self.target = np.array([self.rng.uniform(*TARGET_X), 0.0])
+        return self._observation(), {"target": self.target.copy()}
+
+    def _physics(self, n):
+        """n physics steps with the current command. Returns a terminal outcome or None."""
+        sim, d = self.sim, self.data
+        for k in range(n):
+            sim._step(self.servos, self.command)
+            if k % CLEARANCE_EVERY == 0 and sim.clearance.lowest(d) < config.MIN_CLEARANCE_M:
+                return "clearance"
+            touching = sim._ball_contacts()
+            on_jaws = not sim.gripper_bodies.isdisjoint(touching)
+            self.off_jaws_ms = 0 if on_jaws else self.off_jaws_ms + 1
+            if on_jaws:  # the state at the last jaw contact = the release state
+                self.release_pos = d.xpos[sim.ball_body].copy()
+                self.release_vel = d.qvel[sim.ball_v:sim.ball_v + 3].copy()
+            self.released = self.off_jaws_ms >= RELEASE_MS  # touching the jaws again cancels it
+            if self.released and touching & self.other_arm:
+                return "hit_arm"
+            if sim._touches_table():
+                return "landed" if self.released else "dropped_on_table"
+        return None
+
+    def step(self, action):
+        action = np.clip(np.asarray(action, float), -1, 1)
+        self.goal_counts = np.clip(self.goal_counts + action[:3] * MAX_DELTA_COUNTS, self.low, self.high)
+        if action[3] > 0:
+            self.opened = True
+        pose = {**self.start, **{k: int(round(c)) for k, c in zip(ARM, self.goal_counts)}}
+        pose[6] = OPEN_GOAL_COUNT if self.opened else SQUEEZE_COUNT
+        self.command = counts_to_angles(pose)
+        self.step_count += 1
+        reward = -ACTION_RATE_PENALTY * float(np.mean((action - self.prev_action) ** 2))
+        self.prev_action = action
+        outcome = self._physics(PHYSICS_PER_CONTROL)
+        if outcome is None and self.step_count >= self.steps:
+            outcome = self._physics(round(FLIGHT_S * 1000)) or "no_landing"
+        info = {"outcome": outcome}
+        if outcome is None:
+            return self._observation(), reward, False, False, info
+        if outcome == "landed":
+            landing = self.data.xpos[self.sim.ball_body][:2].copy()
+            distance = float(np.linalg.norm(landing - self.target))
+            v = self.release_vel
+            angle = math.degrees(math.atan2(v[2], math.hypot(v[0], v[1])))
+            flight = float(np.linalg.norm(landing - self.release_pos[:2]))
+            info.update(landing=landing, distance=distance, release_angle_deg=angle, flight_m=flight)
+            if angle < MIN_RELEASE_ANGLE_DEG or flight < MIN_FLIGHT_M:
+                info["outcome"] = "drop"
+                # Slope toward real throws (exploration): up to +0.3 for flying further. Capped,
+                # so the best drop (-0.2) stays below any real throw (> 0).
+                shaping = 0.3 * min(flight / MIN_FLIGHT_M, 1.0) * (angle > 0)
+                return self._observation(), reward + DROP_REWARD + shaping, True, False, info
+            reward += math.exp(-distance / 0.03) + 0.5 * math.exp(-distance / 0.10)
+        else:
+            reward -= 1.0
+        return self._observation(), reward, True, False, info
+
+    def _observation(self):
+        d = self.data
+        noise = self.rng.normal(0, OBS_NOISE_COUNTS * COUNTS_TO_RAD, 6) if self.randomize else 0
+        q = d.qpos[:6] + noise
+        return np.concatenate([
+            q, d.qvel[1:4] * 0.1,
+            (self.goal_counts - 2048) / 1000,
+            [float(self.opened), self.step_count / self.steps, (self.target[0] - 0.3) * 10],
+        ]).astype(np.float32)

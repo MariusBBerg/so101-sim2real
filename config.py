@@ -183,3 +183,12 @@ THROW_F2_RELEASE = 2550              # ~6 cm gap: ball clear with ~1 cm per side
 THROW_F2_GOALS = (2600, 3200)        # "just past release" vs "far": does a far goal clear sooner?
 THROW_F2_REPEATS = 5                 # per goal, alternating
 THROW_F2_HOLD_S = 1.0                # at closed before, and at the goal after each step
+
+# Throw RL (sim/throw_env.py, experiments/throw/train_throw.py). Provisional, first overnight run
+# 2026-11-18 (plans/throw.md). PPO with stable-baselines3 defaults, as exp 9.
+THROW_RL_SEEDS = (0, 1, 2)
+THROW_RL_STEPS = 10_000_000     # per seed (~1.8 h at ~1,500 steps/s, measured in the smoke run)
+THROW_RL_ENVS = 9
+THROW_RL_EVAL_EPISODES = 100
+THROW_RL_EVAL_SEED = 50_000     # eval targets, disjoint from training seeds
+THROW_RL_DIR = POLICY_DIR / "throw"

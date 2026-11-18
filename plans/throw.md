@@ -70,6 +70,23 @@ Cameras (checked 2026-11-18): C920 fixed in front of the arm, USB camera on the 
 jaws). Both have a **30 fps maximum** (macOS AVFoundation), too slow to time the release. Phone
 slow motion is the candidate for that.
 
+## RL env, first version (2026-11-18, provisional: review)
+
+`sim/throw_env.py`, trained by `experiments/throw/train_throw.py` (first run overnight 18→19 Nov).
+- Start: throw A's wind-up pose, wrist roll 90°, the ball seated once and the state reused.
+- Action at 30 Hz: goal deltas for lift/elbow/wrist (≤ 114 counts = 10° per step, ~300°/s)
+  + a latched "open" signal (gripper goal 3200). Pan and roll held.
+- Reward at the end only: exp(−d/3 cm) + 0.5·exp(−d/10 cm) for a **throw** (leaves ≥ 10°
+  upward, ≥ 15 cm of flight). A drop gets −0.5 plus up to +0.3 for flight (exploration slope,
+  capped below any throw). Failures −1: clearance < 5 cm, ball hits the arm, no landing.
+  Without the throw rule, carrying the ball over the target and dropping it is the easy optimum
+  (reach ~40 cm > targets 25–38 cm). Found while testing the env, before training.
+- Randomized: jaw friction ×0.6–1.5, acceleration ±5 %, joint friction ×0.6–1.4, 1-count
+  observation noise. Target x ∈ [25, 38] cm, y = 0.
+- Baseline in the same sim: the best of 25 simple scripts per target (with hindsight).
+- Not yet: gripper-mapping randomization (needs re-seating per episode), target y, a camera.
+- Caveat: trained BEFORE F3 validates the release. If F3 fails, retrain after fixing the sim.
+
 ## Open choices
 
 - Ball, target, cameras (Logitech fixed for landing / flight; gripper camera unused at first).
