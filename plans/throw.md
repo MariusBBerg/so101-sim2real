@@ -20,6 +20,9 @@ Active project plan (roadmap stage 4/5 in `STRATEGY.md`). Results go in `LAB_NOT
 - Tip radius ~0.4 m → 2.2 m/s needs ~5.5 rad/s (~315°/s) at the tip. STS3215 no-load speed at 12 V
   is about 270°/s (datasheet value, not measured here), so several joints must add up.
   Expect 0.3–0.6 m to be reachable; 1 m probably not.
+- **Correction (2026-11-18):** the fastest speed measured so far is ~125°/s, on a 400-count step
+  (exp 2). That is not a ceiling: v2 says the limit is acceleration (A ≈ 5,200 counts/s²). The
+  flat range swings from ~0.18 m (at 123°/s) to ~0.57 m (v2, 1200-count steps). F1 measures it.
 - A ping-pong ball (2.7 g) has 5–10% drag effect at 2–3 m/s; a heavier ball much less.
 
 ## Known gaps before any training
@@ -47,6 +50,17 @@ repeatable is the landing point, does the release work at all. Plus a few fast s
 how far off v2 is above 180°/s. Safety: the fastest motion so far, so a clear area, the throw
 motion screened for clearance like every script, and the user holding nothing near the arm's
 path during the throw.
+
+## Feasibility steps
+
+- **F1 (pre-registered, LAB_NOTES "Throw F1"):** large single-joint steps, no ball:
+  `experiments/throw/f1_*.py`. Decides R3: is the range worth it?
+- **F2:** gripper open speed (closed → open step, logged), first without a ball, then with one.
+- **F3:** a hand-written throw, 10 repeats + 2–3 release times: range, spread, failure rate.
+
+Cameras (checked 2026-11-18): C920 fixed in front of the arm, USB camera on the wrist (sees the
+jaws). Both have a **30 fps maximum** (macOS AVFoundation), too slow to time the release. Phone
+slow motion is the candidate for that.
 
 ## Open choices
 

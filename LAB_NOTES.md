@@ -2,6 +2,45 @@
 
 Prediction first, then result. Newest entry at the top.
 
+## 2026-11-18 — Throw F1 PRE-REGISTRATION: speed limit of the throwing joints (no data yet)
+
+**Question.** How fast can lift, elbow and wrist flex move? Two things depend on it: whether
+a throw reaches a useful range (plans/throw.md assumed the datasheet's ~270°/s), and whether
+servo v2 still holds above the ~125°/s measured so far (known gap 1). The "~123°/s top speed" in
+config.py is the fastest seen on a 400-count step (exp 2), not a measured ceiling.
+
+**Hypotheses.** H_acc (v2): the limit is acceleration, so peak speed ≈ √(A·d) and grows with
+the step size d (v2 at P=32: ~1,400 / 2,000 / 2,500 counts/s at 400 / 800 / 1200).
+H_ceil: a speed ceiling near the old ~1,400 counts/s, so the peak flattens.
+
+**Protocol.** `experiments/throw/f1_speed_real.py`, config `THROW_F1_*`. P=32 on motors 1-4,
+acceleration and goal speed registers 0. Per joint (wrist 4, elbow 3, lift 2, in that order),
+one start pose (≥ 23.8 cm sim clearance over the sweep + 100-count margin), steps of 400,
+800, 1200 and 1200 counts in the sim's throw direction, 2 s, back, 2 s. Moving joint read at ~1 kHz.
+This deliberately exceeds `MAX_COUNTS_PER_SECOND` (a teleop cap), as all step tests did.
+
+**Forecast (frozen).** `data/throw_f1/forecast_v2.json`,
+sha256 `366075960338614b191b3f0a93b3f3b3b1bd7b810ceded901da452c6fecd51e0`
+(`experiments/throw/f1_forecast.py`: stand-alone v2, FITTED, unchanged). All the data is a
+test: none of it fits anything before scoring.
+
+**Decision rules** (`experiments/throw/f1_score.py`, frozen with this entry):
+- R1 (v2 at high speed), per joint: every edge of the 800 and 1200 runs has peak speed within
+  ±15 % of v2. Inconclusive if the two 1200 runs differ by > 7.5 %.
+- R2 (ceiling), per joint: peak(1200)/peak(400) < 1.15 → ceiling (v2 predicts 1.73).
+- R3 (kill rule): the upper-bound *flat* throw range from the real 1200 peaks (all three joints
+  at peak at release, best pose, 2·vx·vz/g) < 0.25 m → rethink the task before F2. v2 forecast:
+  0.57 m. The rule's edge (0.25 m) corresponds to about 150°/s per joint.
+
+**Changed before any data (own error):** the first R3 metric was the landing distance on
+the table. It is dominated by release height (even 70°/s "reaches" 0.53 m by dropping the ball
+forward from 50 cm), so it could not fail. Replaced by the flat range. The elbow start was also
+moved from 20° to 25°, because the screen found its 1200 step 7 counts inside the range margin.
+
+**Claude's prediction (optional):** R1 passes for wrist and elbow; it fails for the lift (v2
+too fast by more than 15 %, heaviest load, gravity reverses mid-sweep); R2 finds no ceiling;
+R3 passes (~0.4 m). Low confidence.
+
 ## 2026-11-18 — Exp 9 REAL RESULT: (b) fitted sim beats (a) stock sim on the real arm
 
 80 trials (20 targets × a, b, oracle, reference), `experiments/reach_real.py`, logs in

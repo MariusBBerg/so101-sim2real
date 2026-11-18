@@ -140,3 +140,29 @@ STREAM_POST_HOLD_S = 1.0          # at the last goal, after the stream
 STREAM_RAMP_COUNTS_PER_S = 200    # slow move between tests (not part of the test)
 STREAM_MAX_FROM_READY = 300       # counts: the held start pose must be this close to the ready pose
 STREAM_PATH_CHECK_POINTS = 5      # clearance checked at this many points between consecutive goals
+
+# Throw project, F1: speed limit of the throwing joints (plans/throw.md, LAB_NOTES "Throw F1").
+# Large single-joint steps, no ball. Forecast: experiments/throw/f1_forecast.py (frozen before the
+# session); arm: experiments/throw/f1_speed_real.py; scoring: experiments/throw/f1_score.py.
+# Deliberate exception to MAX_COUNTS_PER_SECOND (a teleop cap): steps are unprofiled, as in exp 1-11.
+THROW_F1_DIR = DATA_DIR / "throw_f1"
+THROW_F1_P_GAIN = 32                 # on motors 1-4 for the whole session (factory value)
+THROW_F1_HOLD_DEG = (0, 0, -10)      # pan, wrist_roll, gripper: never moved (roll is checked)
+# Run order = risk order: light wrist first, the heavy shoulder sweep last. start_deg = (lift,
+# elbow, wrist) in sim degrees; direction = sign of the step (the "throw" direction in the sim:
+# tip forward/up). Picked in the sim: >= 24 cm table clearance over the whole 1200-count sweep.
+THROW_F1_JOINTS = (
+    {"motor": 4, "start_deg": (0, -60, 40), "direction": -1},
+    {"motor": 3, "start_deg": (-40, 25, -40), "direction": -1},
+    {"motor": 2, "start_deg": (-70, -70, 0), "direction": +1},
+)
+THROW_F1_AMPLITUDES = (400, 800, 1200, 1200)  # counts; 400 overlaps old data, 1200 twice (noise)
+THROW_F1_HOLD_BEFORE_S = 1.0         # at the start goal before the step
+THROW_F1_HOLD_UP_S = 2.0             # at start + step
+THROW_F1_HOLD_BACK_S = 2.0           # back at the start goal
+THROW_F1_OVERSHOOT_MARGIN = 100      # counts past both ends of a step that are screened too
+THROW_F1_ROLL_TOL_DEG = 5.0          # wrist_roll reading must be this close to THROW_F1_HOLD_DEG[1]
+# Pre-registered decision rules (LAB_NOTES "Throw F1"):
+THROW_F1_SPEED_TOLERANCE = 0.15      # R1: |real - v2| / v2 peak speed, 800 and 1200 steps
+THROW_F1_CEILING_RATIO = 1.15        # R2: peak(1200) / peak(400) below this = speed ceiling
+THROW_F1_MIN_RANGE_M = 0.25          # R3: upper-bound throw range below this = rethink the task
