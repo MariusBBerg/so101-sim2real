@@ -166,3 +166,20 @@ THROW_F1_ROLL_TOL_DEG = 5.0          # wrist_roll reading must be this close to 
 THROW_F1_SPEED_TOLERANCE = 0.15      # R1: |real - v2| / v2 peak speed, 800 and 1200 steps
 THROW_F1_CEILING_RATIO = 1.15        # R2: peak(1200) / peak(400) below this = speed ceiling
 THROW_F1_MIN_RANGE_M = 0.25          # R3: upper-bound throw range below this = rethink the task
+
+# Gripper jaw gap (cm, tip to tip) vs count, measured by hand 2026-11-18 (torque off, ruler; 6 cm
+# is approximate). Cable strips on the gripper (camera mount without screws) make 3260 a HARD
+# STOP, below the calibrated 3513: never command above THROW_GRIPPER_MAX_GOAL. Re-measure when
+# the mount changes.
+THROW_GRIPPER_GAP_POINTS = ((2034, 0.0), (2379, 4.0), (2550, 6.0), (3260, 13.0))
+THROW_GRIPPER_MAX_GOAL = 3200
+
+# Throw F2: gripper release delay (calibration of one sim parameter, not a thesis test).
+# Arm held at F1's wrist start pose (>= 32 cm clearance); only the gripper moves, no ball.
+THROW_F2_DIR = DATA_DIR / "throw_f2"
+THROW_F2_ARM_DEG = (0, -60, 40)      # lift, elbow, wrist (sim degrees), pan 0
+THROW_F2_CLOSED = 2379               # jaws touching the 40 mm ball
+THROW_F2_RELEASE = 2550              # ~6 cm gap: ball clear with ~1 cm per side
+THROW_F2_GOALS = (2600, 3200)        # "just past release" vs "far": does a far goal clear sooner?
+THROW_F2_REPEATS = 5                 # per goal, alternating
+THROW_F2_HOLD_S = 1.0                # at closed before, and at the goal after each step
