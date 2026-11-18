@@ -72,7 +72,7 @@ Each stage has an exit criterion. Don't move on until it is met.
 **Status (2026-11-18):** stage 0 partly (custom teleop works; stock LeRobot and camera not
 done). Stage 1 done (base + elbow, `LAB_NOTES.md` exp 1–8). Stage 2 deliberately cut short:
 the servo model is good enough to try stage 3, and only a transfer test shows which
-remaining gaps matter. **Current: stage 3**, see §6a.
+remaining gaps matter. **Current: stage 3**, plan in `plans/stage3_reach.md`.
 
 | # | Stage | Exit criterion |
 | --- | --- | --- |
@@ -82,29 +82,6 @@ remaining gaps matter. **Current: stage 3**, see §6a.
 | 3 | **Zero-shot sim-to-real, trivial task** (reach a point, push a block). Train in sim only. | Real success rate over ≥ 20 trials, compared with the prediction from §4. |
 | 4 | **Gap attribution.** Change one factor at a time (visuals, latency, friction, calibration). | Know which factor costs the most success. |
 | 5 | **Harder task.** Contact-rich (e.g. the dog puzzle), with RL in sim. Optionally automatic real-to-sim. | TBD after stage 4. |
-
-## 6a. Stage 3 plan: fast reaching, stock sim vs fitted sim
-
-- **Task.** Gripper to a target point within **1 s**, then stay within ~1 cm. The time limit
-  is what makes servo dynamics and the 74 ms delay matter (slow reaching is just IK).
-- **Comparison (tests the thesis).** Same RL algorithm (PPO, stable-baselines3, gymnasium env),
-  trained twice: (a) stock Menagerie actuators, (b) fitted servo (`sim/fitted_servo.py`,
-  acceleration mode, 74 ms delay). Both evaluated on the real arm, ≥ 20 trials each.
-- **Control.** 30 Hz joint-position goals (like teleop). Arm joints only; gripper fixed.
-- **Real-arm success measure.** Forward kinematics of the real joint readings through the
-  sim model. Tests control transfer, not perception; geometry/mapping errors are invisible.
-- **Known model gaps to cover by randomization in training:** gravity holding sag (up to ~23
-  counts at P=16), friction under load (~2x), base P=32 large-step error, exp-6 ringing.
-  The fitted servo was measured on base and elbow only; assumed identical for all joints.
-- **Pre-register before training:** success threshold, trial protocol, target distribution,
-  and predicted success for (a) and (b).
-
-## Parallel work
-
-Branch `servo-model` in worktree `../Robotics-servo-model`: another model builds a servo
-model that gets both motion and gravity holding right, and pre-registers predictions for new
-step tests (150/300 counts, base + elbow) in `notes/servo_model_v2_predictions.json`. It
-must not touch the hardware. Scoring needs a new real run (`STEP_AMPLITUDES = (150, 300)`).
 
 ## 7. Open questions
 
@@ -122,4 +99,3 @@ must not touch the hardware. Scoring needs a new real run (`STEP_AMPLITUDES = (1
 | 2026-11-18 | First experiment: one-joint system ID. | Smallest possible measurement of the sim-to-real gap. |
 | 2026-11-18 | Keep the old servo model (acceleration mode) in the sim; cascade rejected (exp 8). | Best on motion; holding gap documented. |
 | 2026-11-18 | Stop model iteration; move to stage 3 (stock vs fitted sim, fast reaching). | Held-out data already steered choices; only a transfer test shows which gaps matter. |
-| 2026-11-18 | Servo model v2 delegated to a parallel worktree, offline only. | Keeps data collection separate from model building (clean test). |

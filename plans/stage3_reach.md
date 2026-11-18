@@ -1,0 +1,36 @@
+# Stage 3: fast reaching, stock sim vs fitted sim
+
+Active project plan (roadmap stage 3 in `STRATEGY.md`). Experiment details and results go in
+`LAB_NOTES.md`; this file holds the design and open choices while the project runs.
+
+**Scope.** Small on purpose: if it fails, there are few possible causes, so we learn which.
+Risk: reaching may be too easy, so both sims transfer equally well. The 1 s time limit reduces
+that risk. Equal transfer would mean "the servo model doesn't matter for THIS task", nothing more.
+
+## Design
+
+- **Task.** Gripper to a target point within **1 s**, then stay within ~1 cm. The time limit
+  is what makes servo dynamics and the 74 ms delay matter (slow reaching is just IK).
+- **Comparison (tests the thesis).** Same RL algorithm (PPO, stable-baselines3, gymnasium env),
+  trained twice: (a) stock Menagerie actuators, (b) fitted servo (`sim/fitted_servo.py`,
+  acceleration mode, 74 ms delay). Both evaluated on the real arm, ≥ 20 trials each.
+- **Control.** 30 Hz joint-position goals (like teleop). Arm joints only; gripper fixed.
+- **Real-arm success measure.** Forward kinematics of the real joint readings through the
+  sim model. Tests control transfer, not perception; geometry/mapping errors are invisible.
+- **Known model gaps to cover by randomization in training:** gravity holding sag (up to ~23
+  counts at P=16), friction under load (~2x), base P=32 large-step error, exp-6 ringing.
+  The fitted servo was measured on base and elbow only; assumed identical for all joints.
+
+## Open choices
+
+- Success threshold, target distribution, trial protocol, and predicted success for (a) and (b):
+  pre-register in LAB_NOTES before training.
+- Which big project stage 3 leads toward (dog puzzle / industrial task / research question):
+  decide before stage 4, since it determines which gaps to close next.
+
+## Parallel work
+
+Branch `servo-model` in worktree `../Robotics-servo-model`: another model builds a servo
+model that gets both motion and gravity holding right, and pre-registers predictions for new
+step tests (150/300 counts, base + elbow) in `notes/servo_model_v2_predictions.json`. It
+must not touch the hardware. Scoring needs a new real run (`STEP_AMPLITUDES = (150, 300)`).

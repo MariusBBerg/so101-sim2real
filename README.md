@@ -13,7 +13,9 @@
 | `sim/fitted_servo.py`, `sim/servo_params.json` | Servo model fitted to the real arm, usable in MuJoCo. |
 | `experiments/` | Step tests (real + sim), model fitting. See `LAB_NOTES.md`. |
 | `data/` | Raw real-arm measurements (tracked). `outputs/` holds regenerable plots (ignored). |
-| `STRATEGY.md`, `LAB_NOTES.md` | Goals/thesis/roadmap; experiment log (prediction first, then result). |
+| `STRATEGY.md` | Long term: goals, thesis, roadmap with status, big decisions. |
+| `plans/` | The active project's design and open choices. |
+| `LAB_NOTES.md` | Experiment log: prediction first, then result. |
 
 ## Start teleop
 
