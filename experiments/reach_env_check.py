@@ -6,6 +6,8 @@
 4. Speed (env steps per second), which sets training time.
 5. IK oracle, no learning: command the target's joint solution at once and hold it.
    If this already succeeds in the fitted sim, the task does not need dynamics.
+6. The env's "fitted" actuator is servo model v2: replay exp 11 batch 1 in the env's physics
+   (1/600 s, all joints on v2) and compare with v2's frozen predictions and the real logs.
 
 Run from the repo root:  .venv/bin/python -m experiments.reach_env_check
 """
@@ -78,6 +80,45 @@ def oracle(actuator, randomize, episodes=200):
           f"{np.nanmedian(rt):.2f} s, never {np.isnan(rt).mean():.0%}")
 
 
+def replay_batch1():
+    import json
+    from experiments.pan_step_sim import COUNTS_TO_RAD as C2R
+    calibration = json.loads(config.FOLLOWER_CALIBRATION.read_text())
+    middle = {item["id"]: (item["range_min"] + item["range_max"]) / 2 for item in calibration.values()}
+    predictions = json.loads((config.STREAM_DIR / "predictions" / "batch1.json").read_text())
+    env = ReachEnv("fitted", False, "delta")
+    to_pred, to_real, pred_real = [], [], []
+    print(f"  {'file':>24} {'env vs v2 pred':>14} {'env vs real':>12} {'v2 pred vs real':>16}  (RMSE, counts, moved joint)")
+    for key in predictions["order"]:
+        name = key.split("/")[1]
+        command = json.loads((config.STREAM_COMMAND_DIR / "batch1" / f"{name}.json").read_text())
+        log = json.loads((config.STREAM_REAL_DIR / "batch1" / f"{name}.json").read_text())
+        motor = command["source"]["motor"]
+        rad = lambda counts: np.array([(c - middle[m]) * C2R for m, c in zip((1, 2, 3, 4), counts)])
+        start = rad(command["start"])
+        env.reset(seed=0, options={"start": start, "target": [0.2, 0.0, 0.1]})
+        hold = np.concatenate([start, env.hold])
+        for _ in range(round(0.5 * config.REACH_CONTROL_HZ)):  # reset held 0.5 s; pre-hold is 1.0 s
+            env._run(hold, config.REACH_PHYSICS_STEPS)
+        times, q = [0.0], [env.data.qpos[motor - 1]]
+        steps = [rad(g) for g in command["goals"]]
+        steps += [steps[-1]] * round(command["post_hold_s"] * command["rate_hz"])
+        for k, goal in enumerate(steps):
+            env._run(np.concatenate([goal, env.hold]), config.REACH_PHYSICS_STEPS)
+            times.append((k + 1) / command["rate_hz"])
+            q.append(env.data.qpos[motor - 1])
+        times = np.array(times)
+        q = middle[motor] + np.array(q) / C2R
+        entry = predictions["files"][key]
+        pred = np.interp(times, entry["t_s"], np.array(entry["v2"])[:, motor - 1])
+        samples = log["samples"][str(motor)]
+        real = np.interp(times, samples["t"], samples["position"])
+        rm = lambda a, b: float(np.sqrt(np.mean((a - b) ** 2)))
+        to_pred.append(rm(q, pred)); to_real.append(rm(q, real)); pred_real.append(rm(pred, real))
+        print(f"  {name:>24} {to_pred[-1]:>14.2f} {to_real[-1]:>12.2f} {pred_real[-1]:>16.2f}")
+    print(f"  {'mean':>24} {np.mean(to_pred):>14.2f} {np.mean(to_real):>12.2f} {np.mean(pred_real):>16.2f}")
+
+
 def main():
     print("1. ArmServos vs FittedServo, pan +400 counts, P=16, dt=1 ms")
     t, a = pan_step(True, 0.001)
@@ -105,6 +146,9 @@ def main():
             if term or trunc:
                 env.reset()
         print(f"  {actuator}: {n / (time.perf_counter() - start):.0f} env steps/s (one core)")
+
+    print("6. Env fitted actuator = v2? Replay of exp 11 batch 1")
+    replay_batch1()
 
     print("5. IK oracle (command the target's joint solution, hold it)")
     for actuator, randomize in (("stock", False), ("fitted", False), ("fitted", True)):

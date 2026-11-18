@@ -7,12 +7,14 @@ within 1 cm until 2 s. The policy sends absolute joint goals at 30 Hz, like tele
 
 Two actuator variants, everything else identical:
   "stock":  Menagerie's position actuators, goals act immediately (no delay).
-  "fitted": sim/fitted_servo.py on every joint (acceleration mode), goals act after a delay.
+  "fitted": servo model v2 (sim/servo_v2.py) on every joint: profiled reference, load-dependent
+            friction, NO pure delay (exp 11: v2 wins streamed goals 12/12, best lag 0-4 ms).
+            Was v1 (sim/fitted_servo.py) + 74 ms delay until exp 9 change 8.
 
 Observation (float32, 26 values):
   q of the 4 actuated joints (rad), their speeds (rad/s, divided by 3),
-  the last 3 goals sent (rad, 12 values: the policy must know what is still "in flight"
-  during the ~74 ms delay), target xyz (m), target minus tip xyz (m, tip from forward
+  the last 3 goals sent (rad, 12 values: with v2 the servo's internal reference lags the goal,
+  so the policy needs to know what it commanded), target xyz (m), target minus tip xyz (m, tip from forward
   kinematics of q, which the real arm can compute the same way).
 Action: 4 values in [-1, 1]. "absolute": mapped linearly to config.REACH_GOAL_BOX (original exp 9;
 the trained policy chattered, exp 11). "delta": goal += action * REACH_DELTA_MAX_DEG, clipped to
@@ -36,7 +38,8 @@ import numpy as np
 
 import config
 from sim.clearance import clearance_for
-from sim.fitted_servo import MODEL_PATH, ArmServos, load_params
+from sim.fitted_servo import MODEL_PATH
+from sim.servo_v2 import ArmServos as ArmServosV2
 
 ACTUATED = 4                   # shoulder_pan, shoulder_lift, elbow_flex, wrist_flex
 HISTORY = 3                    # past goals in the observation (3 x 33 ms > 110 ms max delay)
@@ -118,9 +121,10 @@ class ReachEnv(gym.Env):
         self.randomize = randomize
         self.model = build_model()
         self.data = mujoco.MjData(self.model)
-        self.params = load_params()
+        self.delay_ticks = 0
         if actuator == "fitted":
-            self.servos = ArmServos(self.model, range(6), config.REACH_P_GAIN, self.params)
+            # Sets the solver, armature and friction constraint for v2 (see sim/servo_v2.py).
+            self.servos = ArmServosV2(self.model, range(6), config.REACH_P_GAIN)
         else:
             self.servos = None
             # Menagerie's gains were derived for P = 16 (see so101.xml); scale like exp 1.
@@ -140,24 +144,20 @@ class ReachEnv(gym.Env):
 
     # ---- actuation ----
 
-    def _apply_goal(self, goal6):
-        """Called every physics step. Fitted: uses the goal sent `delay` seconds ago."""
-        if self.servos is None:
-            self.data.ctrl[:] = goal6
-            return
-        while len(self.sent) > 1 and self.sent[1][0] <= self.data.time - self.delay + 1e-9:
-            self.sent.pop(0)
-        active = self.sent[0][1]
-        self.data.ctrl[:] = self.servos.torque(active, self.data.qpos[:6], self.data.qvel[:6])
-
     def _run(self, goal6, physics_steps):
-        if self.servos is not None:
-            self.sent.append((self.data.time, goal6.copy()))
-        for _ in range(physics_steps):
-            self._apply_goal(goal6)
+        """Send goal6 and simulate physics_steps ticks. Fitted: the previous goal stays active
+        for the first delay_ticks ticks (timing randomization, exp 9 change 8; 0 without it).
+        v2 needs update_pose and torque exactly once per tick (its reference advances per call)."""
+        for tick in range(physics_steps):
+            if self.servos is None:
+                self.data.ctrl[:] = goal6
+            else:
+                active = self.active_goal if tick < self.delay_ticks else goal6
+                self.servos.update_pose(self.model, self.data)  # load-dependent friction
+                self.data.ctrl[self.servos.actuators] = self.servos.torque(
+                    active, self.data.qpos[:6], self.data.qvel[:6])
             mujoco.mj_step(self.model, self.data)
-        if self.servos is not None:
-            self.servos.update_pose(self.model, self.data)  # inertia changes with the pose
+        self.active_goal = goal6.copy()
 
     # ---- gym API ----
 
@@ -167,12 +167,15 @@ class ReachEnv(gym.Env):
         mujoco.mj_resetData(self.model, self.data)
 
         if self.servos is not None:
-            if self.randomize:
-                self.delay = rng.uniform(*config.REACH_RAND_DELAY_S)
+            if self.randomize:  # ranges and their justification: config.REACH_RAND_*, exp 9 change 8
+                delay_s = rng.uniform(*config.REACH_RAND_DELAY_S)
                 self.servos.friction_scale = rng.uniform(*config.REACH_RAND_FRICTION, size=6)
+                self.servos.p_gain = config.REACH_P_GAIN * rng.uniform(*config.REACH_RAND_STIFFNESS, size=6)
             else:
-                self.delay = self.params["delay_s"]
+                delay_s = 0.0
                 self.servos.friction_scale = np.ones(6)
+                self.servos.p_gain = np.full(6, float(config.REACH_P_GAIN))
+            self.delay_ticks = round(delay_s / self.model.opt.timestep)
 
         if options and "start" in options:  # explicit start (rad), e.g. a real reading
             start = np.asarray(options["start"], dtype=float)
@@ -193,14 +196,13 @@ class ReachEnv(gym.Env):
         self.data.qpos[:ACTUATED] = start
         self.data.qpos[ACTUATED:6] = self.hold
         goal6 = np.concatenate([start, self.hold])
-        self.sent = [(-1.0, goal6.copy())]
+        self.active_goal = goal6.copy()
         mujoco.mj_forward(self.model, self.data)
         if self.servos is not None:
-            self.servos.update_pose(self.model, self.data)
+            self.servos.reset(goal6)  # v2 reference at rest at the start goal
         for _ in range(round(0.5 * config.REACH_CONTROL_HZ)):
             self._run(goal6, config.REACH_PHYSICS_STEPS)
         self.data.time = 0.0
-        self.sent = [(-1.0, goal6.copy())]  # the hold goal has long been active
 
         self.goal_history = [start.copy() for _ in range(HISTORY)]
         self.goal = start.copy()

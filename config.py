@@ -90,14 +90,19 @@ REACH_TARGET_MIN_MOVE = 0.05            # m from the start tip, so every trial n
 # Action -> absolute joint goals inside these bounds (wider than the target box: allows
 # commanding past the target to move faster). Must lie inside the real calibrated range.
 REACH_GOAL_BOX = ((-65, 65), (-100, 0), (0, 97), (0, 95))
-# Randomization, fitted variant (LAB_NOTES exp 7: elbow friction 2.2x, dead time 63-110 ms).
-REACH_RAND_FRICTION = (1.0, 2.5)        # x fitted friction, per joint, per episode
-REACH_RAND_DELAY_S = (0.060, 0.110)     # actuation delay, per episode (fixed 0.074 if off)
-REACH_RAND_OBS_NOISE_COUNTS = 1.0       # Gaussian sigma on observed joint positions
+# Randomization, fitted variant = servo model v2 (exp 9 change 8; numbers from
+# experiments/v2_residuals.py and the warm step tests). Per joint, per episode.
+REACH_RAND_FRICTION = (0.6, 1.4)        # x v2 friction. Measured real/v2: 0.65-1.3 per joint (exp 11,
+                                        # cold), 0.95-1.18 (warm step tests). Was 1.0-2.5 (v1)
+REACH_RAND_STIFFNESS = (0.9, 1.1)       # x v2 stiffness (via P). Holding-band centres real/v2: 0.97-1.10
+REACH_RAND_DELAY_S = (0.0, 0.012)       # previous goal held this long into each step: v2 best lag
+                                        # 0-4 ms (exp 11) + eval-loop latency ~4-8 ms (estimated).
+                                        # Was 60-110 ms pure delay (v1; does not exist, exp 11)
+REACH_RAND_OBS_NOISE_COUNTS = 1.0       # Gaussian sigma on observed joint positions (encoder ~1 count)
 REACH_EVAL_SEED = 2026                  # fixed seed -> the same 20 targets on the real arm
 
 # Stage 3 training (experiments/train_reach.py). PPO with stable-baselines3 defaults.
-TRAIN_VARIANT = "stock_delta"  # which REACH_VARIANTS entry to train
+TRAIN_VARIANT = "fitted_delta" # which REACH_VARIANTS entry to train
 TRAIN_SEEDS = (0, 1, 2)
 TRAIN_STEPS = 3_000_000        # env steps per seed
 TRAIN_ENVS = 8                 # parallel envs (processes)

@@ -271,6 +271,45 @@ Result (500 targets): tip height 5.5–19.9 cm, median 12.2.
   joint-space path dipping below 5 cm, not from the goals. The references are judged by the
   same rule, so the comparison stays fair.
 
+**Change 8 (2026-11-18, after exp 11 batch 1, before training (b)): the fitted variant is
+servo model v2, with randomization re-derived for it.**
+- **Actuator:** `sim/servo_v2.py` on all 6 joints (its streamed-goal rule: the profiled
+  reference is retargeted every tick; exp 11: v2 wins 12/12). `update_pose` and `torque` once
+  per physics tick, as v2 specifies (a per-control-step update was only 16% faster, parity
+  unchanged, so not worth the deviation).
+- **Check that the env really is v2:** replaying the 12 batch-1 files in the env's physics
+  (1/600 s, all joints on v2, each file from rest) gives env vs v2's frozen predictions
+  **0.56 counts RMSE** (max 1.61), and env vs real 3.12 vs v2-prediction vs real 3.08.
+  (`experiments/reach_env_check.py`, check 6.)
+- **Timing:** the 60–110 ms pure delay is removed (it came from v1, and exp 11 shows no pure
+  delay under streamed goals). Replaced by a small hold: the previous goal stays active for
+  U(0, 12) ms at the start of each control step. Justification: v2's best lag 0–4 ms (exp 11)
+  plus eval-loop latency ~4–8 ms (estimated, not measured end to end: ~0.8 ms per joint read ×
+  4 joints, policy, then four ~1 ms goal writes).
+- **Friction ×U(0.6, 1.4) per joint** (was ×U(1.0, 2.5), set to cover v1's missing load term).
+  Measured with `experiments/v2_residuals.py` on exp 11 batch 1 (cold motors): at the end of
+  each hold ≥ 0.8 s, extra shortfall (real minus v2, along the approach) → ratio
+  1 + shortfall·K / F_v2. Per joint: pan ~0.9 (all 5 holds 0.89–1.08); lift 0.43–0.81
+  (pooled ~0.65); elbow 1.13–1.30; wrist mixed signs (1.24 / 0.53–0.68), which means mostly
+  a ~+2-count offset rather than friction. Warm step tests (session (b), exp 10): band
+  half-width real/v2 0.95–1.18. The range covers every per-joint estimate; the single
+  extreme (lift 0.43 = 3 counts on a small friction value, ~1 mm at the tip) is not covered.
+- **Stiffness ×U(0.9, 1.1) per joint** (new; via each joint's P). Holding-band centres
+  (gravity / stiffness) real/v2: shoulder 25.25 vs 24.45 → 0.97, elbow 10.75 vs 11.8 → 1.10.
+- Kept: joint-reading noise σ = 1 count (encoder resolution). Not randomized: v2's reference
+  acceleration (no measured parameter residual; reversals are v2's weakest case, 4.0–6.8
+  counts), and the ~2-count wrist offset (~1 mm at the tip).
+- **Reference gain (change 4) and threshold rule (change 2)**, both rules fixed in
+  `experiments/reference_gain.py` before it ran. v2 + randomization, 200 targets, 1 cm success
+  by gain: 0 → 44.5%, 0.05 → 89.5%, 0.1 / **0.15** / 0.2 → 90.5%, 0.3 → 75.5% (2 cm: ~90% for
+  all). Chosen: **k = 0.15** (tie at 90.5% broken by mean distance). 90.5% ≥ 80%, so **the
+  primary threshold stays 1 cm**. Every failure at k 0.05–0.2 is a safety stop (the straight
+  path dips below 5 cm). So the non-learned reference succeeds whenever the clearance rule
+  lets it. For RL to show it adds anything here, it must learn safer paths, not just
+  better holding. IK oracle (k = 0) in v2: 55% (with and without randomization).
+- (b) trains with the same budget, seeds and gates as (a): delta actions, PPO defaults, 3M
+  steps, seeds 0–2, chatter gate ≤ 1°, then ≥ 80% at 1 cm in its own sim (with randomization).
+
 **Task.** Tip (site `gripperframe`) to a target within 1 s, then stay within 1 cm until 2 s.
 Start: ready pose (pan, lift, elbow, wrist_flex) = (0, −60, 60, 60)°, ±3° noise, held 0.5 s
 first. 30 Hz absolute joint goals for 4 joints; wrist_roll and gripper held. Servo P = 16 on
