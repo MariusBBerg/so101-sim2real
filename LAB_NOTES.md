@@ -37,6 +37,11 @@ Distances are in FK space with the pre-registered (old) mapping.
 
 **Script bug (for the RL session):** `go_to_ready` has no safe path back from a goal near the
 clearance limit; needs a lift-first return before reuse.
+**Fixed (after the session; result above unchanged):** `return_path` tries the straight ramp,
+then one joint first (lift, elbow, wrist, pan) then the rest, then one joint at a time in every
+order; every candidate is fully checked before any motion, first pass wins. Replayed on the
+end goals of all 80 logged trials: 79 straight, target 18 (a) → lift first (lowest 5.1 cm;
+straight was 4.88 cm). Emulated-bus dry run unchanged.
 
 ## 2026-11-18 — Exp 11 batch 2 RESULT: v2 wins on real policy streams, 4 of 4
 

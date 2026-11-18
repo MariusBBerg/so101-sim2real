@@ -34,6 +34,7 @@ Closed loop: goals are not known in advance, so the per-step check is the only s
 Distances are in FK space (sim model + counts_to_sim_angles), not measured in the room.
 """
 
+import itertools
 import json
 import math
 import time
@@ -262,12 +263,44 @@ def run_trial(bus, env, mapping, limits, controller, target, ready_q, q56):
     return log, mapping.counts(goal)
 
 
+def return_path(from_counts, ready_counts, hold56):
+    """Goals (one per control step) from from_counts to the ready pose, every pose and the
+    straight segment between consecutive goals checked by check_sequence. Candidates, first
+    that passes wins (fixed order, so a session is reproducible):
+      1. straight ramp (all joints together);
+      2. one joint first, then the rest straight: lift, elbow, wrist, pan
+         (lift first usually raises the gripper away from the table);
+      3. one joint at a time, every order.
+    Bug fix after exp 9's real session: after (a)'s safety stop on target 18, the straight
+    ramp dipped to 4.9 cm and the session aborted. Returns (goals, description)."""
+    order = (2, 3, 4, 1)  # motor ids, preference order
+    candidates = [("straight", [])]
+    candidates += [(f"motor {m} first", [m]) for m in order]
+    candidates += [(f"one at a time {perm}", list(perm)) for perm in itertools.permutations(order)]
+    reasons = []
+    for name, first in candidates:
+        waypoints, pose = [list(from_counts)], list(from_counts)
+        for motor in first:
+            i = ARM.index(motor)
+            pose = pose.copy()
+            pose[i] = ready_counts[i]
+            waypoints.append(pose)
+        waypoints.append(list(ready_counts))
+        goals = []
+        for a, b in zip(waypoints, waypoints[1:]):
+            goals += ramp(a, b)
+        lowest, problems = check_sequence([list(from_counts)] + goals + [list(ready_counts)], hold56)
+        if not problems:
+            return goals, f"{name} (lowest {lowest * 100:.1f} cm)"
+        reasons.append(f"{name}: lowest {lowest * 100:.1f} cm")
+    raise RuntimeError("No safe path to the ready pose:\n  " + "\n  ".join(reasons[:6]))
+
+
 def go_to_ready(bus, from_counts, ready_counts, hold56):
-    """Slow, checked ramp to the ready pose, then the pre-registered hold."""
-    goals = ramp(from_counts, ready_counts)
-    lowest, problems = check_sequence([from_counts] + goals + [ready_counts], hold56)
-    if problems:
-        raise RuntimeError("Ramp to the ready pose fails the safety check:\n  " + "\n  ".join(problems[:5]))
+    """Slow, checked return to the ready pose (return_path), then the pre-registered hold."""
+    goals, how = return_path(from_counts, ready_counts, hold56)
+    if not how.startswith("straight"):
+        print(f"  (return to ready: {how})", flush=True)
     scratch = {"goal_writes": [], "samples": {str(m): {"t": [], "position": [], "speed": [], "load": []}
                                               for m in MOTORS}}
     schedule = [(k / RATE, g, "ramp") for k, g in enumerate(goals)]
