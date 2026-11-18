@@ -32,7 +32,7 @@ STOP_FILE = ROOT / ".stop_teleop"
 
 # Step-response test (experiments/pan_step_real.py, pan_step_analyze.py, so101/pose_check.py)
 # Pick the experiment with ONE switch. Each preset sets motor, direction, step sizes, folder.
-STEP_PRESET = "v2_elbow"
+STEP_PRESET = "lift_hold"
 STEP_PRESETS = {
     # Arm session 2026-11-18 (b): scores the pre-registered servo model v2 (branch servo-model).
     "v2_base":   {"motor": 1, "direction": +1, "amplitudes": (150, 300), "folder": "servo_model_v2_base"},
