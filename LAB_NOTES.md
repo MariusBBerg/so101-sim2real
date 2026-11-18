@@ -447,7 +447,34 @@ the decision rule is unchanged.
   and settings restored at the end. Found and fixed one bug: a goal at the box edge (wrist 95°)
   rounds to counts 0.04° outside the box and was refused; the box check now allows half a count
   (also in `stream_test_commands.check_sequence`; batch 1 and 2 already ran, so no effect).
-- **Sim forecast for these 20 targets** is not frozen yet (optional, cheap).
+
+**Known gap (2026-11-18, before any real trial): the real speed observation lags by 18–20 ms.**
+Found in review: a fit of the speed register against differentiated position on all exp 11
+batch 2 files, joints 1–4, gives slope 0.97–0.99 (units right) and a lag of 18–20 ms. The env
+feeds the policy instantaneous qvel (`sim/reach_env.py`, `_observation`). Not retrained: the gap
+applies to (a) and (b) equally, and the oracle and reference do not read speed. Its size is
+measured in sim below, before any real data.
+
+**Frozen sim forecast for the 20 real targets** (`experiments/reach_forecast.py`,
+`data/reach_real_forecast.json`, SHA-256 51b1d61c…). Same targets, controllers and start as
+`reach_real.py`, deterministic, no randomization. `v2_lag20` = v2 with the observed speed 20 ms
+old (positions current); with lag 0 the subclass reproduces the env exactly (obs diff 0.0).
+
+| controller | stock | v2 | v2_lag20 |
+| --- | --- | --- | --- |
+| (a) stock_delta seed 2 | 20 / 20 / 0 | 1 / 1 / 6 | 1 / 1 / 6 |
+| (b) fitted_delta seed 1 | 0 / 16 / 1 | 20 / 20 / 0 | 20 / 20 / 0 |
+| oracle | 17 / 17 / 3 | 6 / 17 / 3 | (= v2) |
+| reference k = 0.15 | 17 / 17 / 3 | 17 / 17 / 3 | (= v2) |
+
+(1 cm success / 2 cm success / safety stops, of 20.) **The 20 ms speed lag changes no verdict.**
+(b): final distance moves by median 0.45 mm (max 1.8 mm); its tightest target (1) has worst
+distance 9.1 mm over 1–2 s in v2, 9.3 mm with the lag: inside 1 cm but with <1 mm margin, so
+target 1 is a coin flip on the real arm. (a) in v2 is in its limit cycle either way (final
+distances differ by up to 6.5 cm: chaotic, not a lag effect). The oracle and reference fail
+the same 3 targets (1, 17, 18) by safety stop in every sim: their straight IK path breaks the
+clearance rule. **If the real servo is like v2, this forecasts (b) ≫ (a)** (20 vs 1, which passes
+the decision rule), with the reference at 17/20, 3 points below (b).
 
 **Task.** Tip (site `gripperframe`) to a target within 1 s, then stay within 1 cm until 2 s.
 Start: ready pose (pan, lift, elbow, wrist_flex) = (0, −60, 60, 60)°, ±3° noise, held 0.5 s
