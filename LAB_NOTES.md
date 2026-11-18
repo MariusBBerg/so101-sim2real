@@ -2,9 +2,9 @@
 
 Prediction first, then result. Newest entry at the top.
 
-## PLANNED — Exp 7: elbow steps under gravity
+## 2026-11-18 — Exp 7: elbow steps under gravity
 
-Pre-registered 2026-11-18, before any data. Data: `data/exp7_elbow/`.
+Pre-registered before any data (plan below, unchanged). Data: `data/exp7_elbow/`.
 
 **Question.** On a gravity-loaded joint, does the servo let gravity act (finite stiffness,
 sag, slow lifting), or does the firmware compensate (behaves like the base)?
@@ -30,12 +30,53 @@ would come within 5 cm of the table (7.4 cm predicted in the planned pose).
 H2 predicts no sag and symmetric speeds (~1300 counts/s both ways at 400, as on the base).
 
 **Decision rule.** Lower mean RMSE wins by ≥ 1 count; otherwise inconclusive.
-**Claude's prediction:** H1 wins on sag (the firmware is P-only, I = 0, so it cannot remove a
+**Prediction (Claude):** H1 wins on sag (the firmware is P-only, I = 0, so it cannot remove a
 steady error), but the lift-back speed will be faster than H1's ~480, because exp 6 showed
 the servo is not torque-limited in the way the model assumes.
 **Confounders.** Elbow servo may differ from the base servo (gear ratio not verified);
 long1 also sags/gets pushed (logged as full-pose snapshots); MuJoCo holds the other
 joints with stiff stock actuators.
+
+**Run.** Pose: shoulder_lift 2395 (held 2389), elbow 1091; guard said 5.7 cm clearance,
+gravity +0.34 N·m. Long1 snapshots stayed at 2395–2396 throughout: not a confounder.
+
+**Result.** Plot: `outputs/gravity_step.png`. Stop/sag = settled position minus goal.
+
+| P | amp | RMSE H1 | RMSE H2 | stop after step WITH gravity: real / H1 | stop after step AGAINST gravity: real / H1 |
+| --- | --- | --- | --- | --- | --- |
+| 16 | 50 | 4.6 | 11.1 | +1 / +8.0 | +21 / +17.0 |
+| 16 | 100 | 7.2 | 12.0 | −1 / +8.4 | +23 / +17.0 |
+| 16 | 200 | 20.4 | 13.4 | 0 / +8.8 | +23 / +17.2 |
+| 16 | 400 | 74.7 | 14.0 | +1 / +8.8 | +23 / +24.9 |
+| 32 | 50 | 3.1 | 5.6 | +2 / +4.4 | +9 / +8.1 |
+| 32 | 100 | 8.3 | 5.9 | +1 / +4.5 | +10 / +8.2 |
+| 32 | 200 | 27.9 | 6.9 | 0 / +4.8 | +11 / +8.3 |
+| 32 | 400 | 89.8 | 21.8 | 0 / +4.7 | +10 / +9.5 |
+| **mean** | | 29.5 | **11.3** | | |
+
+Peak speed at 400 counts, with / against gravity: P=16 1294 / 1287, P=32 1431 / 1440
+(base, exp 2: 1299 and 1397). H1 predicted ~1410 / ~480.
+
+**Verdict by the rule: H2 wins (margin 18).** But neither hypothesis is right:
+- **Motion is load-independent.** Lifting against 0.34 N·m of gravity is exactly as fast as
+  moving with it, and as fast as the base. H1's slow lift-back is badly wrong.
+- **Holding is load-dependent, with a direction-dependent friction band.** Approaching with
+  gravity it stops at the goal (0–2 counts); approaching against gravity it stops short by
+  21–23 (P=16) / 9–11 (P=32). Expected for P-only control (I = 0) with gravity ± friction.
+  H2 has no gravity, so it cannot produce this at all.
+- Band centre ≈ 12 (P16) / 5.5 (P32) counts vs H1's implied 12.9 / 6.4: stiffness roughly
+  right. Caveat: that stiffness includes the pose inertia, which happens to be similar here
+  (elbow 0.033 vs base 0.030), so the match may be partly luck.
+- Band half-width implies elbow friction ≈ **2.2x** the base fit, consistent at both P.
+  Load-dependent friction (BAM-style) or a stiffer unit: this data cannot tell.
+- Dead time: elbow P=16 96–110 ms vs ~74 ms on the base; P=32 63–74 ms. Unexplained.
+- Claude's predictions: sag present (right in kind, band width missed); lift-back faster
+  than ~480 (right: ~1290).
+
+**Implication for the sim.** Needed: motion like H2 (load-independent) plus holding like H1
+(gravity sag, friction band ~2x larger). Candidate structure to test next: a cascade
+(position error → saturated speed command → strong inner speed loop). It makes motion
+load-independent while static error still equals gravity / outer-loop stiffness. Unverified.
 
 ## 2026-11-18 — Exp 6: does the servo model transfer to a stretched-out pose?
 
