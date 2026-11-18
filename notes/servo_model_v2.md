@@ -106,3 +106,18 @@ For the prospective score, the expected log directories are `data/servo_model_v2
 ```
 
 The scorer reports full and motion RMSE per model and run, both signed observed and predicted stops, and predicted minus observed stop for each edge. It lists missing runs and calculates the eight-run mean only when all are present. Synthetic full-protocol replays of each model, including an encoder-origin shift, gave zero trajectory RMSE. The baseline adapter for 1.5 s holds matched the original implementation over its 1.2 s window on all 52 historical edges.
+
+## Frozen shoulder transfer, experiment 10
+
+On the previously unseen shoulder, mean position RMSE was **2.18 counts**. The largest miss was the P=32, 100-count return. V2 stopped +18.95 counts above goal, compared with the observed +15. All four results below use the original five parameters and the stand-alone equations. There was no refit. The observations had already been published in the master lab notes, so this is an out-of-sample joint transfer with a frozen model and a retrospective score.
+
+| P | Step size | Step RMSE | Return RMSE | Pooled RMSE | Step stop, observed / v2 | Return stop, observed / v2 |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 16 | 50 | 2.040 | 0.940 | 1.596 | +9 / +8.93 | +41 / +40.02 |
+| 16 | 100 | 2.568 | 2.171 | 2.381 | +9 / +9.52 | +42 / +40.02 |
+| 32 | 50 | 1.220 | 1.903 | 1.600 | +5 / +5.25 | +17 / +18.88 |
+| 32 | 100 | 1.925 | 4.019 | 3.147 | +7 / +5.46 | +15 / +18.95 |
+
+Positive steps move with gravity, returns against it. Each RMSE uses native timestamp samples from 0–1.2 s after the command edge. Stops are signed median position minus goal over 1.0–1.2 s, in encoder counts. Each run contributes equally to the mean.
+
+The initial goal was 2412 and the recorded initial shoulder position was 2417. The model started at rest in the recorded six-joint pose, held through the gain settle, and carried its own position and speed through all four runs in session order (P16 +50, +100, then P32 +50, +100). The observed step and return positions were used only for scoring. Reproduce from the worktree root with the shared venv and `python -m experiments.servo_v2_shoulder`.
