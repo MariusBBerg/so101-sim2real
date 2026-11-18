@@ -2,6 +2,26 @@
 
 Prediction first, then result. Newest entry at the top.
 
+## 2026-11-18 — Exp 11 batch 2 RESULT: v2 wins on real policy streams, 4 of 4
+
+Predictions frozen in `a53c928` (sha256 checked by the scorer), rule as batch 1
+(`notes/exp11_batch2_registration.md`). Streams: 4 rollouts of exp 9 policy (a) stock_delta seed 2.
+Run after training had finished (CPU idle). Scored with `python -m experiments.score_exp11_batch2`.
+
+| file | v1 RMSE | v2 RMSE | winner |
+|---|---|---|---|
+| policy_0 | 23.72 | 2.88 | v2 |
+| policy_1 | 31.73 | 2.38 | v2 |
+| policy_2 | 15.85 | 3.11 | v2 |
+| policy_3 | 40.51 | 2.91 | v2 |
+
+Mean paired v1 − v2: **+25.1 counts. v2 wins 4/4, as predicted.** v2's best time shift is 0–3 ms
+per file (no pure delay, confirms batch 1). v2's worst joint is the elbow (4.3–5.8 counts); v1's
+elbow is off by 31–80 counts with its best shift at the −150 ms search edge, so v1's elbow error
+is not a timing error. Goal writes were late by 0.7–1.3 ms mean, max 3.6–11.0 ms (policy_2 worst):
+looser than batch 1, small next to a 33 ms step. Batch 2 was the last clean streamed-goal test
+(batch 1 is now tuning data for exp 9 change 8).
+
 ## 2026-11-18 — Follower kinematic calibration passes the predeclared checks
 
 With all six motors torque-off, the operator registered a scale-checked A4 sheet to the stationary base and placed a 45 mm book corner over each of six marks. At each mark the fixed fingertip touched the upper corner in two different shaft and roll poses. Four ruler measurements located the moving fingertip relative to the fixed fingertip (25 mm up, 60 mm left, 45 mm forward, 40 mm right). The read-only logger saved seven six-motor snapshots per accepted capture and their median. A burst spanning more than six counts on any joint required a repeat.
