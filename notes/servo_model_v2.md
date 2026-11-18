@@ -121,3 +121,80 @@ On the previously unseen shoulder, mean position RMSE was **2.18 counts**. The l
 Positive steps move with gravity, returns against it. Each RMSE uses native timestamp samples from 0–1.2 s after the command edge. Stops are signed median position minus goal over 1.0–1.2 s, in encoder counts. Each run contributes equally to the mean.
 
 The initial goal was 2412 and the recorded initial shoulder position was 2417. The model started at rest in the recorded six-joint pose, held through the gain settle, and carried its own position and speed through all four runs in session order (P16 +50, +100, then P32 +50, +100). The observed step and return positions were used only for scoring. Reproduce from the worktree root with the shared venv and `python -m experiments.servo_v2_shoulder`.
+
+## Six-joint MuJoCo integration
+
+[The MuJoCo controller](../sim/servo_v2.py) uses the same five frozen parameters as the stand-alone model. Across all 38 available runs, including the two exp 1 repeats, mean MuJoCo versus stand-alone position RMSE was **0.185 counts** with continuous command history. The worst was **0.510 counts** on the shoulder, P=16, +100. Every run also passed the 1-count bound when initialized separately at each edge.
+
+### Using the controller
+
+Set the physics timestep before constructing the controller. A scalar P gain applies to all selected joints. A vector sets them individually. At episode reset, pass the last commanded goal in radians, which can differ from the measured joint position. Each call to `torque` advances the reference by one physics tick. The streaming extension preserves reference position and speed when a new goal arrives mid-move and replans the acceleration and braking phases. Its rest-to-rest limit reproduces the frozen triangular reference. Its response to mid-move commands has only been exercised in simulation.
+
+```python
+from sim.servo_v2 import ArmServos
+
+model.opt.timestep = 0.001
+servos = ArmServos(model, range(6), p_gain=16)
+servos.reset(previous_goal_rad)
+
+# Once per physics tick, with a six-element goal vector in radians
+servos.update_pose(model, data)
+data.ctrl[servos.actuators] = servos.torque(
+    goal_rad, data.qpos[servos.qpos_indices], data.qvel[servos.dofs]
+)
+mujoco.mj_step(model, data)
+```
+
+MuJoCo handles multibody inertia, gravity, joint limits and contacts. The controller asks MuJoCo for the **static** gravity torque at the current pose in separate zero-velocity scratch data. That isolates gravity from Coriolis and centrifugal forces. It uses the magnitude only to update each joint's native dry-friction bound, `friction_scale × (F0 + μ |G|)`. Native physics already supplies the signed gravity torque. All replay runs use friction scale one and zero added delay.
+
+The joint motors apply `K(r − q) − Bv`. For physics step `h`, the joint mass diagonal gets a numerical term `hB` in place of the stock rotor armature. In the velocity solve, `(M + hB) Δv = h (drive − Bv + gravity + friction)` is the frozen backward-Euler damping law with friction and inertia coupled in the same solve. Native passive damping on these joints is zero. The class selects MuJoCo's projected Gauss–Seidel solver **for the model**, sets the servo friction constraints' time constant to two timesteps and their impedance to 0.9999. These are integration settings. Early checks with the default solver and native passive damping let loaded joints creep several counts during holding.
+
+### Per-run integration parity
+
+Both columns measure **MuJoCo minus stand-alone trajectory**, in encoder counts RMSE. Each row pools native log timestamps from 0–1.2 s on the positive and return edges. All six MuJoCo joints are free, all six v2 motors are active, and stock collision geometry and limits are enabled. The five neighbours hold their recorded `held_pose` goals at P=32, falling back to `start_pose` for older logs. The stand-alone model uses its usual fixed neighbours at the measured start pose. Differences include physical coupling and small changes in gravity as the MuJoCo neighbours settle. The raw encoder mapping puts the gripper outside its simulated range in these poses, another source of geometry differences.
+
+**Edge reset** starts both models from the same observed pre-edge position at zero speed. **Continuous** starts each dataset once at its recorded pose, then carries each model's own state through gain changes, the initial hold, the positive step and the return. Neither comparison uses observed post-edge positions to move a simulated joint. The clean 150/300 test remains scored against its original registered forecasts. For integration parity, both implementations receive the actual session's geometry and commands.
+
+| Dataset | P | Step | Edge reset | Continuous |
+| --- | ---: | ---: | ---: | ---: |
+| exp1 | 16 | 200 | 0.0218 | 0.0210 |
+| exp1 | 32 | 200 | 0.0161 | 0.0148 |
+| exp2 | 16 | 50 | 0.0083 | 0.0103 |
+| exp2 | 16 | 100 | 0.0290 | 0.0176 |
+| exp2 | 16 | 200 | 0.0454 | 0.0236 |
+| exp2 | 16 | 400 | 0.0380 | 0.0300 |
+| exp2 | 32 | 50 | 0.0120 | 0.0105 |
+| exp2 | 32 | 100 | 0.0140 | 0.0145 |
+| exp2 | 32 | 200 | 0.0161 | 0.0163 |
+| exp2 | 32 | 400 | 0.0322 | 0.0187 |
+| exp5_extended | 16 | 50 | 0.0452 | 0.0472 |
+| exp5_extended | 16 | 100 | 0.0739 | 0.0758 |
+| exp5_extended | 16 | 200 | 0.1067 | 0.1075 |
+| exp5_extended | 16 | 400 | 0.1434 | 0.1448 |
+| exp5_extended | 32 | 50 | 0.1252 | 0.1281 |
+| exp5_extended | 32 | 100 | 0.1111 | 0.1155 |
+| exp5_extended | 32 | 200 | 0.1031 | 0.1067 |
+| exp5_extended | 32 | 400 | 0.1080 | 0.1116 |
+| exp7_elbow | 16 | 50 | 0.4768 | 0.4522 |
+| exp7_elbow | 16 | 100 | 0.4750 | 0.4743 |
+| exp7_elbow | 16 | 200 | 0.4891 | 0.4906 |
+| exp7_elbow | 16 | 400 | 0.5002 | 0.5073 |
+| exp7_elbow | 32 | 50 | 0.2504 | 0.2348 |
+| exp7_elbow | 32 | 100 | 0.2613 | 0.2401 |
+| exp7_elbow | 32 | 200 | 0.2697 | 0.2473 |
+| exp7_elbow | 32 | 400 | 0.2629 | 0.2570 |
+| servo_model_v2_base | 16 | 150 | 0.0061 | 0.0059 |
+| servo_model_v2_base | 16 | 300 | 0.0084 | 0.0088 |
+| servo_model_v2_base | 32 | 150 | 0.0044 | 0.0044 |
+| servo_model_v2_base | 32 | 300 | 0.0052 | 0.0053 |
+| servo_model_v2_elbow | 16 | 150 | 0.4611 | 0.4683 |
+| servo_model_v2_elbow | 16 | 300 | 0.4569 | 0.4880 |
+| servo_model_v2_elbow | 32 | 150 | 0.2552 | 0.2418 |
+| servo_model_v2_elbow | 32 | 300 | 0.2475 | 0.2453 |
+| exp10_lift | 16 | 50 | 0.4597 | 0.4814 |
+| exp10_lift | 16 | 100 | 0.4698 | 0.5102 |
+| exp10_lift | 32 | 50 | 0.2585 | 0.3287 |
+| exp10_lift | 32 | 100 | 0.2644 | 0.3364 |
+| **Mean** | | | **0.1824** | **0.1853** |
+
+Reproduce the per-run table with `python -m experiments.servo_v2_mujoco`. It exits with an error if either comparison exceeds one count on any run. The offline regression checks in `python -m tests.test_servo_v2_mujoco` also exercise all six joints retargeting simultaneously, episode reset and gravity-dependent friction with nonzero joint velocities.
