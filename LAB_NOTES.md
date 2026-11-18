@@ -2,6 +2,43 @@
 
 Prediction first, then result. Newest entry at the top.
 
+## 2026-11-18 — Exp 11 batch 1 RESULT: v2 wins the streamed-goal test, 12 of 12
+
+Predictions frozen in `4cc1b7b` (`data/stream_test/predictions/batch1.json`, sha256 checked),
+rule in `notes/exp11_batch1_registration.md`: v2 or v1 wins if ≥ 2 counts lower mean RMSE AND
+wins by that margin on ≥ 8 of 12 files. Real logs: `data/stream_test/real/batch1/`. Scorer:
+`experiments/score_exp11.py`. Motors powered but idle (torque off) for a while: **cold**,
+unlike the warm step tests. Goal writes ≤ 0.8 ms late (training ran in the background).
+
+| file | v1 RMSE | v1 best lag (ms) | **v2 RMSE** | v2 best lag (ms) |
+| --- | --- | --- | --- | --- |
+| elbow change | 48.8 | −19 | **3.2** | −1 |
+| elbow ramp | 14.6 | −52 | **2.5** | −1 |
+| elbow reversal | 89.0 | 150 | **4.0** | 1 |
+| lift change | 10.5 | −2 | **2.8** | 2 |
+| lift ramp | 16.8 | −62 | **2.2** | 2 |
+| lift reversal | 77.1 | 140 | **5.5** | 4 |
+| pan change | 6.1 | −3 | **1.5** | −1 |
+| pan ramp | 17.0 | −66 | **1.0** | −1 |
+| pan reversal | 67.5 | 126 | **4.1** | 2 |
+| wrist change | 12.2 | 6 | **1.8** | −1 |
+| wrist ramp | 16.2 | −62 | **2.0** | 0 |
+| wrist reversal | 76.3 | 140 | **6.8** | 4 |
+
+**Verdict: v2 wins 12/12, mean advantage 34.5 counts.**
+- **There is no 74 ms pure delay under streamed goals.** The "dead time" in the step tests is a
+  slow start from rest, as v2 models it. v2's best time shift is 0–4 ms on every file.
+- v2 also fits the **wrist**, never measured before (1.8–6.8): v2 now covers all 4 arm joints.
+- v2's weakest case is reversals (4.0–6.8 counts).
+- **Consequence for exp 9:** the fitted variant must NOT add a 60–110 ms delay (that range came
+  from v1). With v2, no extra delay. To be fixed before training (b).
+
+**Also logged here (from earlier today, not yet in these notes):** the servo-model branch was
+merged as `1adf495` after re-running its results: clean test 1.49 vs 8.09, frozen v2 on the
+shoulder (exp 10, never seen) 2.18 counts RMSE, stops +8.9 / +40.0 vs real +9 / +41–42 at P=16;
+MuJoCo-v2 vs stand-alone v2 mean 0.18, max 0.51 counts over all 38 runs. Its rebase changed
+`1207989` → `75265a3`; tag `servo-v2-frozen-tests` keeps the original.
+
 ## 2026-11-18 — Exp 11: streamed-goal test (servo models under 30 Hz goal streams) — SETUP
 
 **Why.** Exp 9 change 1: v1 and v2 were fitted/tested only on steps from a resting command. A
