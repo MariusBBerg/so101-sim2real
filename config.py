@@ -58,8 +58,12 @@ HISTORIC_FIT_AMPLITUDES = (50, 200)        # servo model fitted on these only
 SIM_TIMESTEP = 0.001           # finer than the model's 5 ms, to resolve the step
 
 # Stage 3: fast reaching (plans/stage3_reach.md, sim/reach_env.py). Angles in degrees.
-REACH_ACTUATOR = "fitted"      # "stock" (Menagerie position actuators, no delay) or "fitted"
-REACH_RANDOMIZE = True         # domain randomization (see REACH_RAND_*). Pre-registered per variant
+# The two pre-registered variants (LAB_NOTES exp 9). "fitted" switches to servo model v2 once
+# sim/servo_v2.py is merged; do not train it before that.
+REACH_VARIANTS = {
+    "stock": {"actuator": "stock", "randomize": False},    # Menagerie actuators, no delay
+    "fitted": {"actuator": "fitted", "randomize": True},   # fitted servo + randomization
+}
 REACH_P_GAIN = 16              # servo P on every joint. Menagerie's stock gains assume 16
 REACH_CONTROL_HZ = 30          # policy rate, like teleop
 REACH_PHYSICS_STEPS = 20       # physics steps per control step -> timestep 1/600 s
@@ -82,3 +86,12 @@ REACH_RAND_FRICTION = (1.0, 2.5)        # x fitted friction, per joint, per epis
 REACH_RAND_DELAY_S = (0.060, 0.110)     # actuation delay, per episode (fixed 0.074 if off)
 REACH_RAND_OBS_NOISE_COUNTS = 1.0       # Gaussian sigma on observed joint positions
 REACH_EVAL_SEED = 2026                  # fixed seed -> the same 20 targets on the real arm
+
+# Stage 3 training (experiments/train_reach.py). PPO with stable-baselines3 defaults.
+TRAIN_VARIANT = "stock"        # which REACH_VARIANTS entry to train
+TRAIN_SEEDS = (0, 1, 2)
+TRAIN_STEPS = 3_000_000        # env steps per seed
+TRAIN_ENVS = 8                 # parallel envs (processes)
+TRAIN_EVAL_EPISODES = 200      # fresh targets for seed selection, in the policy's own sim
+TRAIN_EVAL_SEED_OFFSET = 100_000  # episode seeds for evaluation, disjoint from training
+POLICY_DIR = ROOT / "policies"    # trained policies (tracked: the real-arm policy must be kept)

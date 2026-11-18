@@ -93,7 +93,7 @@ def eval_targets(n=20, seed=config.REACH_EVAL_SEED):
 class ReachEnv(gym.Env):
     metadata = {"render_modes": []}
 
-    def __init__(self, actuator=config.REACH_ACTUATOR, randomize=config.REACH_RANDOMIZE):
+    def __init__(self, actuator, randomize):
         if actuator not in ("stock", "fitted"):
             raise ValueError(f"Unknown actuator: {actuator}")
         self.actuator = actuator

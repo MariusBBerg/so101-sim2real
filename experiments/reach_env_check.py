@@ -16,6 +16,8 @@ import mujoco
 import numpy as np
 from gymnasium.utils.env_checker import check_env
 
+import config
+
 from experiments.pan_step_sim import DEFAULT_START_POSE, counts_to_sim_angles
 from sim.fitted_servo import COUNTS_TO_RAD, MODEL_PATH, ArmServos, FittedServo, load_params
 from sim.reach_env import ReachEnv
@@ -89,12 +91,12 @@ def main():
 
     print("3. Gymnasium check_env")
     for actuator in ("stock", "fitted"):
-        check_env(ReachEnv(actuator=actuator), skip_render_check=True)
+        check_env(ReachEnv(**config.REACH_VARIANTS[actuator]), skip_render_check=True)
         print(f"  {actuator}: OK")
 
     print("4. Speed")
     for actuator in ("stock", "fitted"):
-        env = ReachEnv(actuator=actuator)
+        env = ReachEnv(**config.REACH_VARIANTS[actuator])
         env.reset(seed=0)
         n, start = 0, time.perf_counter()
         while time.perf_counter() - start < 3.0:

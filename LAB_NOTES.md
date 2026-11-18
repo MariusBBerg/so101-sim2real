@@ -78,6 +78,39 @@ training (allowed by the exp 9 pre-registration; logged there).
 Written before any training. Design: `plans/stage3_reach.md`. Env: `sim/reach_env.py`, settings
 `REACH_*` in `config.py`. Checks: `experiments/reach_env_check.py`.
 
+**Changes to this pre-registration (2026-11-18, after arm session (b), before any training).**
+1. **"Fitted" = servo model v2** (won the clean test, arm session (b)), via `sim/servo_v2.py`
+   from branch `servo-model`. Variant (b) is NOT trained until that is merged. Its
+   randomization ranges (below) were set relative to the old model and are re-set when v2 is
+   in, before training (b). v2 has a load-dependent friction term, so the old ×1–2.5 friction
+   range likely double-counts load.
+   **Open issue for the v2 integration:** v2 was fitted and tested only on steps from a
+   resting command reference. A policy sends a new goal every 33 ms, mostly while moving.
+   What the real servo does then has never been measured, and v2 has no pure delay (dead
+   time comes from its profile's slow start). The streaming behaviour in `sim/servo_v2.py`
+   is therefore an extrapolation. Proposed check before training (b): a real 30 Hz goal-stream
+   run (ramps, reversals, goals changed mid-motion), with v2's prediction frozen first.
+2. **Threshold rule, fixed now, before any v2 oracle numbers.** Exp 10: shoulder sag up to
+   +42 counts ≈ 2 cm at the tip. Rule: once v2 is in, run the closed-loop reference (item 4)
+   in the v2 sim with randomization. If it reaches ≥ 80% at 1 cm, the primary threshold stays
+   1 cm; otherwise the primary threshold is 2 cm. Fixed before training (b) and before any real
+   trial. Success at both 1 cm and 2 cm is reported for every policy either way.
+   **Seed selection is changed to a threshold-free metric:** lowest mean tip distance over
+   1.0–2.0 s on 200 fresh targets in the policy's own sim (table contact = 1 m). So training
+   (a) now does not depend on the threshold decision.
+3. **"1 cm" is in FK space, not real space.** The real distance is forward kinematics of the
+   real readings through the sim model. The wrist mapping is ~10° off (~1.7 cm at the tip), so
+   the real gripper may be ~2 cm from where FK puts it. The error is the same for both
+   variants, so the comparison stays fair, but no claim about real-space accuracy follows.
+   **Gripper:** its mapping is wrong (reads −54..−64°, sim range −10..100°). The real eval
+   script must NOT command the gripper: it holds its current reading. (Sim holds it at 0°;
+   the gripper angle does not move the tip site.)
+4. **Added non-learned reference, closed loop:** start from the IK solution, then each step
+   goal += k · J⁺ · (target − tip_FK), J⁺ = damped pseudo-inverse of the 4-joint tip
+   Jacobian (integral action on the FK error). Gain k chosen in the v2 sim before any real
+   trial. Run on the same 20 real targets. **Descriptive only, not part of the decision
+   rule.** It tells us whether this task needs RL at all.
+
 **Task.** Tip (site `gripperframe`) to a target within 1 s, then stay within 1 cm until 2 s.
 Start: ready pose (pan, lift, elbow, wrist_flex) = (0, −60, 60, 60)°, ±3° noise, held 0.5 s
 first. 30 Hz absolute joint goals for 4 joints; wrist_roll and gripper held. Servo P = 16 on

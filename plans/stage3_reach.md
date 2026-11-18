@@ -27,6 +27,11 @@ that risk. Equal transfer would mean "the servo model doesn't matter for THIS ta
   LAB_NOTES exp 9 (2026-11-18). Env: `sim/reach_env.py`. Still open: Marius's own prediction.
 - Finding before training: in the fitted sim, a non-learned IK oracle succeeds only 35–58%,
   mostly from holding error. So the 1 cm rule tests holding compensation more than the delay.
+- 2026-11-18, after arm session (b): "fitted" becomes servo model v2 (exp 9 change log).
+  Variant (a) stock may train now; (b) waits for `sim/servo_v2.py`. Open: v2 was only
+  validated on steps from rest, not on 30 Hz goal streams (what a policy sends).
+- Real eval script requirements: never command the gripper (hold its reading); check
+  `REACH_GOAL_BOX` against calibrated ranges; run (a), (b), IK oracle, closed-loop reference.
 - Which big project stage 3 leads toward (dog puzzle / industrial task / research question):
   decide before stage 4, since it determines which gaps to close next.
 
