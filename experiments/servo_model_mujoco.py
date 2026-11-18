@@ -26,7 +26,7 @@ OUT = config.ROOT / "outputs"
 JOINT = config.STEP_MOTOR - 1
 
 
-def simulate_mujoco(start_pose, seg, p_gain, params):
+def simulate_mujoco(start_pose, seg, p_gain, params, mode="acceleration"):
     model = mujoco.MjModel.from_xml_path(str(MODEL_PATH))
     model.opt.timestep = config.SIM_TIMESTEP
     data = mujoco.MjData(model)
@@ -36,7 +36,7 @@ def simulate_mujoco(start_pose, seg, p_gain, params):
     angles[JOINT] = start_rad + seg["x0"] * COUNTS_TO_RAD
     data.qpos[:6] = angles
     data.ctrl[:6] = angles  # other joints keep their stock actuators, holding the pose
-    servo = FittedServo(model, data, JOINT, p_gain, params)
+    servo = FittedServo(model, data, JOINT, p_gain, params, mode)
 
     goal_before = start_rad + seg["goal_before"] * COUNTS_TO_RAD
     goal_after = start_rad + seg["goal_after"] * COUNTS_TO_RAD

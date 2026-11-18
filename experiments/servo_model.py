@@ -25,7 +25,10 @@ from scipy.optimize import least_squares
 import config
 from experiments.pan_step_sim import counts_to_sim_angles
 from experiments.pan_step_sim import simulate as simulate_menagerie
-from sim.fitted_servo import PARAMS_PATH
+import mujoco
+
+from experiments.pan_step_sim import counts_to_sim_angles
+from sim.fitted_servo import MODEL_PATH, PARAMS_PATH, effective_inertia
 
 OUT = config.ROOT / "outputs"
 FIT_DATA_DIR = config.DATA_DIR / "exp2"  # the model is always fitted on exp 2
@@ -125,7 +128,14 @@ def main():
                 for p in config.STEP_P_VALUES for a in config.STEP_FIT_AMPLITUDES]
     print("Fitting on amplitudes", config.STEP_FIT_AMPLITUDES, "...")
     fit_rmse, delay, (k, kd, U, c, f) = fit(fit_data)
-    params = {"delay_s": delay, "k": k, "kd": kd, "U": U, "c": c, "f": f, "fit_rmse_counts": fit_rmse}
+    # Inertia of the joint in the pose the data was recorded in. Turns the fitted
+    # accelerations into torques (see sim/fitted_servo.py).
+    fit_pose = {int(k): v for k, v in load_segments(16, 50)[0]["meta"]["start_pose"].items()}
+    model = mujoco.MjModel.from_xml_path(str(MODEL_PATH))
+    data = mujoco.MjData(model)
+    data.qpos[:6] = counts_to_sim_angles(fit_pose)
+    fit_inertia = effective_inertia(model, data, config.STEP_MOTOR - 1)
+    params = {"fit_inertia": fit_inertia, "delay_s": delay, "k": k, "kd": kd, "U": U, "c": c, "f": f, "fit_rmse_counts": fit_rmse}
     PARAMS_PATH.write_text(json.dumps(params, indent=2))
     print("\nFitted:", {name: round(v, 4) for name, v in params.items()})
     print(f"  implied max speed U/c = {U / c:.0f} counts/s; "

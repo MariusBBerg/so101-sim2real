@@ -3,13 +3,18 @@
 Replaces one joint's stock Menagerie position actuator with a pure torque motor,
 driven by the fitted firmware model:
 
-    torque        = I_eff * clip(k*P*error - kd*speed, -U, U)   (error seen after `delay`)
-    joint damping = I_eff * c
-    frictionloss  = I_eff * f
+    torque        = I_fit * clip(k*P*error - kd*speed, -U, U)   (error seen after `delay`)
+    joint damping = I_fit * c
+    frictionloss  = I_fit * f
 
-The fit only identifies acceleration-level quantities (counts/s^2). Converting to torque
-with MuJoCo's inertia assumes the motor produces a fixed TORQUE, so the model should
-transfer to other arm poses. That is a hypothesis to test.
+The fit only identifies acceleration-level quantities (counts/s^2). The inertia used to
+turn them into torques decides how the servo reacts to a heavier pose (LAB_NOTES exp 6):
+  mode="acceleration" (default, won exp 6): inertia of the CURRENT pose. It cancels out in
+      MuJoCo, so the servo gives the same acceleration in every pose.
+  mode="torque": inertia of the FITTED pose. A heavier pose accelerates proportionally
+      slower. Lost exp 6 clearly (mean RMSE 11.5 vs 6.4 counts).
+Neither reproduces the ringing seen at P=32 in the stretched-out pose. Gravity-loaded
+joints are untested with either mode.
 """
 
 import json
@@ -45,11 +50,17 @@ def effective_inertia(model, data, joint):
 class FittedServo:
     """Torque controller for one joint, called once per MuJoCo step."""
 
-    def __init__(self, model, data, joint, p_gain, params):
+    def __init__(self, model, data, joint, p_gain, params, mode="acceleration"):
         self.joint = joint
         self.p_gain = p_gain
         self.p = params
-        self.inertia = effective_inertia(model, data, joint)
+        self.inertia = effective_inertia(model, data, joint)  # current pose
+        if mode == "acceleration":
+            self.scale = self.inertia
+        elif mode == "torque":
+            self.scale = params["fit_inertia"]
+        else:
+            raise ValueError(f"Unknown servo mode: {mode}")
 
         # Turn the stock position actuator into a pure motor: force = ctrl.
         model.actuator_gainprm[joint, :] = 0
@@ -59,12 +70,12 @@ class FittedServo:
         model.actuator_forcelimited[joint] = 0
         # Damping and friction move from "per unit inertia" to physical units.
         dof = model.jnt_dofadr[joint]
-        model.dof_damping[dof] = self.inertia * params["c"]
-        model.dof_frictionloss[dof] = self.inertia * params["f"] * COUNTS_TO_RAD
+        model.dof_damping[dof] = self.scale * params["c"]
+        model.dof_frictionloss[dof] = self.scale * params["f"] * COUNTS_TO_RAD
         model.dof_solref[dof] = FRICTION_SOLREF
 
     def peak_torque(self):
-        return self.inertia * self.p["U"] * COUNTS_TO_RAD
+        return self.scale * self.p["U"] * COUNTS_TO_RAD
 
     def torque(self, goal_rad, q_rad, v_rad):
         """Goal must already be delayed by params['delay_s'] by the caller."""
@@ -72,4 +83,4 @@ class FittedServo:
         speed_counts = v_rad / COUNTS_TO_RAD
         drive = self.p["k"] * self.p_gain * error_counts - self.p["kd"] * speed_counts
         drive = max(-self.p["U"], min(self.p["U"], drive))
-        return self.inertia * drive * COUNTS_TO_RAD
+        return self.scale * drive * COUNTS_TO_RAD

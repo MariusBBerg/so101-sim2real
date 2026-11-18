@@ -2,9 +2,9 @@
 
 Prediction first, then result. Newest entry at the top.
 
-## PLANNED — Exp 6: does the servo model transfer to a stretched-out pose?
+## 2026-11-18 — Exp 6: does the servo model transfer to a stretched-out pose?
 
-Pre-registered 2026-11-18, before any data. Data will go to `data/exp5_extended/`.
+Pre-registered before any data (plan below, unchanged). Data: `data/exp5_extended/`.
 
 **Question.** Does the servo produce a fixed *torque* (model must use the pose's inertia)
 or a fixed *acceleration* (pose doesn't matter)? Fitted params from the rest pose, no refit.
@@ -18,13 +18,53 @@ or a fixed *acceleration* (pose doesn't matter)? Fitted params from the rest pos
    Enter before torque on, before stepping, and before torque off. Hold the arm then.
 3. `.venv/bin/python -m experiments.pose_transfer`.
 
-**Prediction.** Torque hypothesis wins: at 1.5–1.9x inertia the saturated phase accelerates
+**Prediction (Claude).** Torque hypothesis wins: at 1.5–1.9x inertia the saturated phase accelerates
 proportionally slower, so the acceleration model will run visibly ahead of the real arm.
 **Decision rule.** Lower mean RMSE wins by ≥ 1 count; otherwise inconclusive. (Rest-pose
 sanity check: the two hypotheses differ by only 0.1 count there, as they must.)
 **Confounders.** A wrong joint-mapping sign gives the wrong inertia, and Menagerie's
 unverified rotor armature (0.028 of the 0.030 rest inertia) sets the baseline. If the
 torque hypothesis loses, check those before rejecting it.
+
+**Pose.** Long1 tilted forward ~45°, elbow opened, gripper reaching forward. Pose check:
+sim render matches the real arm; wrist (motor 4) maps to 103°, a few degrees off
+(changes base inertia by only ~2% per 10°). Base inertia 0.047 = **1.56x rest**.
+
+**Analysis bug, found after seeing the data.** The first analysis said "inconclusive"
+(6.38 vs 6.61) with near-identical columns. Cause: the "torque" model scaled torque by the
+CURRENT pose's inertia, which MuJoCo divides out again, so both columns were the
+acceleration hypothesis. Fixed to use the fitted pose's inertia (`fit_inertia`). Rest-pose
+results unchanged to the last digit, as required. The decision rule was not changed.
+
+**Result (RMSE, counts).** Plot: `outputs/pose_transfer.png`.
+
+| P | amp | acceleration hyp. | torque hyp. |
+| --- | --- | --- | --- |
+| 16 | 50 | 2.22 | 2.23 |
+| 16 | 100 | 3.37 | 2.22 |
+| 16 | 200 | 6.66 | 3.67 |
+| 16 | 400 | 9.62 | 21.79 |
+| 32 | 50 | 1.95 | 3.07 |
+| 32 | 100 | 1.67 | 5.40 |
+| 32 | 200 | 3.30 | 12.73 |
+| 32 | 400 | 22.27 | 40.75 |
+| **mean** | | **6.38** | 11.48 |
+
+**Verdict: acceleration hypothesis wins (margin 5.1 > 1). Claude's prediction was wrong.**
+
+**Conclusions.**
+- Large motions are NOT slower at 1.56x inertia. The servo is not torque-limited in these
+  moves. Consistent with exp 4: the fit only needs ~0.72 N·m, ~25% of the 2.94 N·m stall
+  torque. Hypothesis: the saturation `U` is a firmware speed/acceleration limit, not torque.
+- Inertia does show up in settling: at P=32, small steps (50, 100) **overshoot and ring for
+  ~0.5 s** in this pose, never in the rest pose. Neither model reproduces this.
+- The torque model wins P=16 100/200, so the picture is not fully clean.
+- Sim default is now `mode="acceleration"` in `sim/fitted_servo.py`.
+
+**Limits.** One extended pose, one trial per condition, base joint only. With gravity
+loading (shoulder_lift, elbow) an "acceleration source" must also fight gravity, and
+neither mode has been tested there. The bug made MuJoCo implement the winning hypothesis
+by accident; we only know it is right because we fixed it and tested both.
 
 ## 2026-11-18 — Exp 5: MuJoCo friction creep fix (offline)
 

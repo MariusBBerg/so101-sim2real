@@ -50,7 +50,7 @@ def main():
             accel_runs, torque_runs = [], []
             for seg in segments:
                 accel_runs.append(simulate_segment(seg, p_gain, params["delay_s"], *fit_params))
-                q, servo = simulate_mujoco(pose, seg, p_gain, params)
+                q, servo = simulate_mujoco(pose, seg, p_gain, params, mode="torque")
                 torque_runs.append(q)
                 inertia = servo.inertia
             real = np.concatenate([s["q"] for s in segments])
