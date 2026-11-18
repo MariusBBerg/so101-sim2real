@@ -52,10 +52,13 @@ Several Claude sessions may work here at the same time, on master. These rules a
 
 ## Delegation
 
-- Hard, self-contained engineering problems (e.g. servo model v2, the kinematic calibration) can be
-  handed to **GPT 6.2 Astra** (the "model agent" of stage 3) in a separate session. Write it a
-  standalone prompt: goal, files it may create, files it must not touch, the pre-registration /
-  held-out rules, and "never move the arm". Review its commits before anything depends on them.
+- **Rarely**, a hard, self-contained engineering problem (e.g. servo model v2, the kinematic
+  calibration) can be handed to **GPT 6.2 Astra** (the "model agent" of stage 3). Default: do the
+  work in this session. Suggest Astra only when the problem is both hard and well bounded.
+- Claude cannot reach Astra: **the user sends the prompt** and pastes back its answer. So write
+  one standalone prompt to copy: goal, files it may create, files it must not touch, the
+  pre-registration / held-out rules, and "never move the arm". Review its commits before
+  anything depends on them.
 
 ## Git with several sessions
 
