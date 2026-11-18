@@ -2,9 +2,9 @@
 
 Prediction first, then result. Newest entry at the top.
 
-## PLANNED — Arm session (b): score servo model v2, and exp 10 (shoulder_lift holding)
+## 2026-11-18 — Arm session (b): servo model v2 test, and exp 10 (shoulder_lift holding)
 
-Pre-registered 2026-11-18, before any data. Presets in `config.py` (`STEP_PRESET`).
+Pre-registered before any data (plan below, unchanged). Presets in `config.py` (`STEP_PRESET`).
 
 **Part 1–2: servo model v2 prospective test.** Predictions frozen by the model agent on branch
 `servo-model`, commit `1207989` (`notes/servo_model_v2_predictions.json`, digest-checked).
@@ -27,6 +27,51 @@ in between → inconclusive. Caveat: assumes the shoulder servo has the elbow's 
 Also checks exp 9's risk 2: is the shoulder's sag inside the randomized friction range?
 **Prediction (Claude):** load-dependent (because the elbow's with-gravity edge sat at 0–2, i.e.
 friction ≈ gravity there, which is suspicious for a constant).
+
+**Deviations.** Part 1: wrist hung down (2280, exp 2 had 2911; base inertia 1.05x). Part 2:
+lift 2409 (target 2389), gravity 0.32–0.36 N·m vs 0.34. Part 3: same pose, gravity 0.64–0.71.
+
+**Result, parts 1–2: v2 wins the clean test on all 8 fresh runs** (scored by the branch's
+`experiments/score_servo_model_v2.py`, digest-checked against commit `1207989`):
+
+| pose | P | amp | RMSE current | RMSE v2 | stops real (step/back) | v2 predicted |
+| --- | --- | --- | --- | --- | --- | --- |
+| base | 16 | 150 | 3.26 | **1.18** | −6 / +5 | −5.6 / +5.6 |
+| base | 16 | 300 | 4.56 | **1.09** | −5 / +5 | −5.6 / +5.6 |
+| base | 32 | 150 | 2.51 | **0.99** | −3 / +3 | −2.8 / +2.8 |
+| base | 32 | 300 | 9.79 | **1.25** | −2 / +3 | −2.8 / +2.8 |
+| elbow | 16 | 150 | 12.46 | **2.51** | −1 / +22 | +1.7 / +21.8 |
+| elbow | 16 | 300 | 14.38 | **2.30** | −1 / +23 | +1.9 / +21.8 |
+| elbow | 32 | 150 | 6.83 | **1.23** | +1 / +11 | +0.8 / +10.9 |
+| elbow | 32 | 300 | 10.94 | **1.35** | +2 / +11 | +1.0 / +10.9 |
+| **mean** | | | 8.09 | **1.49** | stop error: 4.49 | **0.75** |
+
+v2's error on fresh data (1.49) equals its fit error on the 26 old runs (1.48): it generalizes.
+**Decision: v2 replaces the current model as the "fitted" servo for exp 9**, before any
+training (allowed by the exp 9 pre-registration; logged there).
+
+**Result, part 3: exp 10, shoulder_lift.** Data `data/exp10_lift`.
+
+| P | amp | stop WITH gravity | stop AGAINST gravity | peak speed with / against |
+| --- | --- | --- | --- | --- |
+| 16 | 50 | +9 | +41 | 496 / **150** |
+| 16 | 100 | +9 | +42 | 546 / 499 |
+| 32 | 50 | +5 | +17 | 499 / 350 |
+| 32 | 100 | +7 | +15 | 790 / 792 |
+
+- **Verdict by the rule: "constant friction"** (with-gravity stop +9 ≥ 7). But the result is in
+  between: band centre ≈ 25 (both hypotheses: 23, so the stiffness assumption holds), half-width
+  ≈ 16.5 (constant: 11, load-proportional: 21). Friction ≈ 0.46 N·m vs elbow 0.31 at 1.9x load:
+  **partly load-dependent** (e.g. f = a + b·load). A binary rule was too coarse for this.
+  Claude's prediction (load-dependent) was half right.
+- **Shoulder sag up to 42 counts (3.7°) at P=16 ≈ 2 cm at the tip at ~30 cm reach.** Matters for
+  exp 9's 1 cm threshold.
+- Unlike the elbow, small steps against gravity are slow here (150 vs 496 counts/s at P16/50):
+  with ~2x load the drive at small error is near gravity + friction.
+- Elbow snapshots 1086 throughout: no confound. P=32 band half-width implies less friction than
+  P=16 (also seen on the elbow): stiffness may not scale exactly with P.
+
+**Open:** run the FROZEN v2 on exp 10 (shoulder never seen by v2): a further out-of-sample test.
 
 ## 2026-11-18 — Exp 9 (stage 3): fast reaching, stock sim vs fitted sim — PRE-REGISTRATION
 
