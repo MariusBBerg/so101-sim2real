@@ -32,10 +32,12 @@ def read_run(path):
     for i, end in zip(changes, (changes[1], len(t))):
         t0 = t[i]
         before = (t >= t0 - 0.05) & (t < t0)
-        if not np.any(before) or t[end-1] < t0 + WINDOW:
+        if not np.any(before) or t[end - 1] < t0 + WINDOW:
             raise ValueError(f"{path}: missing pre-step position or incomplete {WINDOW} s window")
         window = (t >= t0) & (t <= t0 + WINDOW)
-        segments.append(Segment(t[window] - t0, q[window], np.median(q[before]),
+        # Subtraction can put a sample at the inclusive endpoint one ULP above 1.2.
+        elapsed = np.minimum(t[window] - t0, WINDOW)
+        segments.append(Segment(elapsed, q[window], np.median(q[before]),
                                 goal[i - 1], goal[i]))
     return log["meta"], segments
 
