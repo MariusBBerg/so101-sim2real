@@ -2,9 +2,9 @@
 
 Prediction first, then result. Newest entry at the top.
 
-## PLANNED — Exp 8: cascade servo model (offline)
+## 2026-11-18 — Exp 8: cascade servo model (offline)
 
-Pre-registered 2026-11-18, before fitting.
+Pre-registered before fitting (plan below, unchanged). Script: `experiments/cascade_model.py`.
 
 **Model** (counts, s; gravity as acceleration a_g = gravity torque / pose inertia, from MuJoCo):
 `v_target = Kp·P·error`; `v_cmd` ramps toward `v_target` at most `A` counts/s²;
@@ -21,6 +21,33 @@ the direction-dependent holding band on the elbow (with-gravity stop within ~3 c
 against-gravity stop ≥ 2x larger).
 **Prediction (Claude):** passes both. Main risk: the base 400-count overshoot-free shape and
 exp 6's ringing at P=32 (no model so far produces ringing).
+
+**Result: REJECTED by the rule.** Fit RMSE 5.6 (old model: 3.5). Held-out mean RMSE:
+
+| data | cascade | 8b (after the fact) | best old |
+| --- | --- | --- | --- |
+| base exp 2 (100, 400) | 20.6 | 14.2 | **8.5** (stand-alone) |
+| elbow exp 7 (100, 400) | 20.1 | 13.5 | **13.4** (H2) |
+| base exp 6 (all) | 13.2 | 9.3 | **6.4** (stand-alone) |
+
+- Not an optimizer problem: 12 random starts, 7 land on the same minimum (5.56).
+- Failure: at P=32 the symmetric ramp makes large steps overshoot ~75 counts; the real
+  servo brakes much harder than it accelerates.
+- What it does get right: the **elbow holding band** (P=32: +1.9 / +9.7 vs real 0–2 / 9–11).
+  No earlier model produced that.
+- Claude's prediction (passes both) was wrong on the RMSE part.
+
+**Exp 8b (NOT pre-registered; chosen after seeing exp 8 held-out data).** Ramp limits only
+speeding up; braking follows the target immediately. Fit 4.7. Holding band almost exact
+(P=32: +1.4 / +9.8; P=16: +2.7 / +19.7 vs real ~0 / 21–23). Held-out still worse than the
+old model (table above). Because the held-out data has now steered two model choices, it
+is **validation, not a test**. Stopped iterating here on purpose.
+
+**State of the model.** Old model (delay + saturating PD + friction, acceleration mode) is
+best for motion; the cascade family is best for holding under gravity. Neither does both,
+and both miss base P=32 / 400 (~22 counts) and the ringing in exp 6.
+**Next:** fresh test data that no model choice has seen (e.g. new amplitudes and a new pose),
+before any further model changes.
 
 ## 2026-11-18 — Exp 7: elbow steps under gravity
 
