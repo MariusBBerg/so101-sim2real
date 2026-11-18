@@ -2,6 +2,18 @@
 
 Prediction first, then result. Newest entry at the top.
 
+## 2026-11-18 — Follower kinematic calibration passes the predeclared checks
+
+With all six motors torque-off, the operator registered a scale-checked A4 sheet to the stationary base and placed a 45 mm book corner over each of six marks. At each mark the fixed fingertip touched the upper corner in two different shaft and roll poses. Four ruler measurements located the moving fingertip relative to the fixed fingertip (25 mm up, 60 mm left, 45 mm forward, 40 mm right). The read-only logger saved seven six-motor snapshots per accepted capture and their median. A burst spanning more than six counts on any joint required a repeat.
+
+**Acquisition correction.** The operator reported that A1 and A2 had first been touched at the wrong mark on the sheet. They noticed after four captures (A1, A2, B1, B2) and redid both A touches before any fit was run. B1 and B2 were retained. The [original four captures](data/kinematic_calibration/session_before_A_retake.json) preserve the initial readings and bursts. The [completed session](data/kinematic_calibration/session.json) contains the corrected A pair.
+
+**Predeclared split and acceptance limits.** The fit used both touches at A–D and ruler vectors J1–J3. E and F (four touches) and J4 were reserved for validation. The [protocol](plans/kinematic_calibration.md) required touch RMS ≤5 mm, J4 vector error ≤6 mm, smallest Jacobian singular value >10 mm/rad, runner-up sign RMS >2 mm worse, and all offsets strictly inside the search bounds (±65° for motors 1–5, ±140° for the gripper).
+
+**Result.** Validation touch RMS was **4.18 mm** and J4 error was **1.32 mm**. Fit RMS was 4.17 mm, runner-up sign RMS was 29.15 mm, and the smallest singular value was 50.93 mm/rad. All six encoder signs were positive. The [fitted angular offsets](data/kinematic_calibration/mapping.json), added to the centered encoder angles, were pan **+16.60°**, lift **−5.67°**, elbow **−4.66°**, wrist flex **−1.21°**, wrist roll **+0.72°** and gripper **+51.05°**.
+
+The validation measures the fixed fingertip and the relative jaw vector in this setup. Sheet alignment contributes directly to the pan offset. The measurements cannot independently separate encoder offsets from errors in base registration, finger landmarks, link geometry or load-dependent flex. Exp 9 uses a different point, the virtual `gripperframe`, about 22 mm from the fixed fingertip. Its absolute accuracy would require a separate measurement.
+
 ## 2026-11-18 — Exp 11 batch 1 RESULT: v2 wins the streamed-goal test, 12 of 12
 
 Predictions frozen in `4cc1b7b` (`data/stream_test/predictions/batch1.json`, sha256 checked),
