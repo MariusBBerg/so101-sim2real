@@ -14,6 +14,8 @@ With all six motors torque-off, the operator registered a scale-checked A4 sheet
 
 The validation measures the fixed fingertip and the relative jaw vector in this setup. Sheet alignment contributes directly to the pan offset. The measurements cannot independently separate encoder offsets from errors in base registration, finger landmarks, link geometry or load-dependent flex. Exp 9 uses a different point, the virtual `gripperframe`, about 22 mm from the fixed fingertip. Its absolute accuracy would require a separate measurement.
 
+**Independent pan check (after the fit, by eye).** With torque off, the user turned the pan until the arm looked straight along the base's front axis: pan ≈ 1381 counts. The old mapping (zero = middle of the calibrated range, 1522.5) says −12.5° there; the new mapping says +4.2°. So the fitted pan offset is mostly real, not sheet yaw: the calibrated range is not symmetric around straight (the same flaw as the gripper's +51°). Eye accuracy about ±5°. No effect on Exp 9 (flat table, one mapping for training and scoring); it matters for cameras and fixed table positions.
+
 ## 2026-11-18 — Exp 11 batch 1 RESULT: v2 wins the streamed-goal test, 12 of 12
 
 Predictions frozen in `4cc1b7b` (`data/stream_test/predictions/batch1.json`, sha256 checked),
