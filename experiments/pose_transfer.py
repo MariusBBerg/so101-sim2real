@@ -38,11 +38,11 @@ def main():
     print(f"Data: {data_dir}")
     print(f"{'P':>3} {'amp':>4} {'RMSE accel-hyp':>15} {'RMSE torque-hyp':>16}")
     totals = {"acceleration": [], "torque": []}
-    fig, axes = plt.subplots(len(config.STEP_AMPLITUDES), len(config.STEP_P_VALUES),
+    fig, axes = plt.subplots(len(config.HISTORIC_AMPLITUDES), len(config.STEP_P_VALUES),
                              figsize=(11, 11), sharex=True)
     inertia = None
     for col, p_gain in enumerate(config.STEP_P_VALUES):
-        for row, amplitude in enumerate(config.STEP_AMPLITUDES):
+        for row, amplitude in enumerate(config.HISTORIC_AMPLITUDES):
             if not (data_dir / f"pan_step_real_P{p_gain}_A{amplitude}.json").exists():
                 continue
             log, segments = load_segments(p_gain, amplitude, data_dir)

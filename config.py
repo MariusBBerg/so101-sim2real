@@ -30,18 +30,31 @@ DATA_DIR = ROOT / "data"
 # Touching this file stops teleop cleanly (Ctrl+C does the same).
 STOP_FILE = ROOT / ".stop_teleop"
 
-# Step-response test (experiments/pan_step_real.py and pan_step_sim.py)
-STEP_MOTOR = 3                 # 1 = shoulder_pan (no gravity load), 3 = elbow_flex
-STEP_DIRECTION = 1             # +1 or -1: which way the step goes. Check with so101.pose_check
-MIN_CLEARANCE_M = 0.05         # refuse to step if the sim puts the gripper closer to the table
-STEP_AMPLITUDES = (50, 100, 200, 400)  # counts (4096 = one turn, 200 = 17.6 degrees)
-STEP_FIT_AMPLITUDES = (50, 200)        # model is fitted on these only
-STEP_HELDOUT_AMPLITUDES = (100, 400)   # validation: never used for fitting
+# Step-response test (experiments/pan_step_real.py, pan_step_analyze.py, so101/pose_check.py)
+# Pick the experiment with ONE switch. Each preset sets motor, direction, step sizes, folder.
+STEP_PRESET = "v2_base"
+STEP_PRESETS = {
+    # Arm session 2026-11-18 (b): scores the pre-registered servo model v2 (branch servo-model).
+    "v2_base":   {"motor": 1, "direction": +1, "amplitudes": (150, 300), "folder": "servo_model_v2_base"},
+    "v2_elbow":  {"motor": 3, "direction": +1, "amplitudes": (150, 300), "folder": "servo_model_v2_elbow"},
+    # Shoulder_lift holding band (exp 10), same pose as v2_elbow. +100 = with gravity (~0.65 N*m).
+    "lift_hold": {"motor": 2, "direction": +1, "amplitudes": (50, 100), "folder": "exp10_lift"},
+}
+_preset = STEP_PRESETS[STEP_PRESET]
+STEP_MOTOR = _preset["motor"]
+STEP_DIRECTION = _preset["direction"]
+STEP_AMPLITUDES = _preset["amplitudes"]   # counts (4096 = one turn, 200 = 17.6 degrees)
+STEP_DATA_DIR = DATA_DIR / _preset["folder"]
 STEP_P_VALUES = (16, 32)       # servo P gains to test. LeRobot uses 16, factory is 32
+MIN_CLEARANCE_M = 0.05         # refuse to step if the sim puts the gripper closer to the table
 STEP_HOLD_BEFORE = 1.0         # seconds at start before the step
 STEP_HOLD_UP = 1.5             # seconds at start + amplitude
 STEP_HOLD_BACK = 1.5           # seconds after stepping back
-STEP_DATA_DIR = DATA_DIR / "exp7_elbow"  # where pan_step_real writes / pan_step_analyze reads. New run -> new folder
+
+# Step sizes of the recorded exp 2/6/7 data. Fixed: the analyses of those experiments use these,
+# not the current preset.
+HISTORIC_AMPLITUDES = (50, 100, 200, 400)
+HISTORIC_FIT_AMPLITUDES = (50, 200)        # servo model fitted on these only
 SIM_TIMESTEP = 0.001           # finer than the model's 5 ms, to resolve the step
 
 # Stage 3: fast reaching (plans/stage3_reach.md, sim/reach_env.py). Angles in degrees.

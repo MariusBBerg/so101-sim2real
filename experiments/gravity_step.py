@@ -38,15 +38,15 @@ def settled(t, q):
 def main():
     params = load_params()
     fit_params = [params[n] for n in ("k", "kd", "U", "c", "f")]
-    data_dir = config.STEP_DATA_DIR
+    data_dir = config.DATA_DIR / "exp7_elbow"
     print(f"Data: {data_dir}\n")
     print(f"{'P':>3} {'amp':>4} {'RMSE H1':>8} {'RMSE H2':>8} | {'sag real':>8} {'sag H1':>7} | "
           f"{'stop up real':>12} {'H1':>6} | {'stop back real':>14} {'H1':>6}")
     totals = {"H1 gravity acts": [], "H2 gravity compensated": []}
-    fig, axes = plt.subplots(len(config.STEP_AMPLITUDES), len(config.STEP_P_VALUES),
+    fig, axes = plt.subplots(len(config.HISTORIC_AMPLITUDES), len(config.STEP_P_VALUES),
                              figsize=(11, 11), sharex=True)
     for col, p_gain in enumerate(config.STEP_P_VALUES):
-        for row, amplitude in enumerate(config.STEP_AMPLITUDES):
+        for row, amplitude in enumerate(config.HISTORIC_AMPLITUDES):
             if not (data_dir / f"pan_step_real_P{p_gain}_A{amplitude}.json").exists():
                 continue
             log, segments = load_segments(p_gain, amplitude, data_dir)

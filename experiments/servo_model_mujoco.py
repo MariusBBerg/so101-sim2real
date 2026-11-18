@@ -59,11 +59,11 @@ def main():
     fit_params = [params[n] for n in ("k", "kd", "U", "c", "f")]
     print(f"{'P':>3} {'amp':>4} {'split':>8} {'real vs model':>14} {'real vs MuJoCo':>15} "
           f"{'model vs MuJoCo':>16} {'real final':>11} {'MuJoCo final':>13}")
-    fig, axes = plt.subplots(len(config.STEP_AMPLITUDES), len(config.STEP_P_VALUES),
+    fig, axes = plt.subplots(len(config.HISTORIC_AMPLITUDES), len(config.STEP_P_VALUES),
                              figsize=(11, 11), sharex=True)
     servo = None
     for col, p_gain in enumerate(config.STEP_P_VALUES):
-        for row, amplitude in enumerate(config.STEP_AMPLITUDES):
+        for row, amplitude in enumerate(config.HISTORIC_AMPLITUDES):
             log, segments = load_segments(p_gain, amplitude)
             pose = {int(k): v for k, v in log["meta"]["start_pose"].items()}
             model_runs, mujoco_runs = [], []
@@ -76,7 +76,7 @@ def main():
             in_mujoco = np.concatenate(mujoco_runs)
             up = segments[0]
             tail = up["t"] > 1.0
-            split = "fit" if amplitude in config.STEP_FIT_AMPLITUDES else "held-out"
+            split = "fit" if amplitude in config.HISTORIC_FIT_AMPLITUDES else "held-out"
             print(f"{p_gain:>3} {amplitude:>4} {split:>8} {rmse(stand_alone, real):>14.2f} "
                   f"{rmse(in_mujoco, real):>15.2f} {rmse(in_mujoco, stand_alone):>16.2f} "
                   f"{np.median(up['q'][tail]) - amplitude:>+11.1f} "

@@ -82,7 +82,7 @@ def load_runs():
     runs = []
     for label, folder, fit_amps in DATASETS:
         for p_gain in config.STEP_P_VALUES:
-            for amplitude in config.STEP_AMPLITUDES:
+            for amplitude in config.HISTORIC_AMPLITUDES:
                 log, segments = load_segments(p_gain, amplitude, folder)
                 meta = log["meta"]
                 runs.append({"label": label, "p": p_gain, "amp": amplitude, "meta": meta,

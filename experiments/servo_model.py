@@ -6,7 +6,7 @@ Model (units: encoder counts and seconds):
     acceleration       = drive - c * speed - f * sign(speed)
     if stopped and |drive| <= f: stay stopped              static friction
 
-Fitted on config.STEP_FIT_AMPLITUDES only; evaluated on all amplitudes.
+Fitted on config.HISTORIC_FIT_AMPLITUDES only; evaluated on all amplitudes.
 Baseline: the stock MuJoCo Menagerie model (experiments/pan_step_sim.py).
 
 Run from the repo root:  .venv/bin/python -m experiments.servo_model
@@ -125,8 +125,8 @@ def menagerie_segments(meta, p_gain, amplitude, segments):
 
 def main():
     fit_data = [(p, load_segments(p, a)[1])
-                for p in config.STEP_P_VALUES for a in config.STEP_FIT_AMPLITUDES]
-    print("Fitting on amplitudes", config.STEP_FIT_AMPLITUDES, "...")
+                for p in config.STEP_P_VALUES for a in config.HISTORIC_FIT_AMPLITUDES]
+    print("Fitting on amplitudes", config.HISTORIC_FIT_AMPLITUDES, "...")
     fit_rmse, delay, (k, kd, U, c, f) = fit(fit_data)
     # Inertia of the joint in the pose the data was recorded in. Turns the fitted
     # accelerations into torques (see sim/fitted_servo.py).
@@ -144,15 +144,15 @@ def main():
 
     print(f"\n{'P':>3} {'amp':>4} {'split':>8} {'RMSE fitted':>12} {'RMSE stock':>11} "
           f"{'real final':>11} {'model final':>12}")
-    fig, axes = plt.subplots(len(config.STEP_AMPLITUDES), len(config.STEP_P_VALUES),
+    fig, axes = plt.subplots(len(config.HISTORIC_AMPLITUDES), len(config.STEP_P_VALUES),
                              figsize=(11, 11), sharex=True)
     for col, p_gain in enumerate(config.STEP_P_VALUES):
-        for row, amplitude in enumerate(config.STEP_AMPLITUDES):
+        for row, amplitude in enumerate(config.HISTORIC_AMPLITUDES):
             meta, segments = load_segments(p_gain, amplitude)
             fitted = [simulate_segment(s, p_gain, delay, k, kd, U, c, f) for s in segments]
             stock = menagerie_segments(meta["meta"], p_gain, amplitude, segments)
             real_all = np.concatenate([s["q"] for s in segments])
-            split = "fit" if amplitude in config.STEP_FIT_AMPLITUDES else "held-out"
+            split = "fit" if amplitude in config.HISTORIC_FIT_AMPLITUDES else "held-out"
             up = segments[0]
             tail = up["t"] > 1.0
             print(f"{p_gain:>3} {amplitude:>4} {split:>8} "

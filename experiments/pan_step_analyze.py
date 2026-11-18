@@ -61,7 +61,7 @@ def main():
             m = metrics(t, q, amplitude)
             up = (t >= 0) & (t < config.STEP_HOLD_UP)
             m["peak_speed"] = smooth_speed(t[up], q[up])
-            split = "fit" if amplitude in config.STEP_FIT_AMPLITUDES else "held-out"
+            split = "-"  # fit/held-out only meant something for exp 2
             print(f"{p_gain:>3} {amplitude:>4} {split:>8} {m['dead_ms']:>8.0f} {m['t90_ms']:>7.0f} "
                   f"{m['peak_speed']:>14.0f} {m['final_err']:>+10.1f}")
             ax.plot(t, q / amplitude, label=f"{amplitude} counts")

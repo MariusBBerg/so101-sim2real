@@ -2,6 +2,32 @@
 
 Prediction first, then result. Newest entry at the top.
 
+## PLANNED — Arm session (b): score servo model v2, and exp 10 (shoulder_lift holding)
+
+Pre-registered 2026-11-18, before any data. Presets in `config.py` (`STEP_PRESET`).
+
+**Part 1–2: servo model v2 prospective test.** Predictions frozen by the model agent on branch
+`servo-model`, commit `1207989` (`notes/servo_model_v2_predictions.json`, digest-checked).
+Runs: base (rest pose as exp 2, start pan 1393) and elbow (pose as exp 7: held 1371 / 2389 /
+1086 / 3281), steps +150 and +300 at P = 16 then 32. Data: `data/servo_model_v2_base`,
+`data/servo_model_v2_elbow`. Scored by `experiments/score_servo_model_v2.py` (branch). These
+are the first runs no model choice has seen: a clean test of v2 vs the current model.
+If v2 wins, the "fitted" variant of exp 9 switches to v2 BEFORE any training (allowed:
+nothing trained yet), logged as a change to the exp 9 pre-registration.
+
+**Part 3: exp 10, shoulder_lift holding band.** Same pose as part 2. Motor 2, +50 and +100
+(with gravity, ~0.61–0.68 N·m in sim, ~1.9x the elbow), then back. Data: `data/exp10_lift`.
+Question: is friction constant, or does it grow with load? From exp 7 (elbow, P=16):
+stiffness ≈ 0.34 N·m / 12 counts ≈ 0.028 N·m/count, friction ≈ 0.31 N·m.
+Predicted stop error (counts) at P=16, approach WITH gravity / AGAINST gravity:
+- constant friction: ≈ +12 / +34
+- friction ∝ load: ≈ +2 / +44
+(P=32: roughly half.) **Rule:** with-gravity stop at P=16 ≥ 7 → constant; ≤ 5 → load-dependent;
+in between → inconclusive. Caveat: assumes the shoulder servo has the elbow's stiffness.
+Also checks exp 9's risk 2: is the shoulder's sag inside the randomized friction range?
+**Prediction (Claude):** load-dependent (because the elbow's with-gravity edge sat at 0–2, i.e.
+friction ≈ gravity there, which is suspicious for a constant).
+
 ## 2026-11-18 — Exp 9 (stage 3): fast reaching, stock sim vs fitted sim — PRE-REGISTRATION
 
 Written before any training. Design: `plans/stage3_reach.md`. Env: `sim/reach_env.py`, settings
