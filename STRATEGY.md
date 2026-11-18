@@ -77,8 +77,8 @@ calibration (opt-in, not yet the default). **Stage 3 done (exp 9):** a policy tr
 the measured sim reached 16/20 real targets at 1 cm vs 1/20 for the stock sim (McNemar
 p = 6e-5); the measured sim predicted 76/80 real trial outcomes, the stock sim 33/80. The §4
 prediction (≥ 50% with 0 min of real data) held. Not shown: that RL beats a simple
-closed-loop controller (17/20; more precise, but with 3 clearance stops). **Next: pick the
-big project, then stage 4/5.**
+closed-loop controller (17/20; more precise, but with 3 clearance stops). **Next project: throwing
+a ball into a target, trained in sim only** (`plans/throw.md`).
 
 | # | Stage | Exit criterion |
 | --- | --- | --- |
@@ -108,3 +108,4 @@ big project, then stage 4/5.**
 | 2026-11-18 | Stop model iteration; move to stage 3 (stock vs fitted sim, fast reaching). | Held-out data already steered choices; only a transfer test shows which gaps matter. |
 | 2026-11-18 | Servo model v2 replaces v1 as the "fitted" sim (exp 9 change 8). | Won every clean test; no pure delay under streamed goals (exp 11). |
 | 2026-11-18 | Stage 3 closed: measured sim transfers, stock sim does not (exp 9). | Pre-registered rule met; 76/80 real outcomes predicted by the sim. |
+| 2026-11-18 | Next project: throwing a ball (sim-only RL, stock vs measured sim). | No feedback during flight, so sim accuracy matters most; a simple controller has no easy answer. Bouncing was already seen elsewhere. |

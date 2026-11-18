@@ -1,0 +1,55 @@
+# Throw: a ball into a target, trained in sim only
+
+Active project plan (roadmap stage 4/5 in `STRATEGY.md`). Results go in `LAB_NOTES.md`; code in
+`experiments/throw/`.
+
+## Why this task
+
+- **It is where the measured sim should matter most.** A throw is one fast motion with no
+  feedback during flight: model errors can't be corrected by a camera loop, so only an accurate
+  sim helps. In exp 9 the stock actuator was 3–4x too fast; for a throw that means the ball
+  goes the wrong distance.
+- **It is a task where a hand-written controller has no easy answer** (release timing and the
+  joint motion before it), unlike reaching (exp 9: the simple reference matched RL).
+- Clean measurement: landing point (cm error) or hit/miss.
+
+## Physics sketch (to check, not trusted)
+
+- Range R from release speed v at 45°, ignoring release height: R ≈ v²/g. 0.5 m needs ~2.2 m/s;
+  1 m needs ~3.1 m/s.
+- Tip radius ~0.4 m → 2.2 m/s needs ~5.5 rad/s (~315°/s) at the tip. STS3215 no-load speed at 12 V
+  is about 270°/s (datasheet value, not measured here), so several joints must add up.
+  Expect 0.3–0.6 m to be reachable; 1 m probably not.
+- A ping-pong ball (2.7 g) has 5–10% drag effect at 2–3 m/s; a heavier ball much less.
+
+## Known gaps before any training
+
+1. **Servo model at full speed.** v2 was validated up to ~180°/s goal changes (exp 9's 6°/step).
+   A throw uses the full speed and acceleration of the motor: needs new step tests (large
+   amplitudes, high P), fitted/held-out as in exp 1–11.
+2. **Release.** How fast the gripper opens, when the ball leaves the jaws, and whether it spins
+   or is pushed sideways. Needs a measurement (camera at high frame rate if possible).
+3. **Ball flight.** Drag (MuJoCo fluid model) for light balls; check against a filmed throw.
+4. **Payload.** A ball in the gripper changes the arm's load slightly (small for < 30 g).
+
+## Provisional choices (2026-11-18, not confirmed by the user yet)
+
+- Ball: a heavier small ball that fits the gripper (less drag); ping-pong as a later variant.
+- Target: measure the landing point on paper first (most information per throw); a wide box,
+  then a cup, as harder variants.
+- Comparison as in exp 9: RL policy trained in stock sim vs in measured sim, plus a non-learned
+  baseline (e.g. a hand-tuned throw + ballistic model), all pre-registered.
+
+## First step: feasibility (before any modelling)
+
+Hand-written throws on the real arm, at full speed, to learn: how far can it throw, how
+repeatable is the landing point, does the release work at all. Plus a few fast step tests to see
+how far off v2 is above 180°/s. Safety: the fastest motion so far, so a clear area, the throw
+motion screened for clearance like every script, and the user holding nothing near the arm's
+path during the throw.
+
+## Open choices
+
+- Ball, target, cameras (Logitech fixed for landing / flight; gripper camera unused at first).
+- Which joints throw (lift + elbow + wrist flex, pan fixed?), and the release mechanism.
+- Success metric and threshold: pre-register after the feasibility numbers exist.
