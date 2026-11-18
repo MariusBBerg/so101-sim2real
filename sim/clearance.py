@@ -1,7 +1,13 @@
 """Safety check in simulation: how close does the gripper get to the table?
 
-Assumes the table is at z = 0 (the bottom of the base) and that the joint mapping in
-experiments/pan_step_sim.py is right (checked visually in exp 6; wrist ~10 deg off).
+Assumes the table is at z = 0 (the bottom of the base; its lowest vertex is at -0.24 cm) and
+that the joint mapping in experiments/pan_step_sim.py is right (checked visually in exp 6;
+wrist ~10 deg off).
+
+Uses the actual mesh vertices. An earlier version used rotated bounding boxes, which were
+~2 cm too pessimistic. Joint angles are clamped to the model's ranges: the gripper mapping is
+known to be wrong (maps to ~-54 deg, outside -10..100), which put an impossibly opened jaw
+below the real gripper (2026-11-18: sim said 4.5 cm, real gripper was 10-15 cm up).
 """
 
 import math
@@ -36,15 +42,22 @@ def lowest_gripper_point(pose_counts, motor=None, delta_counts=0):
     angles = counts_to_sim_angles(pose_counts)
     if motor is not None:
         angles[motor - 1] += delta_counts * COUNTS_TO_RAD
+    angles = np.clip(angles, model.jnt_range[:6, 0], model.jnt_range[:6, 1])
     data.qpos[:6] = angles
     mujoco.mj_forward(model, data)
     lowest = math.inf
     for g in _gripper_geoms(model):
-        center, half = model.geom_aabb[g][:3], model.geom_aabb[g][3:]
         rotation = data.geom_xmat[g].reshape(3, 3)
-        for corner in np.array(np.meshgrid([-1, 1], [-1, 1], [-1, 1])).T.reshape(-1, 3):
-            z = (data.geom_xpos[g] + rotation @ (center + half * corner))[2]
-            lowest = min(lowest, z)
+        if model.geom_type[g] == mujoco.mjtGeom.mjGEOM_MESH:
+            mesh = model.geom_dataid[g]
+            start, count = model.mesh_vertadr[mesh], model.mesh_vertnum[mesh]
+            points = model.mesh_vert[start:start + count]
+        else:  # primitive shapes: corners of their bounding box (exact enough, conservative)
+            center, half = model.geom_aabb[g][:3], model.geom_aabb[g][3:]
+            corners = np.array(np.meshgrid([-1, 1], [-1, 1], [-1, 1])).T.reshape(-1, 3)
+            points = center + half * corners
+        z = (points @ rotation.T + data.geom_xpos[g])[:, 2]
+        lowest = min(lowest, z.min())
     # qfrc_bias is what the motor must COUNTER (at zero speed: minus gravity's pull).
     gravity = -data.qfrc_bias[motor - 1] if motor is not None else float("nan")
     return lowest, gravity
