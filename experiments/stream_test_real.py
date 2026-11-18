@@ -5,7 +5,10 @@ each log's meta tie the data to the files).
 
 Run it in your own terminal (it needs keyboard input), from the repo root:
     .venv/bin/python -m experiments.stream_test_real
-Runs ALL batches in data/stream_test/commands/ in one session (run_order()).
+Runs every command file in data/stream_test/commands/ (run_order()) that has NO real log yet:
+files with a log in data/stream_test/real/<batch>/ are skipped and listed. A real log is never
+overwritten. So batch 1 can run now and batch 2 in a later session, and a stopped session
+continues where it stopped.
 Output: data/stream_test/real/<batch>/<name>.json, one per command file.
 
 Sequence (deterministic, so a model can replay it exactly):
@@ -15,8 +18,9 @@ Sequence (deterministic, so a model can replay it exactly):
   2. Torque on, goal = held pose. You let go. P = file p_gain on motors 1-4, acceleration and
      goal speed 0 on all motors. Roll (5) and gripper (6) keep goal = their reading: never moved.
   3. Slow ramp (STREAM_RAMP_COUNTS_PER_S) to the ready pose, hold 2 s.
-  4. Per file, in run_order(), after Enter: ramp from the previous goal to the file's start
-     (empty if already there), pre-hold, stream goals[k] at t = k / rate_hz, post-hold.
+  4. Per file still to run, in run_order(), after Enter: ramp from the previous goal of THIS
+     session (home for the first) to the file's start (empty if already there), pre-hold,
+     stream goals[k] at t = k / rate_hz, post-hold.
      Logged from the ramp on: time 0 = goals[0] sent; ramp and pre-hold at negative times.
   5. Ramp back to the ready pose. You hold the arm; torque off; settings restored.
 """
@@ -31,7 +35,7 @@ import serial
 import config
 from experiments.pan_step_real import (ACCELERATION, GOAL_POSITION, GOAL_SPEED, P_GAIN,
                                        PRESENT_POSITION, check_ready, signed)
-from experiments.stream_test_commands import ARM, check_sequence, ramp, ready_counts, run_order
+from experiments.stream_test_commands import ARM, check_sequence, ramp, run_order
 from so101.servo_bus import BAUDRATE, MOTORS, ServoBus, word
 
 SETTLE_AT_READY_S = 2.0
@@ -117,9 +121,18 @@ def main():
     if len(p_gains) != 1:
         raise RuntimeError(f"Command files disagree on p_gain: {p_gains}")
     p_gain = p_gains.pop()
-    ready = ready_counts()
-    print(f"{len(names)} tests: {', '.join(names)}")
-    print(f"Ready pose, motors 1-4 (counts): {ready} = {config.REACH_READY_POSE} deg in the sim mapping")
+    done = [n for n in names if (config.STREAM_REAL_DIR / f"{n}.json").exists()]
+    todo = [n for n in names if n not in done]
+    if done:
+        print(f"Skipping {len(done)} test(s) with a real log already (never overwritten): {', '.join(done)}")
+    if not todo:
+        print("Nothing left to run.")
+        return
+    # Home = the first test's start (batch 1: the ORIGINAL exp 9 ready pose). Not taken from
+    # config, so the frozen batch 1 replays exactly even though REACH_READY_POSE has changed.
+    ready = list(commands[names[0]]["start"])
+    print(f"{len(todo)} test(s) to run: {', '.join(todo)}")
+    print(f"Home pose, motors 1-4 (counts): {ready} (start of {names[0]})")
 
     with serial.Serial(config.FOLLOWER_PORT, BAUDRATE, timeout=0.06, exclusive=True) as port:
         bus = ServoBus(port)
@@ -137,7 +150,7 @@ def main():
         hold56 = {5: held[5], 6: held[6]}
         sequence = [[held[m] for m in ARM]] + ramp([held[m] for m in ARM], ready) + [ready]
         previous = ready
-        for name in names:
+        for name in todo:
             c = commands[name]
             sequence += ramp(previous, c["start"]) + [c["start"]] + c["goals"]
             previous = c["goals"][-1]
@@ -173,18 +186,22 @@ def main():
 
             config.STREAM_REAL_DIR.mkdir(parents=True, exist_ok=True)
             previous = ready
-            for i, name in enumerate(names):
+            for i, name in enumerate(todo):
                 c = commands[name]
-                if not ask(f"Next: {name} ({i + 1}/{len(names)}): {c['description']}."):
+                path = config.STREAM_REAL_DIR / f"{name}.json"  # name = "<batch>/<test>"
+                if path.exists():
+                    raise RuntimeError(f"{path} appeared during the session: refusing to overwrite")
+                if not ask(f"Next: {name} ({i + 1}/{len(todo)}): {c['description']}."):
                     break
                 log = run_file(bus, c, previous)
                 previous = c["goals"][-1]
-                log["meta"] = {"name": name, "command_sha256": c["sha256"], "order": i,
-                               "run_order": names, "held_pose": held, "p_gain": p_gain,
+                log["meta"] = {"name": name, "command_sha256": c["sha256"], "order": names.index(name),
+                               "run_order": names, "session_tests": todo, "skipped": done,
+                               "held_pose": held, "p_gain": p_gain,
                                "ready": ready, "date": time.strftime("%Y-%m-%d %H:%M:%S")}
-                path = config.STREAM_REAL_DIR / f"{name}.json"  # name = "<batch>/<test>"
                 path.parent.mkdir(parents=True, exist_ok=True)
-                path.write_text(json.dumps(log))
+                with open(path, "x") as f:  # "x": fails instead of overwriting
+                    f.write(json.dumps(log))
                 print(f"  saved. Goal writes late by {log['timing']['stream_write_late_ms_mean']:.1f} ms mean, "
                       f"{log['timing']['stream_write_late_ms_max']:.1f} max; "
                       f"{log['timing']['samples_per_joint_hz']:.0f} samples/s per joint", flush=True)

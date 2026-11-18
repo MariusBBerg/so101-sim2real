@@ -22,7 +22,10 @@ Reward per step (all positive, so ending an episode early never pays):
   1 - tanh(d / 0.15)          coarse: pulls from far away
   + 0.5 * (1 - tanh(d / 0.015)) fine: gradient inside the last few cm
   - 0.1 * mean((a - a_prev)^2)  discourages jerky goal changes (real-arm safety)
-Touching the table (z = 0) ends the episode with -20.
+Safety stop, ends the episode with -20: the table (z = 0) is touched, or the gripper's lowest
+point (sim/clearance.py, the real-arm rule) drops below config.MIN_CLEARANCE_M, either in the
+actual pose or in the commanded goal pose (the real check screens goals; sag puts the actual
+pose below the goal). Same constraint as the real eval (exp 9 change 7).
 """
 
 import math
@@ -32,6 +35,7 @@ import mujoco
 import numpy as np
 
 import config
+from sim.clearance import clearance_for
 from sim.fitted_servo import MODEL_PATH, ArmServos, load_params
 
 ACTUATED = 4                   # shoulder_pan, shoulder_lift, elbow_flex, wrist_flex
@@ -56,22 +60,29 @@ def tip_position(model, data, q_arm):
     return data.site("gripperframe").xpos.copy()
 
 
+def lowest_point(model, data, q_arm):
+    """Gripper's lowest point (m) for 4 arm angles, roll/gripper held. Overwrites data.qpos."""
+    tip_position(model, data, q_arm)  # runs the kinematics
+    return clearance_for(model).lowest(data)
+
+
 def sample_target(model, data, rng, start_tip):
-    """Random joint config in REACH_TARGET_BOX whose tip is in the target region.
-    Sampled in joint space, so the targets are reachable by construction (not uniform in xyz)."""
+    """Random joint config in REACH_TARGET_BOX whose tip is in the target region and whose
+    gripper passes the real-arm clearance rule (exp 9 change 6, not tip height: the jaw and
+    wrist can hang below the tip). Sampled in joint space, so the targets are reachable by
+    construction (not uniform in xyz)."""
     box = np.radians(config.REACH_TARGET_BOX)
     while True:
         q = rng.uniform(box[:, 0], box[:, 1])
         tip = tip_position(model, data, q)
         radius = math.hypot(tip[0], tip[1])
-        if not (config.REACH_TARGET_Z[0] <= tip[2] <= config.REACH_TARGET_Z[1]):
+        if tip[2] > config.REACH_TARGET_MAX_Z:
             continue
         if not (config.REACH_TARGET_RADIUS[0] <= radius <= config.REACH_TARGET_RADIUS[1]):
             continue
         if np.linalg.norm(tip - start_tip) < config.REACH_TARGET_MIN_MOVE:
             continue
-        mujoco.mj_forward(model, data)  # collision check in that pose: nothing may touch the table
-        if touches_table(model, data):
+        if lowest_point(model, data, q) < config.MIN_CLEARANCE_M:
             continue
         return tip, q
 
@@ -168,6 +179,8 @@ class ReachEnv(gym.Env):
         else:
             start = np.radians(config.REACH_READY_POSE) + rng.uniform(
                 -1, 1, ACTUATED) * np.radians(config.REACH_START_NOISE)
+        if lowest_point(self.model, self.scratch, start) < config.MIN_CLEARANCE_M:
+            raise RuntimeError("Start pose breaks the clearance rule: raise REACH_READY_POSE")
         start_tip = tip_position(self.model, self.scratch, start)
         if options and "target" in options:
             self.target = np.asarray(options["target"], dtype=float)
@@ -212,13 +225,19 @@ class ReachEnv(gym.Env):
         reward -= 0.1 * float(np.mean((action - self.prev_action) ** 2))
         self.prev_action = action
 
-        terminated = touches_table(self.model, self.data)
+        touched = touches_table(self.model, self.data)
+        mujoco.mj_kinematics(self.model, self.data)  # geometry exactly at the current qpos
+        lowest_actual = clearance_for(self.model).lowest(self.data)
+        lowest_goal = lowest_point(self.model, self.scratch, goal)
+        too_low = min(lowest_actual, lowest_goal) < config.MIN_CLEARANCE_M
+        terminated = touched or too_low
         if terminated:
             reward -= TABLE_PENALTY
         if self.step_count >= self.success_from_step and distance > config.REACH_SUCCESS_M:
             self.in_window = False
         truncated = self.step_count >= self.steps_per_episode
-        info = {"distance": distance, "touched_table": terminated}
+        info = {"distance": distance, "touched_table": touched, "too_low": too_low,
+                "safety_stop": terminated}
         if terminated or truncated:
             info["is_success"] = (not terminated) and self.in_window
         return self._observation(), reward, terminated, truncated, info

@@ -21,7 +21,7 @@ from stable_baselines3.common.vec_env import SubprocVecEnv
 import config
 from sim.reach_env import ReachEnv
 
-TABLE_DISTANCE = 1.0  # m, counted for a run that touched the table (pre-registered)
+TABLE_DISTANCE = 1.0  # m, counted for a safety stop (table or clearance rule; pre-registered)
 
 
 def evaluate(policy, variant, episodes=config.TRAIN_EVAL_EPISODES):
@@ -39,7 +39,7 @@ def evaluate(policy, variant, episodes=config.TRAIN_EVAL_EPISODES):
                 goals.append(env.goal.copy())
             if terminated or truncated:
                 break
-        touched.append(bool(info["touched_table"]))
+        touched.append(bool(info["safety_stop"]))  # table contact or clearance rule broken
         if len(goals) > 1:  # chatter: largest per-joint std of the goal over 1-2 s, in degrees
             chatter.append(float(np.degrees(np.std(goals, axis=0)).max()))
         if touched[-1]:
@@ -53,7 +53,7 @@ def evaluate(policy, variant, episodes=config.TRAIN_EVAL_EPISODES):
         "mean_window_distance_m": float(np.mean(window_mean)),
         "success_1cm": float(np.mean(window_max <= 0.01)),
         "success_2cm": float(np.mean(window_max <= 0.02)),
-        "table_touches": int(sum(touched)),
+        "safety_stops": int(sum(touched)),
         "chatter_deg": float(np.mean(chatter)) if chatter else float("nan"),
         "episodes": episodes,
     }

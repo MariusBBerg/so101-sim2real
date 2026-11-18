@@ -29,6 +29,10 @@ streams therefore come only from batch 2.
 
 **Batch 2 (later, separately frozen):** 4 rollouts of the delta-action policy (exp 9 training
 fix) once it passes its gate, targets from seed 7 (not the exp 9 eval seed 2026).
+**Note (exp 9 change 7 moved the ready pose):** batch 1 keeps the ORIGINAL ready pose as its
+start; the real script takes its home pose from the first command file, not from config.
+Batch 2 starts at the new ready pose, so its first test begins with a slow ramp (logged) from
+the old pose.
 
 **Real protocol** (`experiments/stream_test_real.py`, runs all batches in one session; not run
 yet). The user holds the arm near the ready pose (within 300 counts). Before torque on, every
@@ -195,6 +199,40 @@ PWM, a stock-sim exploit that would shake the real arm. Chatter metric (below) f
   reference comparison asks the bigger question: does RL from scratch at least match a simple
   controller? Residual is the fallback if delta fails its gates; if used, this caveat goes
   into the result.
+- The first delta run was stopped at 0.4M steps for changes 6–7 (nothing from it is used).
+
+**Seed 0's chatter is evidence for the sim-fidelity question (one seed only).** It is behaviour
+that works only because the stock actuator is stiff and force-limited enough to average a 30 Hz
+square wave. The policy found a gap between that sim and the real servo (74 ms delay, finite
+stiffness) and exploited it. That's exactly the risk §3 of STRATEGY.md lists. One seed, so
+not proof that stock training always does this; the delta-action policies show whether it
+persists when chatter is harder.
+
+**Change 6 (2026-11-18, before any real trial): targets selected by the real-arm safety rule.**
+Old filter: tip height 3–20 cm. Most such targets could never be run on the real arm, whose
+check needs the gripper's lowest point ≥ 5 cm (`config.MIN_CLEARANCE_M`); the jaw and wrist
+can hang below the tip. New filter: lowest point at the target pose ≥ MIN_CLEARANCE_M (same
+function as the real check), tip height ≤ 20 cm, radius 12–32 cm, ≥ 5 cm from the start tip.
+Result (500 targets): tip height 5.5–19.9 cm, median 12.2.
+
+**Change 7: train under the constraint the real eval enforces.**
+- One rule everywhere: `GripperClearance` in `sim/clearance.py` (refactored from
+  `lowest_gripper_point`; identical output, max difference 0.0 m on 9 test poses).
+- The episode ends as a safety stop (−20, failure) if the gripper's lowest point is below 5 cm
+  in the actual pose OR in the commanded goal pose. Goal: the real check screens goals. Actual:
+  sag puts the arm below its goal, and it is the arm that hits the table.
+- Ready pose raised from (0, −60, 60, 60)° (5.3 cm, on the edge) to **(0, −65, 55, 60)°: 8.3 cm**
+  (worst case with ±3° start noise: 6.1 cm). Tip ~ (22, 0, 10) cm.
+- Sim gripper held at −10° (was 0°): the real check clamps the real reading (~−54°) to the
+  sim range, so it sees −10°. No effect at the ready pose; may matter with the jaw pointing down.
+- The real eval script must enforce the same rule: screen each goal before sending it, and stop
+  when the FK of the readings drops below 5 cm. Without that, real trials get aborted by the
+  safety check, which is a train/test mismatch, not a task failure.
+- Cost: env ~2.8x slower (stock 4.2k → 1.5k steps/s); 8 envs kept (PPO batch size unchanged).
+- IK oracle with the new rules (200 targets): stock 83% (34 safety stops), fitted v1 47%
+  (38 stops), fitted v1 + randomization 33.5% (47 stops). The stops come from the straight
+  joint-space path dipping below 5 cm, not from the goals. The references are judged by the
+  same rule, so the comparison stays fair.
 
 **Task.** Tip (site `gripperframe`) to a target within 1 s, then stay within 1 cm until 2 s.
 Start: ready pose (pan, lift, elbow, wrist_flex) = (0, −60, 60, 60)°, ±3° noise, held 0.5 s

@@ -42,8 +42,36 @@ def _model_and_data():
     return model, mujoco.MjData(model)
 
 
+class GripperClearance:
+    """Lowest point (m) of the gripper's geometry, for any model containing the SO-101 arm.
+    One rule for the real-arm safety checks and the reach env (exp 9 change 7). Vertices are
+    collected once; lowest(data) needs the kinematics already computed (mj_kinematics is enough)."""
+
+    def __init__(self, model):
+        self.geoms, self.points = [], []
+        for g in _gripper_geoms(model):
+            if model.geom_type[g] == mujoco.mjtGeom.mjGEOM_MESH:
+                mesh = model.geom_dataid[g]
+                start, count = model.mesh_vertadr[mesh], model.mesh_vertnum[mesh]
+                points = model.mesh_vert[start:start + count].copy()
+            else:  # primitive shapes: corners of their bounding box (exact enough, conservative)
+                center, half = model.geom_aabb[g][:3], model.geom_aabb[g][3:]
+                corners = np.array(np.meshgrid([-1, 1], [-1, 1], [-1, 1])).T.reshape(-1, 3)
+                points = center + half * corners
+            self.geoms.append(g)
+            self.points.append(points)
+
+    def lowest(self, data):
+        lowest = math.inf
+        for g, points in zip(self.geoms, self.points):
+            # z of each point = row 3 of the rotation applied to the point, plus the geom's z
+            z = points @ data.geom_xmat[g][6:9] + data.geom_xpos[g][2]
+            lowest = min(lowest, z.min())
+        return lowest
+
+
 def lowest_gripper_point(pose_counts, motor=None, delta_counts=0):
-    """Lowest point (m) of the gripper's bounding boxes, optionally with one motor moved,
+    """Lowest point (m) of the gripper's geometry, optionally with one motor moved,
     plus the torque gravity applies to that motor (N*m, + = pulls toward increasing counts)."""
     model, data = _model_and_data()
     angles = counts_to_sim_angles(pose_counts)
@@ -52,19 +80,13 @@ def lowest_gripper_point(pose_counts, motor=None, delta_counts=0):
     angles = np.clip(angles, model.jnt_range[:6, 0], model.jnt_range[:6, 1])
     data.qpos[:6] = angles
     mujoco.mj_forward(model, data)
-    lowest = math.inf
-    for g in _gripper_geoms(model):
-        rotation = data.geom_xmat[g].reshape(3, 3)
-        if model.geom_type[g] == mujoco.mjtGeom.mjGEOM_MESH:
-            mesh = model.geom_dataid[g]
-            start, count = model.mesh_vertadr[mesh], model.mesh_vertnum[mesh]
-            points = model.mesh_vert[start:start + count]
-        else:  # primitive shapes: corners of their bounding box (exact enough, conservative)
-            center, half = model.geom_aabb[g][:3], model.geom_aabb[g][3:]
-            corners = np.array(np.meshgrid([-1, 1], [-1, 1], [-1, 1])).T.reshape(-1, 3)
-            points = center + half * corners
-        z = (points @ rotation.T + data.geom_xpos[g])[:, 2]
-        lowest = min(lowest, z.min())
+    lowest = clearance_for(model).lowest(data)
     # qfrc_bias is what the motor must COUNTER (at zero speed: minus gravity's pull).
     gravity = -data.qfrc_bias[motor - 1] if motor is not None else float("nan")
     return lowest, gravity
+
+
+@functools.cache
+def clearance_for(model):
+    """One GripperClearance per model (vertices collected once)."""
+    return GripperClearance(model)

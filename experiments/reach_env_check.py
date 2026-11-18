@@ -68,12 +68,12 @@ def oracle(actuator, randomize, episodes=200):
             if terminated or truncated:
                 break
         successes += info["is_success"]
-        touched += info["touched_table"]
+        touched += info["safety_stop"]
         final.append(info["distance"])
         reach_time.append(first_inside if first_inside is not None else np.nan)
     rt = np.array(reach_time)
     print(f"  {actuator:>6}, randomize={randomize!s:>5}: success {successes / episodes:5.1%}, "
-          f"table {touched}, final dist median {np.median(final) * 100:.2f} cm "
+          f"safety stops {touched}, final dist median {np.median(final) * 100:.2f} cm "
           f"(90th pct {np.percentile(final, 90) * 100:.2f}), first <= 1 cm: median "
           f"{np.nanmedian(rt):.2f} s, never {np.isnan(rt).mean():.0%}")
 

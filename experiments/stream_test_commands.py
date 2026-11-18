@@ -143,7 +143,7 @@ def policy_rollouts(name):
             goals.append([sim_angles_to_counts(env.goal_history[-1], ARM)[m] for m in ARM])
             if terminated or truncated:
                 break
-        if info["touched_table"]:
+        if info["safety_stop"]:
             continue
         lowest, problems = check_sequence([ready_counts()] + goals, hold56)
         if problems:
