@@ -50,6 +50,13 @@ Several Claude sessions may work here at the same time, on master. These rules a
 - Settings live in `config.py`, not CLI arguments. Simple, explicit code over abstractions.
 - Tests: `.venv/bin/python -m pytest -q`. Install: see README.
 
+## Delegation
+
+- Hard, self-contained engineering problems (e.g. servo model v2, the kinematic calibration) can be
+  handed to **GPT 6.2 Astra** (the "model agent" of stage 3) in a separate session. Write it a
+  standalone prompt: goal, files it may create, files it must not touch, the pre-registration /
+  held-out rules, and "never move the arm". Review its commits before anything depends on them.
+
 ## Git with several sessions
 
 - Commit only your own files: `git add <paths>`, never `git add -A` or `git add .`.
