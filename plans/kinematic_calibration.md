@@ -1,5 +1,9 @@
 # SO-101 follower kinematic calibration
 
+**Run once (2026-11-18), passed its checks** (`LAB_NOTES.md`; mapping in
+`data/kinematic_calibration/mapping.json`, used via `sim/kinematic_mapping.py`). Opt-in: exp 9
+still used the old mapping. Rerun after any reassembly of the arm.
+
 This procedure estimates six encoder signs and six angular zero corrections. It uses a fixed-jaw point you can physically touch, then measures the moving jaw against the fixed jaw. Exp 9’s virtual `gripperframe` is about 22 mm from the fixed-jaw contact point. The fitter uses their individual MJCF coordinates.
 
 ## Operator card • target 12 minutes, budget 15

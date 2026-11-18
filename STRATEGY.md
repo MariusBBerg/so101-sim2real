@@ -69,10 +69,16 @@ hand-modeling each scene. **TODO (me):** which is my actual bet?
 
 Each stage has an exit criterion. Don't move on until it is met.
 
-**Status (2026-11-18):** stage 0 partly (custom teleop works; stock LeRobot and camera not
-done). Stage 1 done (base + elbow, `LAB_NOTES.md` exp 1–8). Stage 2 deliberately cut short:
-the servo model is good enough to try stage 3, and only a transfer test shows which
-remaining gaps matter. **Current: stage 3**, plan in `plans/stage3_reach.md`.
+**Status (2026-11-18, end of day):** stage 0 partly (custom teleop works; stock LeRobot and
+camera not done). Stage 1 done (base + elbow, `LAB_NOTES.md` exp 1–8). Stage 2 done for what
+stage 3 needed: servo model v2 (all arm joints, gravity, load-dependent friction) validated on
+held-out steps, the shoulder and 16/16 real 30 Hz goal streams (exp 11); six-joint kinematic
+calibration (opt-in, not yet the default). **Stage 3 done (exp 9):** a policy trained only in
+the measured sim reached 16/20 real targets at 1 cm vs 1/20 for the stock sim (McNemar
+p = 6e-5); the measured sim predicted 76/80 real trial outcomes, the stock sim 33/80. The §4
+prediction (≥ 50% with 0 min of real data) held. Not shown: that RL beats a simple
+closed-loop controller (17/20; more precise, but with 3 clearance stops). **Next: pick the
+big project, then stage 4/5.**
 
 | # | Stage | Exit criterion |
 | --- | --- | --- |
@@ -87,7 +93,8 @@ remaining gaps matter. **Current: stage 3**, plan in `plans/stage3_reach.md`.
 
 - Camera setup: C920, USB camera, wrist mount (the first print broke)?
 - Does stock `lerobot-teleoperate` work, or does the leader's voltage alert break it?
-- Task T and threshold ε for stage 3.
+- ~~Task T and threshold ε for stage 3~~ (exp 9: fast reaching, 1 cm).
+- Which task makes RL necessary, i.e. where a simple controller fails? (Stage 3 did not show it.)
 - Hand-built sim vs learned world model (§2).
 
 ## 8. Decision log
@@ -99,3 +106,5 @@ remaining gaps matter. **Current: stage 3**, plan in `plans/stage3_reach.md`.
 | 2026-11-18 | First experiment: one-joint system ID. | Smallest possible measurement of the sim-to-real gap. |
 | 2026-11-18 | Keep the old servo model (acceleration mode) in the sim; cascade rejected (exp 8). | Best on motion; holding gap documented. |
 | 2026-11-18 | Stop model iteration; move to stage 3 (stock vs fitted sim, fast reaching). | Held-out data already steered choices; only a transfer test shows which gaps matter. |
+| 2026-11-18 | Servo model v2 replaces v1 as the "fitted" sim (exp 9 change 8). | Won every clean test; no pure delay under streamed goals (exp 11). |
+| 2026-11-18 | Stage 3 closed: measured sim transfers, stock sim does not (exp 9). | Pre-registered rule met; 76/80 real outcomes predicted by the sim. |

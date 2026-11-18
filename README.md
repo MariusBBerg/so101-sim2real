@@ -1,22 +1,56 @@
 # Robotics — SO-101 leader + follower
 
+## Results so far (details in `LAB_NOTES.md`, newest first)
+
+| Exp | Question | Answer |
+| --- | --- | --- |
+| 1–2 | Does the stock MuJoCo (Menagerie) servo match the real STS3215? | No: 3–4x too fast. |
+| 3–8 | Can a fitted servo model close the gap? | v1: 6–30x better than stock; cascade model rejected. |
+| v2 | Can one model get motion, gravity sag and friction right? | Yes: held-out steps 1.49 vs 8.09 counts; shoulder (never fitted) 2.18. |
+| 10 | Shoulder under gravity | Holding error +9 / +41 counts at P=16, ~2 cm sag at the tip. |
+| 11 | Does v2 hold for 30 Hz goal streams (what a policy sends)? | 16/16 streams, ~3 counts RMSE, no pure delay. |
+| calib. | Where is the gripper really? | Six-joint calibration, 4.2 mm on held-out touches; old pan zero off 12–17°. |
+| 9 | **Does a policy trained only in the measured sim work on the real arm?** | **Yes: 16/20 at 1 cm vs 1/20 for the stock sim (p = 6e-5). Sim predicted 76/80 real outcomes.** |
+
 ## Layout
 
 | Path | What |
 | --- | --- |
-| `config.py` | Ports, calibration paths, speed/safety limits. Edit settings here. |
+| `config.py` | Ports, calibration paths, speed/safety limits, experiment settings. Edit settings here. |
 | `calibration/` | LeRobot-format calibrations for both arms (from `goated`, 2026-11-18). |
-| `so101/servo_bus.py` | Minimal Feetech STS3215 serial driver. |
+| `so101/servo_bus.py` | Minimal Feetech STS3215 serial driver. Note: writing a goal switches torque on. |
 | `so101/teleop.py` | Leader → follower teleoperation, all six joints. |
-| `so101/inspect_arm.py`, `so101/which_motor.py` | Read-only checks: servo settings; which ID a joint is. |
+| `so101/inspect_arm.py`, `which_motor.py`, `pose_check.py` | Read-only: servo settings; which ID a joint is; render the current pose in sim. |
 | `sim/robotstudio_so101/` | MuJoCo Menagerie SO-101 model (pinned commit, hashes in `manifest.json`). |
-| `sim/fitted_servo.py`, `sim/servo_params.json` | Servo model fitted to the real arm, usable in MuJoCo. |
-| `sim/reach_env.py` | Stage 3 Gymnasium reaching env (stock or fitted actuators). |
-| `experiments/` | Step tests (real + sim), model fitting. See `LAB_NOTES.md`. |
-| `data/` | Raw real-arm measurements (tracked). `outputs/` holds regenerable plots (ignored). |
-| `STRATEGY.md` | Long term: goals, thesis, roadmap with status, big decisions. |
-| `plans/` | The active project's design and open choices. |
-| `LAB_NOTES.md` | Experiment log: prediction first, then result. |
+| `sim/servo_v2.py`, `servo_model_v2.py`, `servo_v2_stream.py` | **Current servo model (v2)**, MuJoCo controller for all 6 joints. Notes: `notes/servo_model_v2.md`. |
+| `sim/reach_env.py`, `reach_reference.py` | Stage 3 reaching env (stock or v2 actuators) and the non-learned reference controller. |
+| `sim/clearance.py` | Lowest gripper point (mesh vertices): the 5 cm safety rule for every real-arm script. |
+| `sim/kinematic_mapping.py` | Calibrated counts → angles (opt-in; most code still uses `experiments/pan_step_sim.counts_to_sim_angles`). |
+| `sim/fitted_servo.py`, `servo_params.json` | Servo model **v1** (historical; still used by the old exp 3–8 analyses). |
+| `experiments/` | Real-arm scripts, fits, predictions, scoring. Which script belongs to which experiment: see below. |
+| `policies/` | Trained exp 9 policies (`stock_delta`, `fitted_delta`) with `results.json` (gates, selected seed). |
+| `data/` | Raw real-arm measurements and frozen predictions (tracked). `outputs/` holds regenerable plots (ignored). |
+| `notes/` | Pre-registrations and model notes. `plans/` project designs. `STRATEGY.md` long term. |
+
+### Scripts by experiment
+
+| Exp | Real arm (you run these) | Analysis |
+| --- | --- | --- |
+| 1–8 (historical, v1 era) | `pan_step_real.py` | `pan_step_analyze.py`, `pan_step_sim.py`, `servo_model.py`, `servo_model_mujoco.py`, `pose_transfer.py`, `gravity_step.py`, `cascade_model*.py` (rejected) |
+| v2, 10 | `pan_step_real.py` (`STEP_PRESET`) | `fit_servo_model_v2.py`, `predict_/score_servo_model_v2.py`, `servo_model_v2_steps.py`, `servo_v2_mujoco.py`, `servo_v2_shoulder.py` |
+| 11 | `stream_test_real.py` | `stream_test_commands.py`, `predict_exp11*.py`, `score_exp11*.py`, `v2_residuals.py` |
+| calibration | `log_kinematic_calibration.py` | `kinematic_protocol.py`, `fit_/simulate_kinematic_calibration.py` |
+| 9 | `reach_real.py` | `train_reach.py`, `reach_env_check.py`, `reference_gain.py`, `cross_sim.py`, `reach_forecast.py` |
+
+Known issue: `reach_real.py`'s return to the ready pose has no safe path from a goal right at the
+clearance limit (exp 9 session aborted once, safely). Fix before reusing it.
+
+## Install and test
+
+```bash
+uv venv --python 3.12 && uv pip install -r pyproject.toml pytest   # first time only
+.venv/bin/python -m pytest -q
+```
 
 ## Start teleop
 
@@ -26,7 +60,6 @@
    its starting pose*. A mismatch at the start becomes an offset, which shrinks toward the joint limits.
 4. Run from the repo root:
    ```bash
-   uv venv --python 3.12 && uv pip install pyserial   # first time only
    .venv/bin/python -m so101.teleop
    ```
 5. Stop with **Ctrl+C** (or `touch .stop_teleop`). The follower's torque switches off,

@@ -1,6 +1,9 @@
 # Stage 3: fast reaching, stock sim vs fitted sim
 
-Active project plan (roadmap stage 3 in `STRATEGY.md`). Experiment details and results go in
+**DONE (2026-11-18).** Result in `LAB_NOTES.md` (Exp 9 REAL RESULT): (b) 16/20 vs (a) 1/20
+at 1 cm. This file is kept as the design record; later changes are in the exp 9 change log.
+
+Project plan (roadmap stage 3 in `STRATEGY.md`). Experiment details and results go in
 `LAB_NOTES.md`; this file holds the design and open choices while the project runs.
 
 **Scope.** Small on purpose: if it fails, there are few possible causes, so we learn which.
@@ -37,7 +40,7 @@ that risk. Equal transfer would mean "the servo model doesn't matter for THIS ta
 
 ## Parallel work
 
-Branch `servo-model` in worktree `../Robotics-servo-model`: another model builds a servo
+(Merged into master as servo model v2, `1adf495`.) Branch `servo-model`: another model builds a servo
 model that gets both motion and gravity holding right, and pre-registers predictions for new
 step tests (150/300 counts, base + elbow) in `notes/servo_model_v2_predictions.json`. It
 must not touch the hardware. Scoring needs a new real run (`STEP_AMPLITUDES = (150, 300)`).
