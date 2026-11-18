@@ -1,0 +1,139 @@
+"""Simulate one scripted throw: servo v2 on all six joints (P = 32), the ball seated in the
+jaws, an unprofiled step of motors 1-4 to `goal` at t = 0, and the gripper's open command at
+t = t_open. Returns the landing point (first ball-table contact) and safety numbers.
+
+Sequence (mirrors the real script): arm holds `start` with the jaws at GRIP_OPEN_COUNT; the
+ball is put between the jaws; the gripper closes to SQUEEZE_COUNT and the ball seats for
+SETTLE_S; then the throw. Times are relative to the arm's step command.
+
+Gripper model: v2 unchanged. It predicted the F2 release delays to within 1 ms (288/310 ms),
+so it needs no extra delay term.
+"""
+
+import mujoco
+import numpy as np
+
+from sim.clearance import clearance_for
+from sim.servo_model_v2 import FITTED
+from sim.servo_v2 import ArmServos
+from sim.throw_model import apply_drag, ball_ids, build_model, counts_to_angles
+
+GRIP_OPEN_COUNT = 2500     # jaws open while the ball is placed
+SQUEEZE_COUNT = 2369       # 10 counts past touching (2379): a light squeeze
+OPEN_GOAL_COUNT = 3200     # open command (a far goal clears the ball sooner; strips at 3260)
+SETTLE_S = 2.5             # the ball seats in ~2 s (sim)
+PIN_S = 0.6                # ball held in place (by hand on the real arm) while the jaws close
+P_GAIN = 32
+
+
+class ThrowSim:
+    def __init__(self, params=FITTED, jaw_friction_scale=1.0):
+        self.params = params
+        self.model = build_model()
+        self.data = mujoco.MjData(self.model)
+        m = self.model
+        self.ball_body, self.ball_q, self.ball_v = ball_ids(m)
+        self.table = m.geom("table").id
+        self.ball_geom = m.geom("ball").id
+        gripper = m.body("gripper").id
+        self.gripper_bodies = {gripper, m.body("moving_jaw_so101_v1").id, m.body("camera_mount").id}
+        self.arm_bodies = {b for b in range(1, m.nbody) if b != self.ball_body}
+        self.tips = (m.geom("fixed_jaw_sph_tip1").id, m.geom("moving_jaw_sph_tip1").id)
+        self.clearance = clearance_for(m)
+        # The gripper geoms have contact priority, so their friction is the one used.
+        jaw = [g for g in range(m.ngeom) if m.geom_bodyid[g] in self.gripper_bodies]
+        m.geom_friction[jaw, 0] *= jaw_friction_scale
+
+    def _ball_contacts(self):
+        """Bodies the ball touches now (excluding itself)."""
+        m, d = self.model, self.data
+        out = set()
+        for i in range(d.ncon):
+            c = d.contact[i]
+            b1, b2 = m.geom_bodyid[c.geom1], m.geom_bodyid[c.geom2]
+            if self.ball_body in (b1, b2):
+                out.add(b2 if b1 == self.ball_body else b1)
+        return out
+
+    def _step(self, servos, goal):
+        m, d = self.model, self.data
+        servos.update_pose(m, d)
+        d.ctrl[servos.actuators] = servos.torque(goal, d.qpos[:6], d.qvel[:6])
+        apply_drag(m, d)
+        mujoco.mj_step(m, d)
+
+    def run(self, start, goal, t_open, duration=2.0, record=False):
+        """start: {motor 1..6: counts} (6 = ignored, jaws are set by the sequence).
+        goal: {motor 1..4: counts}. Returns a result dict."""
+        m, d = self.model, self.data
+        dt = m.opt.timestep
+        pose = dict(start)
+        pose[6] = GRIP_OPEN_COUNT
+        q_open_jaw = counts_to_angles(pose)
+        mujoco.mj_resetData(m, d)
+        d.qpos[:6] = q_open_jaw
+        mujoco.mj_forward(m, d)
+        mid = 0.5 * (d.geom_xpos[self.tips[0]] + d.geom_xpos[self.tips[1]])
+        base = d.xpos[m.body("gripper").id]
+        axis = (mid - base) / np.linalg.norm(mid - base)
+        d.qpos[self.ball_q:self.ball_q + 3] = mid - 0.025 * axis
+        d.qpos[self.ball_q + 3:self.ball_q + 7] = [1, 0, 0, 0]
+        servos = ArmServos(m, range(6), P_GAIN, self.params)
+        servos.reset(q_open_jaw)
+        hold = counts_to_angles({**pose, 6: SQUEEZE_COUNT})
+        placed = d.qpos[self.ball_q:self.ball_q + 7].copy()
+        for k in range(round(SETTLE_S / dt)):
+            if k * dt < PIN_S:  # like a hand holding the ball while the jaws close
+                d.qpos[self.ball_q:self.ball_q + 7] = placed
+                d.qvel[self.ball_v:self.ball_v + 6] = 0
+            self._step(servos, hold)
+        if self.gripper_bodies.isdisjoint(self._ball_contacts()):
+            return {"ok": False, "why": "ball not held after settling"}
+
+        throw = hold.copy()
+        throw[:4] = counts_to_angles({**pose, **goal, 6: SQUEEZE_COUNT})[:4]
+        opened = throw.copy()
+        opened[5] = counts_to_angles({**pose, 6: OPEN_GOAL_COUNT})[5]
+        t0 = min(0.0, t_open)
+        hold_open = hold.copy()  # arm still at start, jaw commanded open
+        hold_open[5] = opened[5]
+        for k in range(round(-t0 / dt)):  # only when the open command comes before the swing
+            self._step(servos, hold_open if t0 + k * dt >= t_open else hold)
+        result = {"ok": True, "release_t": None, "landing": None, "lowest_gripper_m": np.inf,
+                  "ball_hit_arm_after_release": False, "release_velocity": None,
+                  "release_position": None}
+        trace = {"t": [], "ball": [], "qpos": []}
+        last_gripper_contact = None
+        t = 0.0
+        while t < duration:
+            command = opened if t >= t_open else throw
+            self._step(servos, command)
+            t += dt
+            touching = self._ball_contacts()
+            result["lowest_gripper_m"] = min(result["lowest_gripper_m"], self.clearance.lowest(d))
+            if not self.gripper_bodies.isdisjoint(touching):
+                last_gripper_contact = t
+                result["release_position"] = d.xpos[self.ball_body].copy()
+                result["release_velocity"] = d.qvel[self.ball_v:self.ball_v + 3].copy()
+            elif last_gripper_contact is not None and touching & self.arm_bodies:
+                result["ball_hit_arm_after_release"] = True
+            if record:
+                trace["t"].append(t)
+                trace["ball"].append(d.xpos[self.ball_body].copy())
+                trace["qpos"].append(d.qpos[:6].copy())
+            if self._touches_table():
+                result["landing"] = d.xpos[self.ball_body][:2].copy()
+                result["landing_t"] = t
+                break
+        result["release_t"] = last_gripper_contact
+        if record:
+            result["trace"] = {k: np.array(v) for k, v in trace.items()}
+        return result
+
+    def _touches_table(self):
+        d = self.data
+        for i in range(d.ncon):
+            c = d.contact[i]
+            if {c.geom1, c.geom2} == {self.table, self.ball_geom}:
+                return True
+        return False
