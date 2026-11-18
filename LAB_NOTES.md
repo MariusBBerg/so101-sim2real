@@ -2,6 +2,26 @@
 
 Prediction first, then result. Newest entry at the top.
 
+## PLANNED — Exp 8: cascade servo model (offline)
+
+Pre-registered 2026-11-18, before fitting.
+
+**Model** (counts, s; gravity as acceleration a_g = gravity torque / pose inertia, from MuJoCo):
+`v_target = Kp·P·error`; `v_cmd` ramps toward `v_target` at most `A` counts/s²;
+`accel = Kin·(v_cmd − v) + a_g − friction`, stuck while |Kin·v_cmd + a_g| ≤ f.
+Delay fixed at 74 ms. Free: Kp, A, Kin, f_base, f_elbow (5, same count as the old model).
+No torque clip (exp 6/7: large headroom).
+
+**Fit** on base exp 2 (50, 200) + elbow exp 7 (50, 200), both P. **Held-out:** base exp 2
+(100, 400), elbow exp 7 (100, 400), and all of base exp 6 (stretched-out pose).
+
+**Rule.** Adopt the cascade if its mean held-out RMSE is ≥ 1 count lower than the best
+old model on that data (base: stand-alone; elbow: better of H1/H2), AND it reproduces
+the direction-dependent holding band on the elbow (with-gravity stop within ~3 counts,
+against-gravity stop ≥ 2x larger).
+**Prediction (Claude):** passes both. Main risk: the base 400-count overshoot-free shape and
+exp 6's ringing at P=32 (no model so far produces ringing).
+
 ## 2026-11-18 — Exp 7: elbow steps under gravity
 
 Pre-registered before any data (plan below, unchanged). Data: `data/exp7_elbow/`.
