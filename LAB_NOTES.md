@@ -2,6 +2,31 @@
 
 Prediction first, then result. Newest entry at the top.
 
+## 2026-11-18 — Throw F3 PRE-REGISTRATION: does the sim predict a real scripted throw?
+
+**Throw A** (frozen: `data/throw_f3/forecast.json`, sha256
+`d28ea210503b1c27aa316efb9662fd7e5a894bda75b1b880328a8474043ea5bc`). Found by
+`experiments/throw/f3_design.py` in `sim/throw_sim.py`: servo v2 on all six joints, P 32; the
+rice ball (28.5 g, 40 mm, drag Cd 0.47); the measured gripper mapping. Wrist roll 90°.
+Motors 2/3/4 step +614 / −1034 / −925 counts at t = 0. Gripper "open" (goal 3200) at t = −0.069 s,
+from a squeeze at 2369. Ball placed by hand and held while the jaws close; it seats for 2.5 s.
+**Forecast:** lands at x = 32.1 cm, y = +0.3 cm (from the base axis). It leaves the jaws at 0.231 s,
+0.59 m/s, +20°, and flies 15 cm. Shift under the tested perturbations (open time ±10 ms, jaw friction
+×0.6/×1.5, acceleration ±5 %, gripper mapping ±2°, squeeze ±10 counts): ≤ 1.5 cm.
+
+Design notes (validation, not test): v2 unchanged reproduced the F2 gripper delays (288/310 ms)
+to within 1 ms, but that was checked after seeing F2. The first design searches found drops, not
+throws (own error, fixed by requiring an upward release and ≥ 15 cm of flight). The 45 cm table
+limits this to a gentle lob.
+
+**Protocol (script to come):** 10 throws of A, the same placement each time; landing = flour crater
+centre, measured by ruler from the base axis (x forward, y left).
+**Decision rule:** the sim passes F3 if the median real landing lies within **3 cm** of the
+forecast (2× the worst perturbation shift) and ≥ 8/10 throws release and land. Otherwise the
+release model is wrong: fix it before any RL policy goes on the real arm.
+The spread (std) is reported; it is the floor for any target size later.
+This forecast is frozen BEFORE any RL run (the overnight RL run of 2026-11-18 cannot steer it).
+
 ## 2026-11-18 — Throw F2 (calibration, not a test): gripper release delay, no ball
 
 `experiments/throw/f2_gripper_real.py`, logs in `data/throw_f2/real/` (10 runs), analysis
