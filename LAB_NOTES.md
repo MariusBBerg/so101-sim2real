@@ -2,6 +2,49 @@
 
 Prediction first, then result. Newest entry at the top.
 
+## 2026-11-18 — Throw F1 RESULT: no speed ceiling; v2 holds up to ~230°/s; throw range is worth it
+
+12/12 runs, `data/throw_f1/real/`, all inside the screened envelope, no faults, supply
+12.2–12.3 V with no sag. Scored with the frozen `experiments/throw/f1_score.py` against
+forecast sha256 `3660759…e51e0`. Plot: `outputs/throw_f1.png`.
+
+**Pre-registered verdicts.**
+- **R1 (v2 within ±15 %): INCONCLUSIVE on all three joints.** The noise clause fired: the
+  two 1200 runs differ by 9.3 / 9.0 / 10.9 % (> 7.5 %). Worst errors +16 / +18 / +25 %.
+- **R2: no ceiling on any joint.** peak(1200)/peak(400) = 1.88 (wrist) / 1.99 (elbow) /
+  1.92 (lift) vs threshold 1.15; v2 predicts 1.73. Noise of ~10 % cannot change this.
+- **R3: proceed to F2.** Flat-range upper bound 0.74 m (v2 forecast 0.57 m, threshold 0.25 m).
+
+**Why R1 is inconclusive (own error in the metric).** The peak metric is the maximum over all
+20 ms windows, at 1 ms spacing. On real data it picks the largest *noise* spike: bus reads
+sometimes stall (gaps up to 8.6 ms), and timestamps are taken after the reply. Example: lift
+run 3 at 0.52 s reads 2,841 counts/s, with 2,154 and 2,489 in the windows around it. That is
+physically impossible for a joint. The maximum of noisy samples is biased upward, so every
+error came out positive. The 20 ms convention came from the v2 notes (5 ms forecast grids);
+I did not check it against noisy real logs before freezing it.
+
+**Post-hoc description (NOT a test: chosen after seeing the data).** Peak speed with a
+60 ms window, and position RMSE vs v2 over 0–1.2 s after each edge:
+- Peak error vs v2 on all 24 edges: −1.4 % … +6.6 %. Repeats of 1200 differ by 2.7 / 5.9 / 4.0 %.
+- 1200-count peak (median): wrist 2,457 (216°/s), elbow 2,494 (219°/s), lift 2,630 counts/s (231°/s).
+- t90 within 10 ms of v2 on every edge.
+- Position RMSE: wrist 1–2 counts, elbow 1.4–7.5, lift 2.6–12.9. The lift's step edge is the
+  worst (10–13 counts at 800/1200, against gravity first, then with it): the biggest
+  model error, but small next to a 1200-count motion.
+- Flat-range bound with the 60 ms peaks: 0.60 m.
+So the acceleration-limited triangle profile of v2 extrapolates to 3x the step size and ~2x
+the speed it was fitted on (descriptively; a clean test needs a fresh held-out set).
+
+**Claude's prediction:** R1 lift fail → wrong (descriptively v2 is within ~7 % on the lift);
+R2 no ceiling → right; R3 ~0.4 m → too pessimistic (0.60–0.74 m).
+
+**Consequences.**
+- The datasheet's ~270°/s is close. config.py's "~123°/s top speed" is only a 400-count value.
+- For future speed metrics on real logs: a window of ≥ 60 ms, or a fit of the profile, never
+  the maximum of 20 ms windows. Decide on a held-out run before freezing.
+- Not measured: joints moving together (coupling loads), steps > 1200, a ball in the gripper.
+  Next: F2 (gripper release speed).
+
 ## 2026-11-18 — Throw F1 PRE-REGISTRATION: speed limit of the throwing joints (no data yet)
 
 **Question.** How fast can lift, elbow and wrist flex move? Two things depend on it: whether
