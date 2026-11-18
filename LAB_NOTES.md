@@ -2,6 +2,42 @@
 
 Prediction first, then result. Newest entry at the top.
 
+## 2026-11-18 — Exp 9 REAL RESULT: (b) fitted sim beats (a) stock sim on the real arm
+
+80 trials (20 targets × a, b, oracle, reference), `experiments/reach_real.py`, logs in
+`data/reach_real/`. Forecast frozen beforehand in `38a8822` (`data/reach_real_forecast.json`).
+Session interrupted once after 73 trials: after (a)'s safety stop on target 18, the straight
+ramp back to ready dipped to 4.9 cm and the script refused to move (safe stop, torque off).
+Restarted from a held ready pose; the 7 remaining trials ran in the fixed order. No trial rerun.
+
+| controller | 1 cm | 2 cm | safety stops | v2 forecast (1 cm / 2 cm / stops) |
+|---|---|---|---|---|
+| (a) stock_delta s2 | 1/20 | 1/20 | 6 | 1 / 1 / 6 |
+| (b) fitted_delta s1 | **16/20** | 20/20 | 0 | 20 / 20 / 0 |
+| oracle | 6/20 | 17/20 | 3 | 6 / 17 / 3 |
+| reference (k 0.15) | 17/20 | 17/20 | 3 | 17 / 17 / 3 |
+
+**Decision rule: (b) beats (a).** 80% − 5% = 75 points (≥ 25); exact McNemar on the paired
+targets: 15 only-(b), 0 only-(a), p = 6.1e-5 (< 0.05).
+**§4 prediction (b ≥ 50% at 1 cm with 0 min of real data): passed (80%).**
+Claude's predictions (oracle 30%, a 20%, b 55%): wrong in direction of being too pessimistic.
+
+**Sim vs real, per trial:** the v2 forecast (with 20 ms speed lag) gives the same outcome
+(success and safety stop) as the real arm on **76/80** trials; the stock sim forecast on 33/80.
+All 4 disagreements are (b) at 1 cm: targets 6, 16, 17, 18 at 10.3–11.2 mm worst distance over
+1–2 s (sim had them under 1 cm). Median |final distance real − forecast|: reference 0.4 mm,
+oracle 0.8, b 1.4, a 5.2 (a's limit cycle is chaotic).
+
+**Descriptive.** The oracle's 1 cm misses (14) are the real holding error (sag/friction) the
+v2 sim also predicts: 6/17/3 exactly. (b) is less precise than the reference (median worst
+1–2 s distance 7.2 vs 1.8 mm) but has no safety stops; the reference's 3 failures are all
+clearance stops on its straight path. So on this task: a measured sim makes RL transfer, but
+RL does not beat a simple closed-loop controller on precision; it wins only on safe paths.
+Distances are in FK space with the pre-registered (old) mapping.
+
+**Script bug (for the RL session):** `go_to_ready` has no safe path back from a goal near the
+clearance limit; needs a lift-first return before reuse.
+
 ## 2026-11-18 — Exp 11 batch 2 RESULT: v2 wins on real policy streams, 4 of 4
 
 Predictions frozen in `a53c928` (sha256 checked by the scorer), rule as batch 1
