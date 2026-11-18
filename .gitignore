@@ -1,0 +1,6 @@
+.venv/
+__pycache__/
+*.pyc
+.stop_teleop
+.DS_Store
+outputs/

@@ -1,0 +1,167 @@
+# Lab notes
+
+Prediction first, then result. Newest entry at the top.
+
+## 2026-11-18 — Exp 4: fitted servo model inside MuJoCo (offline)
+
+Code: `sim/fitted_servo.py` (controller), `experiments/servo_model_mujoco.py` (check).
+Plot: `outputs/servo_model_mujoco.png`. Pan's stock position actuator replaced by a pure
+torque motor; torque = I_eff · fitted drive; damping and frictionloss scaled by I_eff.
+
+**Results (RMSE, counts).**
+
+| P | amp | split | real vs stand-alone | real vs MuJoCo | stand-alone vs MuJoCo | final: real / MuJoCo |
+| --- | --- | --- | --- | --- | --- | --- |
+| 16 | 50 | fit | 2.11 | 2.18 | 0.30 | −6 / −4.2 |
+| 16 | 100 | held-out | 1.89 | 1.91 | 0.24 | −5 / −4.3 |
+| 16 | 200 | fit | 4.98 | 4.82 | 0.27 | −8 / −4.5 |
+| 16 | 400 | held-out | 7.45 | 7.62 | 0.38 | −6 / −4.9 |
+| 32 | 50 | fit | 1.88 | 2.02 | 0.61 | −2 / −1.4 |
+| 32 | 100 | held-out | 2.30 | 2.50 | 0.62 | −3 / −1.4 |
+| 32 | 200 | fit | 3.95 | 4.36 | 0.74 | −3 / −1.6 |
+| 32 | 400 | held-out | 22.47 | 22.79 | 0.44 | −3 / −1.8 |
+
+**Conclusions.**
+- Integration is correct: MuJoCo matches the stand-alone model within < 1 count.
+- **MuJoCo stops ~30–40% closer to the goal than the real arm.** Its frictionloss is a soft
+  constraint, so the joint creeps under sub-friction forces. Candidate fix: stiffen the
+  friction constraint (dof solref/solimp). Not done yet.
+- Sanity check passed: implied peak torque 0.72 N·m < 2.94 N·m stall cap.
+- **I_eff = 0.0300 kg·m², of which 0.028 is Menagerie's rotor armature (~93%).** So the
+  absolute torque scale rests mostly on Menagerie's armature value, which we have not
+  verified. Accelerations in this pose are right regardless. The torque hypothesis
+  (does the model transfer to an extended pose?) is still testable: link inertia grows
+  when the arm is stretched out.
+
+## 2026-11-18 — Exp 3: fitting a servo model (offline, from exp 2 data)
+
+Script: `experiments/servo_model.py`. Params: `sim/servo_params.json`.
+Plot: `outputs/servo_model_fit.png`. Fit on 50 + 200 counts, held-out 100 + 400 (pre-registered).
+
+**Model.** Delay (fixed at measured 74 ms), then
+`drive = clip(k·P·error − kd·speed, ±U)`, `accel = drive − c·speed − f·sign(speed)`,
+stays stuck while |drive| ≤ f. One gain `k` shared across both P values.
+
+**Iterations (each kept or dropped by held-out error, not fit error).**
+1. Damping outside the clip: interpolation fine, 400-count held-out fails (hard speed cap).
+2. **D term inside the clip** (like the real firmware, and Menagerie's structure): 400 fixed.
+   Kept. Menagerie's *structure* was right; its *parameter values* were wrong.
+3. Free delay: optimum at grid edge (50 ms), and RMSE nearly flat over 50–75 ms.
+   **Poorly identified** (trades against U). Fixed at the directly measured 74 ms instead.
+4. First-order drive lag `tau`: optimizer drove it to ~0. No held-out gain. Dropped.
+
+**Result (RMSE in counts, whole up+back segments).**
+
+| P | amp | split | fitted | stock Menagerie |
+| --- | --- | --- | --- | --- |
+| 16 | 50 | fit | 2.1 | 15.6 |
+| 16 | 100 | held-out | 1.9 | 31.3 |
+| 16 | 200 | fit | 5.0 | 66.6 |
+| 16 | 400 | held-out | 7.5 | 139.4 |
+| 32 | 50 | fit | 1.9 | 14.3 |
+| 32 | 100 | held-out | 2.3 | 28.6 |
+| 32 | 200 | fit | 4.0 | 60.7 |
+| 32 | 400 | held-out | **22.5** | 127.6 |
+
+**Conclusions.**
+- 6–30x lower error than stock on every run, including held-out. Interpolation (100) is good.
+- **Extrapolation to 400 at P=32 is still weak**: implied top speed U/c ≈ 1160 counts/s, real
+  reached ~1400. With the delay free, that run drops to 11.5, but the delay is then unphysical.
+  Something about the motion onset is still missing from the model.
+- One shared `k` fits both P values → the P register scales the drive ~linearly (supported,
+  not proven: only two P values).
+- Stopping error is explained by static friction: model f/(k·P) = 4.8 (P16) / 2.4 (P32)
+  counts vs real 5–8 / 2–3.
+- Fitted params: k 32.8, kd 47.2, U 15560, c 13.5, f 2524 (counts, s units).
+
+**Limits.** One joint (pan, no gravity), one pose, one trial per condition, steps only.
+Not yet tested: gravity-loaded joints, reversals, slow tracking (what teleop/policies do).
+
+## 2026-11-18 — Exp 2: step size sweep (50/100/200/400 counts), P = 16 and 32
+
+**Predictions (Claude).** Delay: a mix of fixed delay + stiction, longer for small steps.
+Peak speed grows with step size, flattens at 400. Repeat of 200: within ±5 ms, ±2 counts.
+Pre-registered split: fit on 50 + 200, validate on 100 + 400.
+
+**Results.** Plot: `outputs/pan_step_amplitudes.png`.
+
+| P | amp | dead ms | t90 ms | peak counts/s | final err (wrong baseline, see exp 3) |
+| --- | --- | --- | --- | --- | --- |
+| 16 | 50 | 73 | — (never reached 90%) | 350 | −6 |
+| 16 | 100 | 75 | 451 | 548 | −10 |
+| 16 | 200 | 84 | 444 | 850 | −14 |
+| 16 | 400 | 74 | 535 | 1299 | −11 |
+| 16 | 200 (exp 1) | 73 | 404 | 842 | −7 |
+| 32 | 50 | 74 | 219 | 499 | −4 |
+| 32 | 100 | 74 | 265 | 697 | −5 |
+| 32 | 200 | 74 | 347 | 999 | −5 |
+| 32 | 400 | 72 | 475 | 1397 | −6 |
+| 32 | 200 (exp 1) | 64 | 346 | 998 | −5 |
+
+**Conclusions.**
+- **Delay is constant, ~74 ms (jitter ~±10 ms)** across step sizes and P. Not stiction:
+  that would shrink for larger steps. Prediction wrong.
+- Position register updates every ~1 ms during fast motion, so observation sampling adds
+  ≤ ~1 ms. The delay is most likely on the actuation side (firmware). Encoder filtering
+  can't be ruled out without an external reference (e.g. a camera).
+- **Peak speed grows sublinearly** with step size (P=16: 7.0 → 3.2 counts/s per count of
+  step). A linear system would give a constant ratio, so there is a soft speed-limiting
+  nonlinearity. No hard plateau by 400. Prediction partly wrong.
+- **The motion is very repeatable** (P=32, 200: 999 vs 998 counts/s, 347 vs 346 ms).
+- ~~Where the motion stops is not repeatable at P=16 (−14 vs −7).~~ **Retracted (exp 3):**
+  that was my metric measuring from where the arm sat, not from the goal. Measured from
+  the goal, the stopping error is consistent: **P=16: 5–8 counts short, P=32: 2–3 short**
+  (repeat: −7 vs −8). At P=16 (LeRobot's default) that is ~0.5° ≈ 3 mm at 30 cm reach.
+- Metric lesson: t90 breaks when the final error exceeds 10% of the step.
+
+**External context (checked 2026-11-18).**
+- Rhoban's BAM library has an identified STS3215 model, but the **7.4 V** variant, and only
+  the simplest friction model (m1). Our follower runs at 12 V, so its parameters likely
+  don't transfer. Its method and friction-model structure may.
+- Published "effective stiffness" values for this servo range widely (Menagerie kp 998,
+  TheRobotStudio MJCF kp 17.8, one blog's fit kp 108 / kv 13.4). The number depends on
+  the model structure, so it is only comparable within one model.
+
+## 2026-11-18 — Exp 1: shoulder_pan step response, real vs MuJoCo Menagerie
+
+**Setup.** Follower in folded rest pose; all joints hold, ID 1 steps +200 counts (17.6°)
+and back. Acceleration 0, goal speed 0 (no motion profile). P = 16 and 32, I = 0, D = 32.
+Logged at ~2.2 kHz. Scripts: `experiments/pan_step_real.py`, `experiments/pan_step_sim.py`.
+Plot: `outputs/pan_step_compare.png`.
+
+**Predictions (written before the real run).**
+- Sim: 90% in 0.10 s, ~15% overshoot, P=16 and P=32 identical (torque-saturated model).
+- Claude: similar rise time to sim, less overshoot.
+- Pre-registered test: if the real arm shows a P difference, the sim's motor model is
+  structurally wrong, not just mis-tuned.
+
+**Results.**
+
+| | Sim (P16 / P32) | Real P=16 | Real P=32 |
+| --- | --- | --- | --- |
+| Dead time (first 1-count move) | ~0 ms | 73 ms | 64 ms |
+| 90% of step | 101 ms | 404 ms | 341 ms |
+| Peak speed (counts/s) | ~3000+ | 842 | 998 |
+| Overshoot | ~+15% | none (stops 7 short) | none (stops 3 short) |
+| Steady-state error | 0 | 7 counts (0.6°) | 3 counts (0.3°) |
+
+**Conclusions.**
+- The Menagerie servo model is structurally wrong for this arm: the real servo is not
+  torque-saturated at 200 counts error. P changes speed and final error. Sim is ~3–4x too fast.
+- Steady-state error halves when P doubles: consistent with a P-only controller (I = 0)
+  stalling against friction. Hypothesis, not yet tested.
+- ~70 ms of dead time before any motion. At 30 Hz control that is ~2 control steps. A policy
+  trained in a sim without this latency will act on stale state.
+- Claude's prediction: rise time wrong, overshoot direction right.
+- Speed register (58) unit ≈ counts/s (within 5% of speed from position).
+
+**Open questions.**
+- Is the dead time a pure delay or a slow torque ramp + static friction? Test: vary step
+  amplitude. A pure delay stays constant; a stiction effect shrinks for larger steps.
+- Model to fit next: dead time + effective kp(P) + damping + friction. Fit on one set of
+  amplitudes, **validate on held-out amplitudes**.
+
+**Hardware quirks found today.**
+- A single-servo write returns a status packet. If it is not read, it arrives late and
+  corrupts the next read (USB latency ~1 ms).
+- Writing a goal position switches torque on, even if it was off.
