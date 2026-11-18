@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="297mm" height="210mm" viewBox="0 0 297 210">
+<title>SO-101 follower calibration, A4 landscape at actual size</title>
+<rect width="297" height="210" fill="white"/>
+<g stroke="#999" fill="none" stroke-width=".22" stroke-dasharray="2 1">
+<path d="M12 6V204 M12 105H235 M12 49.5375H30 M12 160.4625H30"/>
+</g>
+<g font-family="sans-serif" font-size="3.5" fill="#111">
+<text x="17" y="13" font-size="5">SO-101 fixed-jaw calibration</text>
+<text x="17" y="19">Print landscape, actual size. Verify both 100 mm scales.</text>
+<text x="17" y="101">Base centreline</text><text x="70" y="101">+X forward →</text>
+<text x="18" y="46">+55.46</text><text x="18" y="157">−55.46</text>
+<text transform="translate(10 150) rotate(-90)">Trim here · align both base toes with this edge</text>
+<text x="18" y="36">+Y left ↑</text>
+<text x="17" y="183">Place the box’s upper corner vertically over each cross.</text>
+<text x="17" y="188">Touch with the rounded nose of the fixed jaw.</text>
+<g transform="translate(132 171)"><path d="M-4 0H4 M0 -4V4" fill="none" stroke="#111" stroke-width=".35"/><circle r="1.4" fill="none" stroke="#111" stroke-width=".25"/><text x="4" y="-3">A</text></g>
+<g transform="translate(147 50)"><path d="M-4 0H4 M0 -4V4" fill="none" stroke="#111" stroke-width=".35"/><circle r="1.4" fill="none" stroke="#111" stroke-width=".25"/><text x="4" y="-3">B</text></g>
+<g transform="translate(188 132)"><path d="M-4 0H4 M0 -4V4" fill="none" stroke="#111" stroke-width=".35"/><circle r="1.4" fill="none" stroke="#111" stroke-width=".25"/><text x="4" y="-3">C</text></g>
+<g transform="translate(202 53)"><path d="M-4 0H4 M0 -4V4" fill="none" stroke="#111" stroke-width=".35"/><circle r="1.4" fill="none" stroke="#111" stroke-width=".25"/><text x="4" y="-3">D</text></g>
+<g transform="translate(155 125)"><path d="M-4 0H4 M0 -4V4" fill="none" stroke="#111" stroke-width=".35"/><circle r="1.4" fill="none" stroke="#111" stroke-width=".25"/><text x="4" y="-3">E</text></g>
+<g transform="translate(178 27)"><path d="M-4 0H4 M0 -4V4" fill="none" stroke="#111" stroke-width=".35"/><circle r="1.4" fill="none" stroke="#111" stroke-width=".25"/><text x="4" y="-3">F</text></g>
+<g stroke="black" stroke-width=".35" fill="none"><path d="M155 197H255 M155 194V200 M255 194V200 M279 50V150 M276 50H282 M276 150H282"/></g>
+<text x="189" y="193">100 mm</text><text transform="translate(276 112) rotate(-90)">100 mm</text>
+</g></svg>
