@@ -1,0 +1,40 @@
+{
+  "stock_delta": {
+    "seed": 2,
+    "stock_delta": {
+      "mean_window_distance_m": 0.0018922239677068475,
+      "success_1cm": 1.0,
+      "success_2cm": 1.0,
+      "safety_stops": 0,
+      "chatter_deg": 0.08101460995339313,
+      "episodes": 200
+    },
+    "fitted_delta": {
+      "mean_window_distance_m": 0.29231607129706766,
+      "success_1cm": 0.1,
+      "success_2cm": 0.155,
+      "safety_stops": 46,
+      "chatter_deg": 20.32494145586508,
+      "episodes": 200
+    }
+  },
+  "fitted_delta": {
+    "seed": 1,
+    "stock_delta": {
+      "mean_window_distance_m": 0.07051311457539397,
+      "success_1cm": 0.005,
+      "success_2cm": 0.72,
+      "safety_stops": 12,
+      "chatter_deg": 2.5122171169734226,
+      "episodes": 200
+    },
+    "fitted_delta": {
+      "mean_window_distance_m": 0.007576353190109969,
+      "success_1cm": 0.93,
+      "success_2cm": 0.995,
+      "safety_stops": 1,
+      "chatter_deg": 0.3342770669082906,
+      "episodes": 200
+    }
+  }
+}

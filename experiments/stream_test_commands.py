@@ -41,6 +41,7 @@ from sim.reach_env import ReachEnv, sample_target, tip_position
 RATE = config.REACH_CONTROL_HZ
 ARM = (1, 2, 3, 4)
 LIMIT_MARGIN = 50  # counts from the calibrated range ends, as pan_step_real
+HALF_COUNT_DEG = 0.5 * 360 / 4096  # rounding a goal to whole counts moves it this much at most
 
 
 def ready_counts():
@@ -65,7 +66,7 @@ def check_sequence(poses, hold56):
             lo, hi = limits[motor]
             if not lo + LIMIT_MARGIN <= count <= hi - LIMIT_MARGIN:
                 problems.append(f"pose {i}: motor {motor} = {count} outside calibrated range")
-            if not low - 1e-6 <= angle <= high + 1e-6:
+            if not low - HALF_COUNT_DEG <= angle <= high + HALF_COUNT_DEG:  # goals are rounded to counts
                 problems.append(f"pose {i}: motor {motor} = {angle:.1f} deg outside REACH_GOAL_BOX")
     for i in range(len(poses)):
         previous = poses[i - 1] if i > 0 else poses[i]

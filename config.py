@@ -100,6 +100,13 @@ REACH_RAND_DELAY_S = (0.0, 0.012)       # previous goal held this long into each
                                         # Was 60-110 ms pure delay (v1; does not exist, exp 11)
 REACH_RAND_OBS_NOISE_COUNTS = 1.0       # Gaussian sigma on observed joint positions (encoder ~1 count)
 REACH_EVAL_SEED = 2026                  # fixed seed -> the same 20 targets on the real arm
+# Real-arm eval of exp 9 (experiments/reach_real.py). One trial per (target, controller).
+REACH_REAL_DIR = DATA_DIR / "reach_real"
+REACH_REAL_TARGETS = 20                 # eval_targets(n, REACH_EVAL_SEED): same for every controller
+REACH_REFERENCE_GAIN = 0.15             # closed-loop reference (exp 9 change 8, chosen in v2 + DR)
+REACH_REAL_ROLL_TOL_DEG = 5.0           # wrist_roll is never commanded: its reading must be this
+                                        # close to REACH_HOLD_ROLL_GRIPPER[0] (what sim assumes)
+REACH_REAL_PRE_HOLD_S = 0.5             # hold at the ready pose before each trial (pre-registered)
 
 # Stage 3 training (experiments/train_reach.py). PPO with stable-baselines3 defaults.
 TRAIN_VARIANT = "fitted_delta" # which REACH_VARIANTS entry to train

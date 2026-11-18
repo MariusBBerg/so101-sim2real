@@ -384,6 +384,71 @@ closed-loop reference (k = 0.15) gets 90.5%, IK oracle 55%. So the selected poli
 2.5 points above the 20-line reference in sim: weak evidence so far that RL adds anything here.
 Its edge must show up on the real arm or in the cross-sim check.
 
+**Sim-to-sim cross-check (2026-11-18, `experiments/cross_sim.py`, `policies/cross_sim.json`).**
+Selected seeds, 200 targets, same scoring as training (own-sim rows reproduce results.json):
+
+| policy, sim → | stock | fitted (v2 + randomization) |
+| --- | --- | --- |
+| (a) stock_delta seed 2 | 100% (0 stops, chatter 0.08°) | **10.0%** (2 cm 15.5%, **46 stops**, chatter **20.3°**) |
+| (b) fitted_delta seed 1 | **0.5%** (2 cm 72.0%, 12 stops, chatter 2.5°) | 93.0% (1 stop, 0.33°) |
+
+Predictions were (a) in fitted ≈ oracle (~40%), (b) in stock ≥ 80%. **Both wrong.** (a) does
+much worse than the IK oracle in v2 (55%), and a quarter of its episodes hit the clearance
+rule. Its "chatter" of 20° is **not** step-to-step chatter: it is a **slow limit cycle**
+(episode 0: the pan goal swings −49° ↔ −1° with a ~1.3 s period, the tip 2–8 cm off). It
+commands as if the joint follows at once (stock), overshoots v2's lagging profiled reference,
+and corrects too late. (b) in stock is the opposite: small fast reversals (goal-step sign flips
+≥ 1° on consecutive steps in 100/100 episodes; 0/100 for either policy in its own sim) and a
+steady offset; it gets close (72% at 2 cm) but almost never within 1 cm. Likely reason (not
+checked): it commands past the target to beat v2's friction and sag, and the stiff stock
+actuator follows that offset. The chatter metric (goal std over 1–2 s) cannot tell a limit
+cycle from chatter; it was only meant for the own-sim gate.
+Meaning: each policy is tuned to its own actuator; neither is robust to the other. So the real
+result will mostly say which sim is closer to the real servo, and exp 11 already says v2 is
+much closer (v2 wins 16/16 streams). **Real-arm risk for (a):** if the real servo acts like
+v2, (a) swings the arm tens of degrees within 2 s. Every goal is still inside REACH_GOAL_BOX,
+≤ 6° per step, and clearance-checked; keep the space around the arm clear.
+
+**Change 9 (2026-11-18, before any real trial): real protocol made exact
+(`experiments/reach_real.py`, not run yet).** Fills in what the original protocol left open;
+the decision rule is unchanged.
+- **Trials:** 20 targets (`eval_targets()`, seed 2026) × {a, b, oracle, reference} = 80 trials,
+  one each. Per target: a/b, swapped on odd targets (as pre-registered), then oracle/reference,
+  also swapped on odd targets. Policies: (a) stock_delta seed 2, (b) fitted_delta seed 1.
+- **Each trial = the sim episode:** slow ramp (200 counts/s) to the ready pose, hold 0.5 s;
+  controller reset from a reading at the end of the hold; 60 steps at k/30 s (read joints 1–4
+  position and speed → the same 26-value observation, speed register × 2π/4096 / 3 → action →
+  goal = clip(goal + a·6°, box) → check → write); one more reading at 2.0 s.
+  **Success:** no safety stop and FK distance ≤ 1 cm at readings k = 30..60 (the instants the
+  sim scores). Distances in FK space with the policies' mapping (`counts_to_sim_angles`).
+- **Safety stop = failure** (as in training): lowest gripper point < 5 cm for the read pose,
+  or for the new goal or the straight path to it (5 points), or a goal within 50 counts of a
+  calibrated range end. Checked with the policies' mapping AND with the fitted kinematic
+  calibration (extra hardware guard; at the ready pose and all 20 oracle IK poses it puts the
+  gripper 2.3–4.7 cm higher, so it should never be the binding check). A stopped trial holds
+  its last safe goal, then ramps back to ready. Small difference from training: the sim checks
+  the goal pose, real also checks the path to it (a 6° step; same verdicts in the dry run).
+- **Roll and gripper never commanded** (goal = reading at torque-on). The policies assume
+  roll = 0: the reading must be within ±5°, else the script refuses to start.
+- **No automatic chatter stop.** Considered and rejected: a "≥ N consecutive goal reversals"
+  rule fired in 0% of own-sim episodes and in 100% of (b)-in-stock episodes, but in 0% of
+  (a)-in-v2 episodes, whose failure mode is a slow ±25° limit cycle that no reversal rule
+  catches. The goal box, 6°/step, clearance checks, 2 s trials and the manual stop (Ctrl+C,
+  then hold and torque off) already bound the motion. Adding a stop would change outcomes on
+  a rule with no hardware evidence behind it.
+- **Logs:** `data/reach_real/target<NN>_<controller>.json`: every step's readings (position,
+  speed, load), action, goal, timing, distance, lowest points; plus all-joint samples between
+  steps. A trial with a log is skipped; logs are never overwritten (resume after a stop).
+- **Dry run** against an emulated bus whose servos are the v2 sim (no randomization), 4
+  targets × 4 controllers: success/failure and safety stops match running the same controllers
+  directly in ReachEnv in **16/16 trials**; final distances agree within ~1 mm except for (a)
+  (its limit cycle is sensitive to timing). Reads ≤ 5 ms late except one 17 ms (the
+  emulator's own physics runs inside the bus calls). Roll and gripper never written; torque off
+  and settings restored at the end. Found and fixed one bug: a goal at the box edge (wrist 95°)
+  rounds to counts 0.04° outside the box and was refused; the box check now allows half a count
+  (also in `stream_test_commands.check_sequence`; batch 1 and 2 already ran, so no effect).
+- **Sim forecast for these 20 targets** is not frozen yet (optional, cheap).
+
 **Task.** Tip (site `gripperframe`) to a target within 1 s, then stay within 1 cm until 2 s.
 Start: ready pose (pan, lift, elbow, wrist_flex) = (0, −60, 60, 60)°, ±3° noise, held 0.5 s
 first. 30 Hz absolute joint goals for 4 joints; wrist_roll and gripper held. Servo P = 16 on
@@ -448,7 +513,7 @@ sim ≈ oracle level (~40%); (b) in stock sim ≥ 80%. Reasoning: (a) never had 
 error and never saw a delay, so it acts like the oracle or oscillates; (b) learned to correct a
 range of friction/sag that covers the measured elbow. Main risk to (b): the shoulder_lift sag
 is outside the randomized range. Uncertainty is wide: ±20 points on each number.
-**Prediction (Marius):** TODO, write before training starts.
+**Prediction (Marius):** declined (2026-11-18). No prediction from Marius on record for exp 9.
 
 **What each outcome would mean.**
 - (b) ≫ (a): the servo model + randomization matters for this task. Stage 4 splits the two.
