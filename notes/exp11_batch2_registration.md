@@ -1,0 +1,9 @@
+# Experiment 11 batch 2 registration
+
+I predict v2 will win this batch under the batch 1 rule. Commit `169e332` froze the four stock_delta seed-2 policy streams. The forecast contains all six absolute encoder positions for v1 and v2 for each file, at 5 ms intervals from the first stream write through the post-hold (0–3 s inclusive). The SHA-256 of the exact JSON is `64a419296427384d545c9168cb757d810a351d450c8958e1d34452e1f9c20d51`. It includes a SHA-256 for each input.
+
+Both arms use the batch 1 models, physics, timing, count mapping and passive-joint assumptions. The logger skips the twelve completed batch 1 files in the fresh session. Each simulation starts at rest at the original home command, [1522, 1311, 2700, 2789], holds 2 s and ramps at 200 counts/s to the policy start, [1522, 1254, 2643, 2789]. Each model carries its own state through policy_0, policy_1, policy_2 and policy_3, including the ramps from the preceding final goal and the pre-holds. This assumes one uninterrupted batch 2 session and nominal settled holds between files. The global file order in the JSON matches the logger's metadata.
+
+The [batch 1 scoring rule](exp11_batch1_registration.md) applies in full. Each file's primary score is the root mean square of the four commanded joints' unshifted position RMSEs at their native observation times. The lower score wins by a margin of at least 2 counts. A batch win requires a mean paired advantage of at least 2 counts across the four equally weighted files and wins by that margin on at least three files. Otherwise the outcome is inconclusive. All four files are required. Report the same per-joint and per-file lag diagnostics, sampling-gap check and passive-joint displacement scores as in batch 1.
+
+From the repository root, run `python -m experiments.predict_exp11_batch2` to reproduce the freeze and `python -m experiments.score_exp11_batch2` to score the recorded logs once available.
