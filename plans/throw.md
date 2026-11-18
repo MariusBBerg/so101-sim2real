@@ -51,6 +51,14 @@ how far off v2 is above 180°/s. Safety: the fastest motion so far, so a clear a
 motion screened for clearance like every script, and the user holding nothing near the arm's
 path during the throw.
 
+## Ball (chosen 2026-11-18)
+
+Hollow plastic practice golf ball (holes), packed full of rice and taped smooth: **28.5 g,
+40 mm**. Packed full so nothing shifts during a throw; the tape covers the holes (no jaw snag,
+no wiffle-ball curve). Drag ~1 % of its weight at 3 m/s (estimate, Cd ~0.5). Gripper opens
+13 cm tip to tip, so there is plenty of room to release. Payload in the sim: +6 % inertia on lift and
+elbow, +2 % on the wrist, at the best release pose of the F1 bound.
+
 ## Feasibility steps
 
 - **F1 (pre-registered, LAB_NOTES "Throw F1"):** large single-joint steps, no ball:
