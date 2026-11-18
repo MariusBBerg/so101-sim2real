@@ -346,6 +346,24 @@ seed 2 apart from that.) Delta actions removed the chatter (old absolute seed 0:
 Compare: the closed-loop reference in the stock sim got 99% at every gain (100 targets, before changes 6–7), so in the stock
 sim RL and the non-learned reference are at the same level.
 
+**Training result (b) fitted_delta (2026-11-18, sim only, `policies/fitted_delta/results.json`).**
+Change 8 applied (servo v2 + re-derived randomization), same budget, seeds and gates as (a).
+200 fresh targets per seed, own sim with randomization:
+
+| seed | mean dist 1–2 s | success 1 cm | 2 cm | safety stops | chatter |
+| --- | --- | --- | --- | --- | --- |
+| 0 | 1.77 cm | 98.5% | 98.5% | 3 | 0.29° |
+| **1** | **0.76 cm** | **93.0%** | 99.5% | 1 | 0.33° |
+| 2 | 1.01 cm | 84.5% | 99.0% | 1 | **1.76° (fails gate)** |
+
+**Selected: seed 1** (lowest mean distance among calm seeds). **80% gate: PASS.** Seed 2 is
+excluded by the chatter gate. Note: the pre-registered selection picks seed 1 over seed 0,
+which has higher 1 cm success (98.5 vs 93%) but 3 safety stops (each counted as 1 m in the
+mean). The rule was fixed before training, so it stands. Compare in the same sim: the
+closed-loop reference (k = 0.15) gets 90.5%, IK oracle 55%. So the selected policy is only
+2.5 points above the 20-line reference in sim: weak evidence so far that RL adds anything here.
+Its edge must show up on the real arm or in the cross-sim check.
+
 **Task.** Tip (site `gripperframe`) to a target within 1 s, then stay within 1 cm until 2 s.
 Start: ready pose (pan, lift, elbow, wrist_flex) = (0, −60, 60, 60)°, ±3° noise, held 0.5 s
 first. 30 Hz absolute joint goals for 4 joints; wrist_roll and gripper held. Servo P = 16 on
