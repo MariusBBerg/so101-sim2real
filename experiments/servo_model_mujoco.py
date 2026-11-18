@@ -23,30 +23,30 @@ from experiments.servo_model import WINDOW, load_segments, simulate_segment
 from sim.fitted_servo import COUNTS_TO_RAD, MODEL_PATH, STALL_TORQUE, FittedServo, load_params
 
 OUT = config.ROOT / "outputs"
-JOINT = config.STEP_MOTOR - 1
 
 
-def simulate_mujoco(start_pose, seg, p_gain, params, mode="acceleration"):
+def simulate_mujoco(start_pose, seg, p_gain, params, mode="acceleration", motor=1):
+    joint = motor - 1
     model = mujoco.MjModel.from_xml_path(str(MODEL_PATH))
     model.opt.timestep = config.SIM_TIMESTEP
     data = mujoco.MjData(model)
     angles = counts_to_sim_angles(start_pose)
     # Real data is relative to the start pose; the segment may start a few counts off it.
-    start_rad = angles[JOINT]
-    angles[JOINT] = start_rad + seg["x0"] * COUNTS_TO_RAD
+    start_rad = angles[joint]
+    angles[joint] = start_rad + seg["x0"] * COUNTS_TO_RAD
     data.qpos[:6] = angles
     data.ctrl[:6] = angles  # other joints keep their stock actuators, holding the pose
-    servo = FittedServo(model, data, JOINT, p_gain, params, mode)
+    servo = FittedServo(model, data, joint, p_gain, params, mode)
 
     goal_before = start_rad + seg["goal_before"] * COUNTS_TO_RAD
     goal_after = start_rad + seg["goal_after"] * COUNTS_TO_RAD
     times, positions = [0.0], [seg["x0"]]
     while data.time < WINDOW:
         goal = goal_after if data.time >= params["delay_s"] else goal_before
-        data.ctrl[JOINT] = servo.torque(goal, data.qpos[JOINT], data.qvel[JOINT])
+        data.ctrl[joint] = servo.torque(goal, data.qpos[joint], data.qvel[joint])
         mujoco.mj_step(model, data)
         times.append(data.time)
-        positions.append((data.qpos[JOINT] - start_rad) / COUNTS_TO_RAD)
+        positions.append((data.qpos[joint] - start_rad) / COUNTS_TO_RAD)
     return np.interp(seg["t"], times, positions), servo
 
 

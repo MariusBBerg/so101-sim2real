@@ -17,6 +17,7 @@ import time
 import serial
 
 import config
+from sim.clearance import lowest_gripper_point
 from so101.servo_bus import BAUDRATE, MOTORS, ServoBus, word
 
 # Register addresses (Feetech STS3215)
@@ -50,14 +51,16 @@ def check_ready(bus):
             raise RuntimeError(f"Joint {motor} is not in position mode")
 
 
-def run_step(bus, motor, start_pose, p_gain, amplitude):
-    """Hold the pose, step one motor, log its position. Assumes torque is on."""
+def run_step(bus, motor, commanded_start, p_gain, amplitude):
+    """Hold the pose, step one motor, log its position. Assumes torque is on.
+    commanded_start is the goal where the user held the arm, NOT the sagged position
+    measured after letting go: re-using the sagged position as goal would sag again."""
     bus.sync_write(P_GAIN, {motor: bytes((p_gain,))})
     if bus.read(motor, P_GAIN, 1)[0] != p_gain:
         raise RuntimeError("P gain did not take effect")
     time.sleep(0.5)  # settle at the new gain
 
-    start = start_pose[motor]
+    start = commanded_start
     schedule = [
         (0.0, start),
         (config.STEP_HOLD_BEFORE, start + amplitude),
@@ -65,7 +68,11 @@ def run_step(bus, motor, start_pose, p_gain, amplitude):
     ]
     duration = config.STEP_HOLD_BEFORE + config.STEP_HOLD_UP + config.STEP_HOLD_BACK
 
-    log = {"t": [], "goal": [], "position": [], "speed": [], "load": []}
+    log = {"t": [], "goal": [], "position": [], "speed": [], "load": [], "snapshots": []}
+    # Full-pose snapshots during holds (a ~3 ms gap in logging while nothing moves):
+    # shows how much the OTHER joints sag or get pushed.
+    snapshot_times = [config.STEP_HOLD_BEFORE - 0.1,
+                      config.STEP_HOLD_BEFORE + config.STEP_HOLD_UP - 0.1, duration - 0.1]
     next_index = 0
     goal = start
     t0 = time.monotonic()
@@ -79,6 +86,9 @@ def run_step(bus, motor, start_pose, p_gain, amplitude):
             # sync_write's 20 ms sleep, so logging continues right through the step.
             bus.write(motor, GOAL_POSITION, word(goal))
             next_index += 1
+        if snapshot_times and t >= snapshot_times[0]:
+            snapshot_times.pop(0)
+            log["snapshots"].append({"t": t, "pose": {m: signed(p, 15) for m, p in bus.positions().items()}})
         data = bus.read(motor, PRESENT_POSITION, 6)
         log["t"].append(t)
         log["goal"].append(goal)
@@ -107,8 +117,14 @@ def main():
         ask("Hold the arm in the test pose.")
         held_pose = {m: signed(p, 15) for m, p in bus.positions().items()}
         lower, upper = limits[motor]
-        if not lower + 50 <= held_pose[motor] + max(config.STEP_AMPLITUDES) <= upper - 50:
+        furthest = config.STEP_DIRECTION * max(config.STEP_AMPLITUDES)
+        if not lower + 50 <= held_pose[motor] + furthest <= upper - 50:
             raise RuntimeError("Step target is too close to the calibrated limit")
+        clearance, gravity = lowest_gripper_point(held_pose, motor, furthest)
+        print(f"Sim check: gripper lowest point at the largest step = {clearance * 100:.1f} cm "
+              f"(minimum {config.MIN_CLEARANCE_M * 100:.0f} cm); gravity pulls with {gravity:+.2f} N*m")
+        if clearance < config.MIN_CLEARANCE_M:
+            raise RuntimeError("Gripper would get too close to the table. Raise the arm and retry.")
         torque_on = False
         try:
             # Accel 0 and speed 0 mean "no motion profile": a true step command.
@@ -125,15 +141,17 @@ def main():
             for p_gain in config.STEP_P_VALUES:
                 for amplitude in config.STEP_AMPLITUDES:
                     print(f"Step test, P={p_gain}, amplitude={amplitude} ...", flush=True)
-                    log = run_step(bus, motor, start_pose, p_gain, amplitude)
+                    step = config.STEP_DIRECTION * amplitude
+                    log = run_step(bus, motor, held_pose[motor], p_gain, step)
                     log["meta"] = {"motor": motor, "p_gain": p_gain, "amplitude": amplitude,
+                                   "direction": config.STEP_DIRECTION, "held_pose": held_pose,
                                    "start_pose": start_pose, "samples": len(log["t"]),
                                    "rate_hz": len(log["t"]) / log["t"][-1]}
                     config.STEP_DATA_DIR.mkdir(parents=True, exist_ok=True)
                     path = config.STEP_DATA_DIR / f"pan_step_real_P{p_gain}_A{amplitude}.json"
                     path.write_text(json.dumps(log))
                     print(f"  {log['meta']['samples']} samples at {log['meta']['rate_hz']:.0f} Hz", flush=True)
-            bus.goals(start_pose)
+            bus.goals(held_pose)
             time.sleep(1.0)
         finally:
             if torque_on:

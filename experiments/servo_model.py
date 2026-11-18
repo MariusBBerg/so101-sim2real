@@ -46,7 +46,7 @@ def load_segments(p_gain, amplitude, data_dir=FIT_DATA_DIR):
     """Split one run into its two goal changes (up and back).
     Each segment: real times (s since goal change), real positions, start pose, goals."""
     d = json.loads((data_dir / f"pan_step_real_P{p_gain}_A{amplitude}.json").read_text())
-    start = d["meta"]["start_pose"]["1"]
+    start = d["meta"]["start_pose"][str(d["meta"].get("motor", 1))]
     t = np.array(d["t"])
     q = np.array(d["position"], float) - start
     goal = np.array(d["goal"], float) - start
@@ -118,7 +118,7 @@ def rmse(a, b):
 def menagerie_segments(meta, p_gain, amplitude, segments):
     """Stock MuJoCo model on the same command, sampled like the real data."""
     pose = {int(k): v for k, v in meta["start_pose"].items()}
-    t_sim, q_sim = simulate_menagerie(counts_to_sim_angles(pose), p_gain, amplitude)
+    t_sim, q_sim = simulate_menagerie(counts_to_sim_angles(pose), p_gain, amplitude, meta.get("motor", 1))
     goal_times = (config.STEP_HOLD_BEFORE, config.STEP_HOLD_BEFORE + config.STEP_HOLD_UP)
     return [np.interp(seg["t"] + t0, t_sim, q_sim) for seg, t0 in zip(segments, goal_times)]
 
@@ -130,11 +130,12 @@ def main():
     fit_rmse, delay, (k, kd, U, c, f) = fit(fit_data)
     # Inertia of the joint in the pose the data was recorded in. Turns the fitted
     # accelerations into torques (see sim/fitted_servo.py).
-    fit_pose = {int(k): v for k, v in load_segments(16, 50)[0]["meta"]["start_pose"].items()}
+    fit_meta = load_segments(16, 50)[0]["meta"]
+    fit_pose = {int(k): v for k, v in fit_meta["start_pose"].items()}
     model = mujoco.MjModel.from_xml_path(str(MODEL_PATH))
     data = mujoco.MjData(model)
     data.qpos[:6] = counts_to_sim_angles(fit_pose)
-    fit_inertia = effective_inertia(model, data, config.STEP_MOTOR - 1)
+    fit_inertia = effective_inertia(model, data, fit_meta.get("motor", 1) - 1)
     params = {"fit_inertia": fit_inertia, "delay_s": delay, "k": k, "kd": kd, "U": U, "c": c, "f": f, "fit_rmse_counts": fit_rmse}
     PARAMS_PATH.write_text(json.dumps(params, indent=2))
     print("\nFitted:", {name: round(v, 4) for name, v in params.items()})

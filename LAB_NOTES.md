@@ -2,6 +2,41 @@
 
 Prediction first, then result. Newest entry at the top.
 
+## PLANNED — Exp 7: elbow steps under gravity
+
+Pre-registered 2026-11-18, before any data. Data: `data/exp7_elbow/`.
+
+**Question.** On a gravity-loaded joint, does the servo let gravity act (finite stiffness,
+sag, slow lifting), or does the firmware compensate (behaves like the base)?
+
+**Setup.** Motor 3 (elbow), steps +50/100/200/400 counts (+ = with gravity, gripper goes
+down), then back (against gravity, gripper up). P = 16 and 32 on the elbow; other joints
+hold at P = 32. Pose: exp 6 pose with long1 more upright (shoulder_lift ≈ 30°), gravity
+pulls the elbow with ~+0.29 N·m. Sim safety guard: refuses if the gripper's lowest point
+would come within 5 cm of the table (7.4 cm predicted in the planned pose).
+
+**Hypotheses** (params fitted on the base, no refit):
+- H1 gravity acts: MuJoCo + fitted servo, acceleration mode.
+- H2 gravity compensated: stand-alone model, no gravity.
+
+**H1 predictions (simulated before the run).**
+
+| | P=16 | P=32 |
+| --- | --- | --- |
+| Holding sag | +7.1 counts | +4.0 counts |
+| Stop error after +step | +7.5 … +8.9 | +4.1 … +4.8 |
+| Peak speed, 400 with gravity / back against | 1410 / **477** counts/s | 1456 / **489** |
+
+H2 predicts no sag and symmetric speeds (~1300 counts/s both ways at 400, as on the base).
+
+**Decision rule.** Lower mean RMSE wins by ≥ 1 count; otherwise inconclusive.
+**Claude's prediction:** H1 wins on sag (the firmware is P-only, I = 0, so it cannot remove a
+steady error), but the lift-back speed will be faster than H1's ~480, because exp 6 showed
+the servo is not torque-limited in the way the model assumes.
+**Confounders.** Elbow servo may differ from the base servo (gear ratio not verified);
+long1 also sags/gets pushed (logged as full-pose snapshots); MuJoCo holds the other
+joints with stiff stock actuators.
+
 ## 2026-11-18 — Exp 6: does the servo model transfer to a stretched-out pose?
 
 Pre-registered before any data (plan below, unchanged). Data: `data/exp5_extended/`.

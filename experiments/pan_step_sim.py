@@ -39,14 +39,14 @@ def counts_to_sim_angles(pose):
     return np.array(angles)
 
 
-def simulate(start_angles, p_gain, amplitude_counts):
+def simulate(start_angles, p_gain, amplitude_counts, motor=1):
     model = mujoco.MjModel.from_xml_path(str(MODEL_PATH))
     model.opt.timestep = config.SIM_TIMESTEP
     data = mujoco.MjData(model)
 
     # Scale the position gain with the servo P, assuming torque is proportional to P.
     # A position actuator computes force = kp * (ctrl - q) - kv * qdot.
-    actuator = config.STEP_MOTOR - 1
+    actuator = motor - 1
     kp = model.actuator_gainprm[actuator, 0] * p_gain / MENAGERIE_P
     model.actuator_gainprm[actuator, 0] = kp
     model.actuator_biasprm[actuator, 1] = -kp
@@ -82,7 +82,7 @@ def main():
         t_sim, q_sim = simulate(counts_to_sim_angles(pose), p_gain, 200)
         ax.plot(t_sim, q_sim, label="sim", color="tab:orange")
         if real:
-            start = pose[config.STEP_MOTOR]
+            start = pose[1]
             ax.plot(real["t"], np.array(real["position"]) - start, label="real", color="tab:blue")
             ax.plot(real["t"], np.array(real["goal"]) - start, label="goal", color="gray", ls="--")
 

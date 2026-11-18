@@ -18,7 +18,7 @@ OUT = config.ROOT / "outputs"
 
 def load(path):
     d = json.loads(path.read_text())
-    start = d["meta"]["start_pose"]["1"]
+    start = d["meta"]["start_pose"][str(d["meta"].get("motor", 1))]
     t = np.array(d["t"]) - config.STEP_HOLD_BEFORE  # 0 = step command
     q = np.array(d["position"], float) - start
     return t, q
@@ -79,7 +79,7 @@ def main():
 
         ax.axhline(1.0, color="gray", lw=0.8)
         ax.set_xlim(-0.1, 1.0)
-        ax.set_title(f"shoulder_pan, P={p_gain}: normalized step (position / amplitude)")
+        ax.set_title(f"motor {config.STEP_MOTOR}, P={p_gain}: normalized step", fontsize=10)
         ax.set_xlabel("time since step command (s)")
         ax.legend()
     axes[0].set_ylabel("fraction of step")

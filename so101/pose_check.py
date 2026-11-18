@@ -17,6 +17,7 @@ import serial
 
 import config
 from experiments.pan_step_sim import JOINT_NAMES, counts_to_sim_angles
+from sim.clearance import lowest_gripper_point
 from sim.fitted_servo import MODEL_PATH, effective_inertia
 from so101.servo_bus import BAUDRATE, ServoBus
 
@@ -40,6 +41,17 @@ def main():
         print(f"  {name:>13}: {np.degrees(angle):7.1f} deg{flag}")
     print(f"Base effective inertia: {inertia:.4f} kg*m^2 "
           f"({inertia / REST_POSE_INERTIA:.2f}x the rest pose)")
+
+    # Preview of the planned step test (config.STEP_MOTOR, STEP_DIRECTION, STEP_AMPLITUDES)
+    motor = config.STEP_MOTOR
+    furthest = config.STEP_DIRECTION * max(config.STEP_AMPLITUDES)
+    now, gravity = lowest_gripper_point(pose, motor, 0)
+    worst, _ = lowest_gripper_point(pose, motor, furthest)
+    verdict = "OK" if worst >= config.MIN_CLEARANCE_M else "TOO LOW: raise the arm"
+    print(f"\nStep preview, motor {motor}, {furthest:+d} counts:")
+    print(f"  gravity pulls motor {motor} with {gravity:+.2f} N*m (+ = toward increasing counts)")
+    print(f"  gripper lowest point: now {now * 100:.1f} cm, at largest step {worst * 100:.1f} cm "
+          f"(minimum {config.MIN_CLEARANCE_M * 100:.0f} cm) -> {verdict}")
 
     renderer = mujoco.Renderer(model, 480, 640)
     camera = mujoco.MjvCamera()

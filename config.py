@@ -31,7 +31,9 @@ DATA_DIR = ROOT / "data"
 STOP_FILE = ROOT / ".stop_teleop"
 
 # Step-response test (experiments/pan_step_real.py and pan_step_sim.py)
-STEP_MOTOR = 1                 # 1 = shoulder_pan: vertical axis, so no gravity load
+STEP_MOTOR = 3                 # 1 = shoulder_pan (no gravity load), 3 = elbow_flex
+STEP_DIRECTION = 1             # +1 or -1: which way the step goes. Check with so101.pose_check
+MIN_CLEARANCE_M = 0.05         # refuse to step if the sim puts the gripper closer to the table
 STEP_AMPLITUDES = (50, 100, 200, 400)  # counts (4096 = one turn, 200 = 17.6 degrees)
 STEP_FIT_AMPLITUDES = (50, 200)        # model is fitted on these only
 STEP_HELDOUT_AMPLITUDES = (100, 400)   # validation: never used for fitting
@@ -39,5 +41,5 @@ STEP_P_VALUES = (16, 32)       # servo P gains to test. LeRobot uses 16, factory
 STEP_HOLD_BEFORE = 1.0         # seconds at start before the step
 STEP_HOLD_UP = 1.5             # seconds at start + amplitude
 STEP_HOLD_BACK = 1.5           # seconds after stepping back
-STEP_DATA_DIR = DATA_DIR / "exp5_extended"  # where pan_step_real writes / pan_step_analyze reads. New run -> new folder
+STEP_DATA_DIR = DATA_DIR / "exp7_elbow"  # where pan_step_real writes / pan_step_analyze reads. New run -> new folder
 SIM_TIMESTEP = 0.001           # finer than the model's 5 ms, to resolve the step

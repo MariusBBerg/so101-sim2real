@@ -3,7 +3,7 @@
 Two hypotheses, both using the parameters fitted in the rest pose (exp 2):
   acceleration: the servo produces a fixed acceleration -> stand-alone model, pose-independent
   torque:       the servo produces a fixed torque       -> MuJoCo model, inertia from the pose
-Pre-registered rule: lower mean RMSE over all runs in config.STEP_DATA_DIR wins, by at least
+Pre-registered rule: lower mean RMSE over all runs in data/exp5_extended wins, by at least
 WIN_MARGIN counts. In the rest pose (where both must agree) they differ by 0.1, so smaller
 differences are noise -> inconclusive.
 
@@ -34,7 +34,7 @@ def rmse(a, b):
 def main():
     params = load_params()
     fit_params = [params[n] for n in ("k", "kd", "U", "c", "f")]
-    data_dir = config.STEP_DATA_DIR
+    data_dir = config.DATA_DIR / "exp5_extended"
     print(f"Data: {data_dir}")
     print(f"{'P':>3} {'amp':>4} {'RMSE accel-hyp':>15} {'RMSE torque-hyp':>16}")
     totals = {"acceleration": [], "torque": []}
