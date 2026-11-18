@@ -1,0 +1,39 @@
+{
+  "variant": "stock_delta",
+  "settings": {
+    "actuator": "stock",
+    "randomize": false,
+    "action": "delta"
+  },
+  "steps": 3000000,
+  "seeds": {
+    "0": {
+      "mean_window_distance_m": 0.006586296372298675,
+      "success_1cm": 0.995,
+      "success_2cm": 0.995,
+      "safety_stops": 1,
+      "chatter_deg": 0.4905532304003741,
+      "episodes": 200,
+      "train_minutes": 22.0
+    },
+    "1": {
+      "mean_window_distance_m": 0.007348082557899248,
+      "success_1cm": 0.99,
+      "success_2cm": 0.995,
+      "safety_stops": 1,
+      "chatter_deg": 0.20645317643559682,
+      "episodes": 200,
+      "train_minutes": 29.7
+    },
+    "2": {
+      "mean_window_distance_m": 0.0018922239677068475,
+      "success_1cm": 1.0,
+      "success_2cm": 1.0,
+      "safety_stops": 0,
+      "chatter_deg": 0.08101460995339313,
+      "episodes": 200,
+      "train_minutes": 30.5
+    }
+  },
+  "selected_seed": 2
+}

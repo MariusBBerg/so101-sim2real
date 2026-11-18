@@ -66,6 +66,12 @@ streams therefore come only from batch 2.
 
 **Batch 2 (later, separately frozen):** 4 rollouts of the delta-action policy (exp 9 training
 fix) once it passes its gate, targets from seed 7 (not the exp 9 eval seed 2026).
+**Batch 2: FROZEN 2026-11-18 (predictions pending; not blocking).** `data/stream_test/commands/batch2/`,
+`policy_0..3`: exp 9 (a) stock_delta seed 2 (passed its gate), deterministic, own sim, from
+the new ready pose, targets from seed 7; 4 of 4 targets kept. 60 goals each (2 s), largest
+per-step goal change 68 counts (= the 6° delta limit), last-second goal std ≤ 0.8 counts:
+no chatter. Lowest gripper point 8.3 / 8.3 / 5.9 / 8.3 cm (policy_2 is near the 5 cm limit).
+SHA-256: policy_0 4151a930…, policy_1 8a7ac8e4…, policy_2 de983617…, policy_3 c87cd8ad…
 **Note (exp 9 change 7 moved the ready pose):** batch 1 keeps the ORIGINAL ready pose as its
 start; the real script takes its home pose from the first command file, not from config.
 Batch 2 starts at the new ready pose, so its first test begins with a slow ramp (logged) from
@@ -309,6 +315,22 @@ servo model v2, with randomization re-derived for it.**
   better holding. IK oracle (k = 0) in v2: 55% (with and without randomization).
 - (b) trains with the same budget, seeds and gates as (a): delta actions, PPO defaults, 3M
   steps, seeds 0–2, chatter gate ≤ 1°, then ≥ 80% at 1 cm in its own sim (with randomization).
+
+**Training result (a) stock_delta (2026-11-18, sim only, `policies/stock_delta/results.json`).**
+Changes 5–7 applied (delta actions, clearance-rule targets and episode stop, raised ready pose).
+200 fresh targets per seed, own sim:
+
+| seed | mean dist 1–2 s | success 1 cm | 2 cm | safety stops | chatter |
+| --- | --- | --- | --- | --- | --- |
+| 0 | 0.66 cm | 99.5% | 99.5% | 1 | 0.49° |
+| 1 | 0.73 cm | 99.0% | 99.5% | 1 | 0.21° |
+| **2** | **0.19 cm** | **100%** | 100% | 0 | 0.08° |
+
+All seeds pass the chatter gate (≤ 1°). **Selected: seed 2. 80% gate: PASS.** (Mean distance
+counts a safety stop as 1 m, so one stop adds 0.5 cm to the mean: seeds 0 and 1 are close to
+seed 2 apart from that.) Delta actions removed the chatter (old absolute seed 0: 24.4°).
+Compare: the closed-loop reference in the stock sim got 99% at every gain (100 targets, before changes 6–7), so in the stock
+sim RL and the non-learned reference are at the same level.
 
 **Task.** Tip (site `gripperframe`) to a target within 1 s, then stay within 1 cm until 2 s.
 Start: ready pose (pan, lift, elbow, wrist_flex) = (0, −60, 60, 60)°, ±3° noise, held 0.5 s

@@ -124,7 +124,7 @@ STREAM_BATCHES = {
     "batch1": {"synthetic": True, "policy": None},
     "batch2": {"synthetic": False, "policy": "stock_delta"},   # delta-action policy (once it passes)
 }
-STREAM_GENERATE_BATCH = "batch1"  # which batch experiments.stream_test_commands writes
+STREAM_GENERATE_BATCH = "batch2"  # which batch experiments.stream_test_commands writes
 STREAM_POLICY_TARGET_SEED = 7     # NOT the exp 9 eval seed: keep stream data apart from eval targets
 STREAM_POLICY_ROLLOUTS = 4
 STREAM_STEP_COUNTS = 300          # synthetic signal size, counts (26 degrees)
