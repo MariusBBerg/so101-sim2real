@@ -23,8 +23,10 @@ that risk. Equal transfer would mean "the servo model doesn't matter for THIS ta
 
 ## Open choices
 
-- Success threshold, target distribution, trial protocol, and predicted success for (a) and (b):
-  pre-register in LAB_NOTES before training.
+- ~~Success threshold, target distribution, trial protocol, predictions~~: pre-registered in
+  LAB_NOTES exp 9 (2026-11-18). Env: `sim/reach_env.py`. Still open: Marius's own prediction.
+- Finding before training: in the fitted sim, a non-learned IK oracle succeeds only 35–58%,
+  mostly from holding error. So the 1 cm rule tests holding compensation more than the delay.
 - Which big project stage 3 leads toward (dog puzzle / industrial task / research question):
   decide before stage 4, since it determines which gaps to close next.
 

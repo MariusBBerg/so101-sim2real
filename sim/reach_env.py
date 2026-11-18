@@ -1,0 +1,230 @@
+"""Stage 3: fast reaching as a Gymnasium env (plans/stage3_reach.md).
+
+Gymnasium is only the interface (reset/step) that RL libraries expect; MuJoCo does the physics.
+
+Task: move the gripper tip (site "gripperframe") to a target point within 1 s, then stay
+within 1 cm until 2 s. The policy sends absolute joint goals at 30 Hz, like teleop.
+
+Two actuator variants, everything else identical:
+  "stock":  Menagerie's position actuators, goals act immediately (no delay).
+  "fitted": sim/fitted_servo.py on every joint (acceleration mode), goals act after a delay.
+
+Observation (float32, 26 values):
+  q of the 4 actuated joints (rad), their speeds (rad/s, divided by 3),
+  the last 3 goals sent (rad, 12 values: the policy must know what is still "in flight"
+  during the ~74 ms delay), target xyz (m), target minus tip xyz (m, tip from forward
+  kinematics of q, which the real arm can compute the same way).
+Action: 4 values in [-1, 1], mapped linearly to config.REACH_GOAL_BOX.
+
+Reward per step (all positive, so ending an episode early never pays):
+  1 - tanh(d / 0.15)          coarse: pulls from far away
+  + 0.5 * (1 - tanh(d / 0.015)) fine: gradient inside the last few cm
+  - 0.1 * mean((a - a_prev)^2)  discourages jerky goal changes (real-arm safety)
+Touching the table (z = 0) ends the episode with -20.
+"""
+
+import math
+
+import gymnasium as gym
+import mujoco
+import numpy as np
+
+import config
+from sim.fitted_servo import MODEL_PATH, ArmServos, load_params
+
+ACTUATED = 4                   # shoulder_pan, shoulder_lift, elbow_flex, wrist_flex
+HISTORY = 3                    # past goals in the observation (3 x 33 ms > 110 ms max delay)
+COUNTS_TO_RAD = 2 * math.pi / 4096
+TABLE_PENALTY = 20.0
+
+
+def build_model():
+    """Menagerie arm + a table plane at z = 0 (the bottom of the base, as in sim/clearance.py)."""
+    spec = mujoco.MjSpec.from_file(str(MODEL_PATH))
+    spec.worldbody.add_geom(name="table", type=mujoco.mjtGeom.mjGEOM_PLANE, size=[1, 1, 0.01])
+    spec.option.timestep = 1.0 / (config.REACH_CONTROL_HZ * config.REACH_PHYSICS_STEPS)
+    return spec.compile()
+
+
+def tip_position(model, data, q_arm):
+    """Forward kinematics: tip xyz for 4 arm angles (rad). Overwrites data.qpos."""
+    data.qpos[:ACTUATED] = q_arm
+    data.qpos[ACTUATED:6] = np.radians(config.REACH_HOLD_ROLL_GRIPPER)
+    mujoco.mj_kinematics(model, data)
+    return data.site("gripperframe").xpos.copy()
+
+
+def sample_target(model, data, rng, start_tip):
+    """Random joint config in REACH_TARGET_BOX whose tip is in the target region.
+    Sampled in joint space, so the targets are reachable by construction (not uniform in xyz)."""
+    box = np.radians(config.REACH_TARGET_BOX)
+    while True:
+        q = rng.uniform(box[:, 0], box[:, 1])
+        tip = tip_position(model, data, q)
+        radius = math.hypot(tip[0], tip[1])
+        if not (config.REACH_TARGET_Z[0] <= tip[2] <= config.REACH_TARGET_Z[1]):
+            continue
+        if not (config.REACH_TARGET_RADIUS[0] <= radius <= config.REACH_TARGET_RADIUS[1]):
+            continue
+        if np.linalg.norm(tip - start_tip) < config.REACH_TARGET_MIN_MOVE:
+            continue
+        mujoco.mj_forward(model, data)  # collision check in that pose: nothing may touch the table
+        if touches_table(model, data):
+            continue
+        return tip, q
+
+
+def touches_table(model, data):
+    table = model.geom("table").id
+    for i in range(data.ncon):
+        if table in (data.contact[i].geom1, data.contact[i].geom2):
+            return True
+    return False
+
+
+def eval_targets(n=20, seed=config.REACH_EVAL_SEED):
+    """The fixed target set for real-arm trials. Same seed -> same targets for both variants."""
+    env = ReachEnv(actuator="stock", randomize=False)
+    rng = np.random.default_rng(seed)
+    ready = tip_position(env.model, env.data, np.radians(config.REACH_READY_POSE))
+    return [sample_target(env.model, env.data, rng, ready)[0] for _ in range(n)]
+
+
+class ReachEnv(gym.Env):
+    metadata = {"render_modes": []}
+
+    def __init__(self, actuator=config.REACH_ACTUATOR, randomize=config.REACH_RANDOMIZE):
+        if actuator not in ("stock", "fitted"):
+            raise ValueError(f"Unknown actuator: {actuator}")
+        self.actuator = actuator
+        self.randomize = randomize
+        self.model = build_model()
+        self.data = mujoco.MjData(self.model)
+        self.params = load_params()
+        if actuator == "fitted":
+            self.servos = ArmServos(self.model, range(6), config.REACH_P_GAIN, self.params)
+        else:
+            self.servos = None
+            # Menagerie's gains were derived for P = 16 (see so101.xml); scale like exp 1.
+            for j in range(6):
+                kp = self.model.actuator_gainprm[j, 0] * config.REACH_P_GAIN / 16
+                self.model.actuator_gainprm[j, 0] = kp
+                self.model.actuator_biasprm[j, 1] = -kp
+
+        box = np.radians(config.REACH_GOAL_BOX)
+        self.goal_low, self.goal_high = box[:, 0], box[:, 1]
+        self.hold = np.radians(config.REACH_HOLD_ROLL_GRIPPER)
+        self.steps_per_episode = round(config.REACH_EPISODE_S * config.REACH_CONTROL_HZ)
+        self.success_from_step = round(config.REACH_SUCCESS_FROM_S * config.REACH_CONTROL_HZ)
+        self.action_space = gym.spaces.Box(-1.0, 1.0, (ACTUATED,), np.float32)
+        self.observation_space = gym.spaces.Box(-np.inf, np.inf, (26,), np.float32)
+        self.scratch = mujoco.MjData(self.model)  # for forward kinematics without touching data
+
+    # ---- actuation ----
+
+    def _apply_goal(self, goal6):
+        """Called every physics step. Fitted: uses the goal sent `delay` seconds ago."""
+        if self.servos is None:
+            self.data.ctrl[:] = goal6
+            return
+        while len(self.sent) > 1 and self.sent[1][0] <= self.data.time - self.delay + 1e-9:
+            self.sent.pop(0)
+        active = self.sent[0][1]
+        self.data.ctrl[:] = self.servos.torque(active, self.data.qpos[:6], self.data.qvel[:6])
+
+    def _run(self, goal6, physics_steps):
+        if self.servos is not None:
+            self.sent.append((self.data.time, goal6.copy()))
+        for _ in range(physics_steps):
+            self._apply_goal(goal6)
+            mujoco.mj_step(self.model, self.data)
+        if self.servos is not None:
+            self.servos.update_pose(self.model, self.data)  # inertia changes with the pose
+
+    # ---- gym API ----
+
+    def reset(self, seed=None, options=None):
+        super().reset(seed=seed)
+        rng = self.np_random
+        mujoco.mj_resetData(self.model, self.data)
+
+        if self.servos is not None:
+            if self.randomize:
+                self.delay = rng.uniform(*config.REACH_RAND_DELAY_S)
+                self.servos.friction_scale = rng.uniform(*config.REACH_RAND_FRICTION, size=6)
+            else:
+                self.delay = self.params["delay_s"]
+                self.servos.friction_scale = np.ones(6)
+
+        start = np.radians(config.REACH_READY_POSE) + rng.uniform(
+            -1, 1, ACTUATED) * np.radians(config.REACH_START_NOISE)
+        start_tip = tip_position(self.model, self.scratch, start)
+        if options and "target" in options:
+            self.target = np.asarray(options["target"], dtype=float)
+            self.target_q = None
+        else:
+            self.target, self.target_q = sample_target(self.model, self.scratch, rng, start_tip)
+
+        # Start at the ready pose and hold it for 0.5 s, so gravity sag has settled
+        # (the real arm is moved to the ready pose and held before a trial starts).
+        self.data.qpos[:ACTUATED] = start
+        self.data.qpos[ACTUATED:6] = self.hold
+        goal6 = np.concatenate([start, self.hold])
+        self.sent = [(-1.0, goal6.copy())]
+        mujoco.mj_forward(self.model, self.data)
+        if self.servos is not None:
+            self.servos.update_pose(self.model, self.data)
+        for _ in range(round(0.5 * config.REACH_CONTROL_HZ)):
+            self._run(goal6, config.REACH_PHYSICS_STEPS)
+        self.data.time = 0.0
+        self.sent = [(-1.0, goal6.copy())]  # the hold goal has long been active
+
+        self.goal_history = [start.copy() for _ in range(HISTORY)]
+        self.prev_action = self._goal_to_action(start)
+        self.step_count = 0
+        self.in_window = True  # stays True while every step since success_from_step is <= 1 cm
+        return self._observation(), {"target": self.target.copy()}
+
+    def step(self, action):
+        action = np.clip(np.asarray(action, dtype=float), -1.0, 1.0)
+        goal = self.goal_low + (action + 1.0) / 2.0 * (self.goal_high - self.goal_low)
+        self._run(np.concatenate([goal, self.hold]), config.REACH_PHYSICS_STEPS)
+        self.goal_history = self.goal_history[1:] + [goal]
+        self.step_count += 1
+
+        distance = float(np.linalg.norm(self._tip() - self.target))
+        reward = (1 - math.tanh(distance / 0.15)) + 0.5 * (1 - math.tanh(distance / 0.015))
+        reward -= 0.1 * float(np.mean((action - self.prev_action) ** 2))
+        self.prev_action = action
+
+        terminated = touches_table(self.model, self.data)
+        if terminated:
+            reward -= TABLE_PENALTY
+        if self.step_count >= self.success_from_step and distance > config.REACH_SUCCESS_M:
+            self.in_window = False
+        truncated = self.step_count >= self.steps_per_episode
+        info = {"distance": distance, "touched_table": terminated}
+        if terminated or truncated:
+            info["is_success"] = (not terminated) and self.in_window
+        return self._observation(), reward, terminated, truncated, info
+
+    # ---- helpers ----
+
+    def _goal_to_action(self, goal):
+        return 2.0 * (goal - self.goal_low) / (self.goal_high - self.goal_low) - 1.0
+
+    def _tip(self):
+        return self.data.site("gripperframe").xpos.copy()
+
+    def _observation(self):
+        q = self.data.qpos[:ACTUATED].copy()
+        if self.randomize:
+            q += self.np_random.normal(0, config.REACH_RAND_OBS_NOISE_COUNTS * COUNTS_TO_RAD, ACTUATED)
+        tip = tip_position(self.model, self.scratch, q)  # from (noisy) readings, like the real arm
+        return np.concatenate([
+            q,
+            self.data.qvel[:ACTUATED] / 3.0,
+            np.concatenate(self.goal_history),
+            self.target,
+            self.target - tip,
+        ]).astype(np.float32)

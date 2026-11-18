@@ -43,3 +43,29 @@ STEP_HOLD_UP = 1.5             # seconds at start + amplitude
 STEP_HOLD_BACK = 1.5           # seconds after stepping back
 STEP_DATA_DIR = DATA_DIR / "exp7_elbow"  # where pan_step_real writes / pan_step_analyze reads. New run -> new folder
 SIM_TIMESTEP = 0.001           # finer than the model's 5 ms, to resolve the step
+
+# Stage 3: fast reaching (plans/stage3_reach.md, sim/reach_env.py). Angles in degrees.
+REACH_ACTUATOR = "fitted"      # "stock" (Menagerie position actuators, no delay) or "fitted"
+REACH_RANDOMIZE = True         # domain randomization (see REACH_RAND_*). Pre-registered per variant
+REACH_P_GAIN = 16              # servo P on every joint. Menagerie's stock gains assume 16
+REACH_CONTROL_HZ = 30          # policy rate, like teleop
+REACH_PHYSICS_STEPS = 20       # physics steps per control step -> timestep 1/600 s
+REACH_EPISODE_S = 2.0          # 1 s to get there, 1 s to stay
+REACH_SUCCESS_FROM_S = 1.0     # success: distance <= threshold at every step from here on
+REACH_SUCCESS_M = 0.01
+REACH_READY_POSE = (0, -60, 60, 60)     # pan, lift, elbow, wrist_flex. Tip ~ (21, 0, 7) cm
+REACH_START_NOISE = 3.0                 # +- uniform on the ready pose, per joint
+REACH_HOLD_ROLL_GRIPPER = (0, 0)        # wrist_roll and gripper goals, never changed
+# Targets: random joint configs in this box, kept if the tip lands in the region below.
+REACH_TARGET_BOX = ((-45, 45), (-85, -20), (20, 95), (20, 95))
+REACH_TARGET_Z = (0.03, 0.20)           # m above the table
+REACH_TARGET_RADIUS = (0.12, 0.32)      # m from the base axis, horizontal
+REACH_TARGET_MIN_MOVE = 0.05            # m from the start tip, so every trial needs a reach
+# Action -> absolute joint goals inside these bounds (wider than the target box: allows
+# commanding past the target to move faster). Must lie inside the real calibrated range.
+REACH_GOAL_BOX = ((-65, 65), (-100, 0), (0, 97), (0, 95))
+# Randomization, fitted variant (LAB_NOTES exp 7: elbow friction 2.2x, dead time 63-110 ms).
+REACH_RAND_FRICTION = (1.0, 2.5)        # x fitted friction, per joint, per episode
+REACH_RAND_DELAY_S = (0.060, 0.110)     # actuation delay, per episode (fixed 0.074 if off)
+REACH_RAND_OBS_NOISE_COUNTS = 1.0       # Gaussian sigma on observed joint positions
+REACH_EVAL_SEED = 2026                  # fixed seed -> the same 20 targets on the real arm

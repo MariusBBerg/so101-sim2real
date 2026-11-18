@@ -11,6 +11,7 @@
 | `so101/inspect_arm.py`, `so101/which_motor.py` | Read-only checks: servo settings; which ID a joint is. |
 | `sim/robotstudio_so101/` | MuJoCo Menagerie SO-101 model (pinned commit, hashes in `manifest.json`). |
 | `sim/fitted_servo.py`, `sim/servo_params.json` | Servo model fitted to the real arm, usable in MuJoCo. |
+| `sim/reach_env.py` | Stage 3 Gymnasium reaching env (stock or fitted actuators). |
 | `experiments/` | Step tests (real + sim), model fitting. See `LAB_NOTES.md`. |
 | `data/` | Raw real-arm measurements (tracked). `outputs/` holds regenerable plots (ignored). |
 | `STRATEGY.md` | Long term: goals, thesis, roadmap with status, big decisions. |

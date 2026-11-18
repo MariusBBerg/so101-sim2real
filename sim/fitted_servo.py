@@ -84,3 +84,52 @@ class FittedServo:
         drive = self.p["k"] * self.p_gain * error_counts - self.p["kd"] * speed_counts
         drive = max(-self.p["U"], min(self.p["U"], drive))
         return self.scale * drive * COUNTS_TO_RAD
+
+
+class ArmServos:
+    """The same fitted model on several joints at once (stage 3 reaching env).
+
+    Differences from FittedServo, both needed when the whole arm moves:
+      - The pose changes during an episode, so call update_pose() regularly (the env does
+        it every control step). In acceleration mode the scale follows the current inertia.
+      - friction_scale (per joint) multiplies the fitted friction. Used for randomization:
+        exp 7 found the elbow's friction band ~2.2x the base fit.
+    Same formula as FittedServo.torque; checked against it in experiments/reach_env_check.py.
+    ASSUMPTION: every joint behaves like the fitted base servo (only base + elbow measured).
+    """
+
+    def __init__(self, model, joints, p_gain, params, mode="acceleration"):
+        if mode not in ("acceleration", "torque"):
+            raise ValueError(f"Unknown servo mode: {mode}")
+        self.joints = np.array(joints)
+        self.dofs = model.jnt_dofadr[self.joints]
+        self.p_gain = p_gain
+        self.p = params
+        self.mode = mode
+        self.scale = np.full(len(joints), params["fit_inertia"])
+        self.friction_scale = np.ones(len(joints))
+        for j in self.joints:  # stock position actuator -> pure motor: force = ctrl
+            model.actuator_gainprm[j, :] = 0
+            model.actuator_gainprm[j, 0] = 1.0
+            model.actuator_biasprm[j, :] = 0
+            model.actuator_ctrllimited[j] = 0
+            model.actuator_forcelimited[j] = 0
+            model.dof_solref[model.jnt_dofadr[j]] = FRICTION_SOLREF
+
+    def update_pose(self, model, data):
+        """Re-scale damping and friction to the current pose. Uses data.qM from the last step."""
+        if self.mode == "acceleration":
+            full = np.zeros((model.nv, model.nv))
+            mujoco.mj_fullM(model, data, full)  # MuJoCo 4 signature; mass matrix of the last step
+            self.scale = full[self.dofs, self.dofs]
+        model.dof_damping[self.dofs] = self.scale * self.p["c"]
+        model.dof_frictionloss[self.dofs] = (self.scale * self.p["f"] * self.friction_scale
+                                             * COUNTS_TO_RAD)
+
+    def torque(self, goal_rad, q_rad, v_rad):
+        """Arrays over self.joints. Goals must already be delayed by the caller."""
+        error_counts = (goal_rad - q_rad) / COUNTS_TO_RAD
+        speed_counts = v_rad / COUNTS_TO_RAD
+        drive = self.p["k"] * self.p_gain * error_counts - self.p["kd"] * speed_counts
+        drive = np.clip(drive, -self.p["U"], self.p["U"])
+        return self.scale * drive * COUNTS_TO_RAD

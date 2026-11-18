@@ -2,6 +2,91 @@
 
 Prediction first, then result. Newest entry at the top.
 
+## 2026-11-18 — Exp 9 (stage 3): fast reaching, stock sim vs fitted sim — PRE-REGISTRATION
+
+Written before any training. Design: `plans/stage3_reach.md`. Env: `sim/reach_env.py`, settings
+`REACH_*` in `config.py`. Checks: `experiments/reach_env_check.py`.
+
+**Task.** Tip (site `gripperframe`) to a target within 1 s, then stay within 1 cm until 2 s.
+Start: ready pose (pan, lift, elbow, wrist_flex) = (0, −60, 60, 60)°, ±3° noise, held 0.5 s
+first. 30 Hz absolute joint goals for 4 joints; wrist_roll and gripper held. Servo P = 16 on
+all joints. Targets: random joint configs in a box, kept if tip z 3–20 cm, radius 12–32 cm,
+≥ 5 cm from the start tip, nothing touching the table (z = 0).
+**Success (sim and real, same rule):** distance ≤ 1 cm at every control step from 1.0 s to
+2.0 s, and no table contact. Real distance = forward kinematics of the real joint readings
+through the sim model.
+
+**Variants.** Same env, PPO, budget and seeds; only the actuator side differs.
+- (a) **stock**: Menagerie position actuators, no delay, no randomization.
+- (b) **fitted**: `ArmServos` (fitted model, acceleration mode, every joint) + randomization:
+  delay U(60, 110) ms, friction ×U(1.0, 2.5) per joint, joint-reading noise σ = 1 count.
+- Trade-off, chosen on purpose: (a) vs (b) mixes "better servo model" with "randomization".
+  That compares the default sim with our best sim. Splitting the two is stage 4. Cheap
+  extra: (b0) fitted without randomization, trained and scored in sim only.
+
+**Facts measured before training** (`experiments/reach_env_check.py`, 200 episodes each).
+IK oracle = command the target's joint solution at t = 0 and hold it (no learning):
+
+| sim | oracle success | final dist median | never ≤ 1 cm |
+| --- | --- | --- | --- |
+| stock | 94.0% | 0.02 cm | 6% |
+| fitted | 57.5% | 0.82 cm | 32% |
+| fitted + randomization | 35.0% | 0.91 cm | 42% |
+
+So in the fitted sim, the 1 cm rule is mostly about **holding error** (gravity sag + friction
+stop), which the policy must learn to correct by commanding past the target. Exp 7/8 showed
+holding is the part of our model we trust least (elbow band 17 vs real 21–23 counts; friction
+2.2x on the elbow; shoulder_lift never measured, and it carries the largest gravity load).
+Expect the result to say more about holding than about the 74 ms delay.
+
+**Training (sim only).** stable-baselines3 PPO, default hyperparameters, 8 parallel envs,
+3M steps, 3 seeds per variant. The policy sent to the real arm is the seed with the best success
+in its OWN training sim on 200 fresh targets. Changing budget or hyperparameters is allowed
+only on sim results and only before the first real trial. Required before real trials: each
+variant ≥ 80% in its own sim (fitted: with randomization). Otherwise, fix the training first.
+
+**Sim-to-sim cross-check** (cheap, before the real arm): (a) scored in the fitted sim, (b) in the
+stock sim.
+
+**Real protocol.** 20 fixed targets (`eval_targets()`, seed 2026), the same for every
+policy. Per target, run (a) then (b), swapping the order on every other target (paired design;
+drift/heating hits both). Also the **IK oracle on the real arm** over the same 20 targets: a
+non-learned control that measures the real holding error directly. Before each trial: move
+slowly to the ready pose, hold 0.5 s. Log joint readings at 30 Hz. Table contact or a manual
+stop = failure. The user runs every arm script. Goals stay inside `REACH_GOAL_BOX`; the eval
+script must check that box against the calibrated count ranges before moving.
+
+**Decision rule.** (b) beats (a) if success(b) − success(a) ≥ 25 percentage points AND exact
+McNemar test on the 20 paired targets gives p < 0.05 (needs e.g. ≥ 6 targets where only (b)
+succeeds, 0 where only (a) does). Reverse for (a) beats (b). Otherwise inconclusive at n = 20:
+we then report secondary metrics only as description (final distance, time to first ≤ 1 cm),
+not as a verdict.
+
+**§4 prediction (STRATEGY.md).** With sim-vs-real error ε ≈ 9–13 counts held-out RMSE
+(exp 8, best old model, steps), a policy trained only in sim (b) reaches ≥ 50% real success at
+1 cm with 0 minutes of real data.
+
+**Predictions (Claude).** Real success: oracle 30%, (a) 20%, (b) 55%. Cross-sim: (a) in fitted
+sim ≈ oracle level (~40%); (b) in stock sim ≥ 80%. Reasoning: (a) never had to correct holding
+error and never saw a delay, so it acts like the oracle or oscillates; (b) learned to correct a
+range of friction/sag that covers the measured elbow. Main risk to (b): the shoulder_lift sag
+is outside the randomized range. Uncertainty is wide: ±20 points on each number.
+**Prediction (Marius):** TODO, write before training starts.
+
+**What each outcome would mean.**
+- (b) ≫ (a): the servo model + randomization matters for this task. Stage 4 splits the two.
+- Both high: at 1 cm, 1 s this task does not separate the sims. Tighten (0.5 cm or 0.7 s), but
+  as a new pre-registered experiment.
+- Both low, oracle low: holding error dominates and neither sim corrects it well enough.
+  Next: measure shoulder_lift holding (never measured).
+- Both low, oracle high: the policies, not the physics, fail on the real arm (observation
+  mismatch, e.g. speed readings or mapping). Check before blaming the sim.
+
+**Blind spots.** FK success cannot see joint-mapping errors (wrist ~10° off, exp 6) or the
+real table height (the rest-pose tip is at z = −0.5 cm in sim, so mapping or table is off by
+up to ~1 cm; hence targets ≥ 3 cm up). Speeds in the observation come from the speed register
+on the real arm (within 5% of speed from position, exp 1). One arm, one session.
+
 ## 2026-11-18 — Exp 8: cascade servo model (offline)
 
 Pre-registered before fitting (plan below, unchanged). Script: `experiments/cascade_model.py`.
