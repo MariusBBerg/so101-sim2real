@@ -2,6 +2,52 @@
 
 Prediction first, then result. Newest entry at the top.
 
+## PLANNED — Exp 6: does the servo model transfer to a stretched-out pose?
+
+Pre-registered 2026-11-18, before any data. Data will go to `data/exp5_extended/`.
+
+**Question.** Does the servo produce a fixed *torque* (model must use the pose's inertia)
+or a fixed *acceleration* (pose doesn't matter)? Fitted params from the rest pose, no refit.
+
+**Procedure.**
+1. Arm by hand into a far-reaching pose (shoulder forward/up, elbow partly open).
+   `.venv/bin/python -m so101.pose_check`: aim for base inertia ≥ 1.5x rest
+   (sim says up to 1.9x is reachable). Compare the rendered images with the real arm:
+   this is also the first real check of the joint mapping signs.
+2. `.venv/bin/python -m experiments.pan_step_real` in your own terminal. It waits for
+   Enter before torque on, before stepping, and before torque off. Hold the arm then.
+3. `.venv/bin/python -m experiments.pose_transfer`.
+
+**Prediction.** Torque hypothesis wins: at 1.5–1.9x inertia the saturated phase accelerates
+proportionally slower, so the acceleration model will run visibly ahead of the real arm.
+**Decision rule.** Lower mean RMSE wins by ≥ 1 count; otherwise inconclusive. (Rest-pose
+sanity check: the two hypotheses differ by only 0.1 count there, as they must.)
+**Confounders.** A wrong joint-mapping sign gives the wrong inertia, and Menagerie's
+unverified rotor armature (0.028 of the 0.030 rest inertia) sets the baseline. If the
+torque hypothesis loses, check those before rejecting it.
+
+## 2026-11-18 — Exp 5: MuJoCo friction creep fix (offline)
+
+Swept the pan friction-constraint time constant (`dof_solref`), selected on fit steps only.
+
+| time const (s) | mean abs stop error vs real, counts | RMSE |
+| --- | --- | --- |
+| 0.02 (default) | 1.33 | 3.34 |
+| 0.01 | 0.99 | 3.30 |
+| 0.005 | 0.86 | 3.29 |
+| 0.003 | 0.85 | 3.29 |
+| 0.002 | 0.85 | 3.30 |
+
+Chose **0.005 s** (on the plateau, 5x the timestep for stability margin). Afterwards MuJoCo
+matches the stand-alone model within 0.1–0.6 counts on all runs, including stopping error.
+The remaining stopping gap to the real arm (P=16: real 5–8, model ~4.8) is the fitted
+friction itself, not MuJoCo.
+
+**Joint mapping.** Rendering the rest pose in the sim shows a folded arm (plausible), but a
+folded pose cannot reveal sign errors. Known wrong: the gripper maps to −52°, outside its
+sim range (−10..100°), so "sim zero = middle of calibrated range" fails for the gripper.
+Irrelevant for base tests. Tool for a real check: `so101/pose_check.py`.
+
 ## 2026-11-18 — Exp 4: fitted servo model inside MuJoCo (offline)
 
 Code: `sim/fitted_servo.py` (controller), `experiments/servo_model_mujoco.py` (check).

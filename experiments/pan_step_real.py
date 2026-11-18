@@ -1,12 +1,13 @@
 """Step response of one follower joint on the real arm.
 
-Start with the follower in its folded rest pose, resting on its own support.
-Every joint holds its current position; only STEP_MOTOR moves:
-    hold -> start + amplitude -> back to start.
-This repeats once per P value in STEP_P_VALUES. At the end the arm is back in its
-start pose, torque is switched off and the original servo settings are restored.
+Works in any pose, including raised ones where the arm falls without torque.
+The script waits for Enter before switching torque on, before stepping, and before
+switching torque off, so you can hold the arm at those moments.
+Every joint holds its pose; only STEP_MOTOR moves: hold -> start + amplitude -> back.
+This repeats for every P value and amplitude. Original servo settings are restored.
 
-Run from the repo root:  .venv/bin/python -m experiments.pan_step_real
+Run it in your own terminal (it needs keyboard input), from the repo root:
+    .venv/bin/python -m experiments.pan_step_real
 Output: config.STEP_DATA_DIR/pan_step_real_P<P>_A<amplitude>.json
 """
 
@@ -87,27 +88,40 @@ def run_step(bus, motor, start_pose, p_gain, amplitude):
     return log
 
 
+def ask(message):
+    """Wait for Enter. A Ctrl+C here counts as Enter, so the shutdown still runs."""
+    try:
+        input(f"\n>>> {message} Press Enter. ")
+    except (KeyboardInterrupt, EOFError):
+        print()
+
+
 def main():
     motor = config.STEP_MOTOR
     limits = load_limits()
     with serial.Serial(config.FOLLOWER_PORT, BAUDRATE, timeout=0.06, exclusive=True) as port:
         bus = ServoBus(port)
         check_ready(bus)
-        start_pose = {m: signed(p, 15) for m, p in bus.positions().items()}
-        lower, upper = limits[motor]
-        if not lower + 50 <= start_pose[motor] + max(config.STEP_AMPLITUDES) <= upper - 50:
-            raise RuntimeError("Step target is too close to the calibrated limit")
-
         original = {m: bus.read(m, ACCELERATION, 7) for m in MOTORS}  # accel, goal pos, time, speed
         original_p = bus.read(motor, P_GAIN, 1)
-        print("Start pose:", start_pose, flush=True)
+        ask("Hold the arm in the test pose.")
+        held_pose = {m: signed(p, 15) for m, p in bus.positions().items()}
+        lower, upper = limits[motor]
+        if not lower + 50 <= held_pose[motor] + max(config.STEP_AMPLITUDES) <= upper - 50:
+            raise RuntimeError("Step target is too close to the calibrated limit")
+        torque_on = False
         try:
             # Accel 0 and speed 0 mean "no motion profile": a true step command.
             bus.sync_write(ACCELERATION, {m: b"\x00" for m in MOTORS})
             bus.sync_write(GOAL_SPEED, {m: word(0) for m in MOTORS})
-            bus.goals(start_pose)  # goal = where it is, so nothing jumps at torque-on
+            bus.goals(held_pose)  # goal = where it is, so nothing jumps at torque-on
             bus.torque(1)
             bus.verify_torque(1)
+            torque_on = True
+            ask("Torque is ON and holding. Let go gently, keep your hand near.")
+            # Re-read after letting go: gravity-loaded joints sag a few counts.
+            start_pose = {m: signed(p, 15) for m, p in bus.positions().items()}
+            print("Start pose:", start_pose, flush=True)
             for p_gain in config.STEP_P_VALUES:
                 for amplitude in config.STEP_AMPLITUDES:
                     print(f"Step test, P={p_gain}, amplitude={amplitude} ...", flush=True)
@@ -122,6 +136,8 @@ def main():
             bus.goals(start_pose)
             time.sleep(1.0)
         finally:
+            if torque_on:
+                ask("Finished or stopped. HOLD THE ARM: torque switches off next.")
             bus.torque(0)
             bus.sync_write(P_GAIN, {motor: original_p})
             bus.sync_write(ACCELERATION, {m: data[:1] for m, data in original.items()})

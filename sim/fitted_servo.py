@@ -24,6 +24,10 @@ MODEL_PATH = config.ROOT / "sim" / "robotstudio_so101" / "so101.xml"
 PARAMS_PATH = config.ROOT / "sim" / "servo_params.json"  # written by experiments/servo_model.py
 COUNTS_TO_RAD = 2 * math.pi / 4096
 STALL_TORQUE = 2.94  # N*m, the force limit Menagerie uses for the STS3215
+# Friction constraint stiffness (time constant s, damping ratio). MuJoCo's default 0.02 s
+# lets the joint creep under sub-friction forces (stops ~35% too close to the goal).
+# Chosen on the fit steps only (LAB_NOTES exp 5); plateau from ~0.005 s. Keep >= 2x timestep.
+FRICTION_SOLREF = (0.005, 1.0)
 
 
 def load_params():
@@ -57,6 +61,7 @@ class FittedServo:
         dof = model.jnt_dofadr[joint]
         model.dof_damping[dof] = self.inertia * params["c"]
         model.dof_frictionloss[dof] = self.inertia * params["f"] * COUNTS_TO_RAD
+        model.dof_solref[dof] = FRICTION_SOLREF
 
     def peak_torque(self):
         return self.inertia * self.p["U"] * COUNTS_TO_RAD

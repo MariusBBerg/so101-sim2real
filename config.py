@@ -39,5 +39,5 @@ STEP_P_VALUES = (16, 32)       # servo P gains to test. LeRobot uses 16, factory
 STEP_HOLD_BEFORE = 1.0         # seconds at start before the step
 STEP_HOLD_UP = 1.5             # seconds at start + amplitude
 STEP_HOLD_BACK = 1.5           # seconds after stepping back
-STEP_DATA_DIR = DATA_DIR / "exp2"  # where pan_step_real writes / pan_step_analyze reads. New run -> new folder
+STEP_DATA_DIR = DATA_DIR / "exp5_extended"  # where pan_step_real writes / pan_step_analyze reads. New run -> new folder
 SIM_TIMESTEP = 0.001           # finer than the model's 5 ms, to resolve the step
