@@ -2,6 +2,30 @@
 
 Prediction first, then result. Newest entry at the top.
 
+## 2026-11-19 — Throw RL run 1 (exploratory, no decision rule): policies ignore the target
+
+`experiments/throw/train_throw.py`, PPO, 3 seeds × 10M steps, ~140 min each, env `sim/throw_env.py`
+(provisional, plans/throw.md). Results in `policies/throw/results.json` (not committed: large).
+
+| | nominal median / ≤ 2 cm / ≤ 5 cm | randomized median / ≤ 2 cm / ≤ 5 cm |
+|---|---|---|
+| baseline (best of 25 scripts per target, hindsight) | 3.0 cm / 24 % / 81 % | 3.2 cm / 27 % / 77 % |
+| PPO seed 0 | 3.1 cm / 34 % / 72 % | 2.5 cm / 36 % / 69 % |
+| PPO seeds 1, 2 (identical numbers) | 3.1 cm / 42 % / 72 % | 2.0 cm / 50 % / 69 % |
+
+**The PPO numbers are not skill.** All three policies saturate (lift +1, elbow −1, wrist −1 every
+step) and open the gripper at once. They land at only 33.8, 35.0 or 36.8 cm, whatever the target
+(25–38 cm). The identical numbers across seeds were the clue. The "better ≤ 2 cm" share is the
+targets that happen to lie near those spots.
+
+**Cause: an env design error (mine).** A sweep of the scripted family (10 speeds × 8 open steps,
+nominal) shows valid throws (≥ 10° up, ≥ 15 cm of flight) land only between **32.6 and 35.1 cm**.
+Shorter attempts are drops (flight < 15 cm) or hit the arm. Above ~60 % speed the landing no longer
+depends on speed: the servos are at their limit, and the ~290 ms gripper delay fixes the release
+point. I did not check the target range against the reachable set before training.
+So the task was mostly impossible; no conclusion about RL vs scripts follows from this run.
+Throw A (F3, 32.1 cm) lies at the edge of that band; F3 is unaffected (frozen before this run).
+
 ## 2026-11-18 — Throw F3 PRE-REGISTRATION: does the sim predict a real scripted throw?
 
 **Throw A** (frozen: `data/throw_f3/forecast.json`, sha256
