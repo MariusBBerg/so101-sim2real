@@ -2,6 +2,17 @@
 
 Prediction first, then result. Newest entry at the top.
 
+## 2026-11-19 — GPU port: real-arm reach check RESULT: PASS (gpu 19/20, b 18/20)
+
+40 logs in `data/reach_real_gpu/` (20 targets × b and gpu, paired). **gpu: 19/20 at 1 cm, 20/20 at
+2 cm, 0 safety stops → PASS** (rule: ≥ 13/20, ≤ 1 stop). b (CPU-trained, exp 9's policy): 18/20,
+20/20, 0 stops (exp 9: 16/20). Pairs: both succeed 17, only b 1 (target 16: gpu worst 1.02 cm), only
+gpu 2 (targets 1 and 8: b worst 1.01 / 1.13 cm), neither 0. All three misses are within 0.13 cm
+of the 1 cm line. Median worst distance in 1–2 s: b 0.57 cm, gpu 0.60 cm.
+Prediction (both ~16/20) was slightly pessimistic for both. Description: no sign of a difference
+between GPU- and CPU-trained policies on the real arm. The GPU pipeline (MJX/Warp sim, JAX servo
+v2, GPU PPO) transfers for reaching; for the throw, ball-cup contact still needs its own check.
+
 ## 2026-11-19 — GPU port: real-arm reach check PRE-REGISTRATION (does the GPU pipeline transfer?)
 
 **Question:** does a reach policy trained in the GPU sim (stage A, MJX/Warp) work on the real arm
