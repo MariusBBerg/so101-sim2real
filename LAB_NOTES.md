@@ -2,6 +2,26 @@
 
 Prediction first, then result. Newest entry at the top.
 
+## 2026-11-19 — Throw RL run 2 (cup) RESULT: stopped at ~5M; real throws, but the targets were unreachable (own error)
+
+Modal run `run_20261119_124419` (volume so101-throw), seed 0 only. ep_rew_mean −0.574 (1M),
+−0.522 (2M), +0.109 (3M), +0.446 (4M): above the −0.3 early-stop line, so it continued.
+Checkpoint at 5M evaluated locally with the run's own evaluation (100 held-out targets,
+randomized): **100/100 landed as real throws** (≥ 10° up, ≥ 10 cm), but median error 5.5 cm,
+29 % within 3 cm, **landing-vs-target slope −0.04**. Every throw lands at 28.4–29.1 cm from the
+base edge (std 0.2 cm) with 10.5–10.8 cm of flight, whatever the target (17.5–28.5 cm).
+**Cause (mine):** from the cup start pose the ball leaves ~18 cm from the edge, so a real throw
+(≥ 10 cm flight) cannot land short of ~28 cm. The target range was ~all unreachable; the policy
+correctly made the shortest real throw. The reach sweep had shown it (its 6 real throws landed at
+30–31 cm), but its "suggested range" clamped to the tray and printed the tray's middle anyway
+(bug, fixed in `rl_reach_sweep.py`: it now reports the reachable band and refuses a < 3 cm
+overlap), and I did not read its numbers closely. Same error class as RL run 1.
+**Stopped at ~5M** (user's call, after this finding): continuing could only refine the 28.8 cm
+throw. Not a GO/NO-GO on the pre-registered question; that question needs reachable targets.
+What it does show: the cup makes consistent real throws in the sim (spread 0.2 cm at one distance).
+Next (decided): wait for the GPU pipeline (stage A, reach, in progress), then rerun with targets
+from a correct sweep (likely ~28–38 cm from the edge: the tray moves out) on the coarse cup.
+
 ## 2026-11-19 — GPU port stage A: reach env on MJX (PRE-REGISTRATION)
 
 **Question:** does a reach policy trained in the GPU sim (`sim/reach_env_mjx.py`, MJX, Newton,

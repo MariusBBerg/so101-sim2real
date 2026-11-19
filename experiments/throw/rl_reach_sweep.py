@@ -53,16 +53,27 @@ def main():
     print(f"seat {SEAT}: outcomes {outcomes}")
     if not len(landings):
         sys.exit("No real throws: nothing to set.")
-    x, y = landings[:, 0], landings[:, 1]
+    forward = landings[:, 0] > config.THROW_F3_EDGE_X  # backward throws (over the base) do not count
+    print(f"{len(landings)} real throws, {forward.sum()} forward")
+    if not forward.any():
+        sys.exit("No forward real throws: nothing to set.")
+    x, y = landings[forward, 0], landings[forward, 1]
     edge = config.THROW_F3_EDGE_X
     print("landing x (ruler, from the base edge, cm): "
           + ", ".join(f"p{q} {np.percentile(x, q) * 100 - edge * 100:.1f}" for q in (0, 10, 50, 90, 100)))
     print(f"landing |y| median {np.median(np.abs(y)) * 100:.1f} cm, p90 {np.percentile(np.abs(y), 90) * 100:.1f} cm")
-    lo = max(np.percentile(x, 10), config.THROW_F3_TRAY_X[0] + TRAY_MARGIN_M)
-    hi = min(np.percentile(x, 90), config.THROW_F3_TRAY_X[1] - TRAY_MARGIN_M)
-    print(f"suggested THROW_RL_TARGET_X = ({lo:.3f}, {hi:.3f})  (ruler frame, sim origin)"
-          if lo < hi else "reachable range and tray do not overlap: no target range")
-
+    # Reachable band = p10..p90 of forward real throws. Report it as it is; only then intersect
+    # with the tray. (Until 2026-11-19 this clamped p10/p90 to the tray and printed the tray's middle
+    # even when the throws landed beyond it: RL run 2's targets were mostly unreachable.)
+    lo, hi = np.percentile(x, 10), np.percentile(x, 90)
+    print(f"reachable band (ruler, sim origin): ({lo:.3f}, {hi:.3f})")
+    t_lo, t_hi = config.THROW_F3_TRAY_X[0] + TRAY_MARGIN_M, config.THROW_F3_TRAY_X[1] - TRAY_MARGIN_M
+    o_lo, o_hi = max(lo, t_lo), min(hi, t_hi)
+    if o_hi - o_lo < 0.03:
+        print(f"band and tray ({t_lo:.3f}, {t_hi:.3f}) overlap by < 3 cm: move the tray or the start, "
+              "do not set targets from this")
+    else:
+        print(f"suggested THROW_RL_TARGET_X = ({o_lo:.3f}, {o_hi:.3f})  (overlap with the tray)")
 
 if __name__ == "__main__":
     main()
