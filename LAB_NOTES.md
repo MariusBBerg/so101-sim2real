@@ -2,6 +2,49 @@
 
 Prediction first, then result. Newest entry at the top.
 
+## 2026-11-19 — GPU port stage B1: throw env (cup, coarse) on MJX — PRE-REGISTRATION
+
+**Question:** does `sim/throw_env_mjx.py` (MJX, Newton; ThrowEnv v3, seat cup, coarse cup) behave
+like the CPU env (`sim/throw_env.py`, PGS, coarse cup) closely enough to train throw policies on
+the GPU? Final policies are evaluated in the CPU env with the FINE cup either way.
+**Env differences** (docstring): Newton; physics contacts only ball vs jaws/cup and the shoulder
+self-contacts (other ball contacts end the episode on their first tick, so they are detected
+geometrically); contact bookkeeping and mount distance geometric (exact sphere-geom distance,
+meshes as convex hulls); pre-seated states from the CPU.
+**Already seen (validation, not clean):** 12 dev episodes (seeds 970000-970011, random two-phase
+controllers) in MJX-JAX float64: 12/12 same outcome, 9/12 same outcome tick, arm ≤ 0.04 counts and
+ball ≤ 0.6 mm before the last step in 11; one (970007) diverged near the lift limit after step 30
+(17 counts), where CPU Newton diverged from CPU PGS even earlier (11-32 counts at step 26) while MJX
+tracked PGS: CPU Newton is not a pure "solver step" on the way to MJX. Geometry on random poses:
+gravity, clearance, rim, command mapping exact (≤ 1e-12); ball distances equal to mj_geomDistance
+(meshes: mine ≤ MuJoCo's, by ≤ 0.3 mm). One Warp speed run had a broadphase buffer overflow
+(naconmax 32/env; now 256/env): its outcomes are not used.
+**Episodes** (`experiments/gpu/throw_equivalence.py`, frozen search file `notes/gpu_throw_episodes.json`
+sha256 d9586b0b...a8ec1; 17,600 randomized CPU search episodes, 25 real throws = 0.14 %):
+witness = Astra's 5 witnesses x (nominal draw + 4 randomized); random = the first 200 search
+controllers; throw = the other 24 real throws; safety = up to 5 search episodes per rule
+(clearance, tray_clearance, near_mount, recaught, hit_tray, backward, touched_arm, drop, no_landing).
+Each MJX episode gets the CPU episode's exact draw and actions. Chain: CPU PGS (reference), CPU
+Newton, MJX-JAX float64 (Mac), Warp float32 (Modal).
+**Yardstick (measured before this entry, CPU PGS, 167 throw/safety/random episodes, each factor at
+both ends of its range, the rest of the draw unchanged):** median landing shift of real throws:
+seat 1.4 mm, joint friction 2.3, jaw friction 0.6 vs 1.5 **2.7 mm**, acceleration 5.0, bounce 5.6;
+launch angle (jaw) 0.77°, flight (jaw) 2.2 mm. Chaos floor, jaw friction x1.02: landing 0.86 mm,
+**6/167 outcomes and 3/25 throw verdicts flip**. (`outputs/gpu_throw_yardstick.json`)
+**Decision rule (each GPU backend vs CPU PGS, all episodes):**
+1. outcomes: ≤ 8 % of episodes differ (about 2x the x1.02 flip rate of 3.6 %);
+2. throw verdict: of the 25 CPU real throws ≤ 4 are not real throws on the GPU, and ≤ 4 GPU real
+   throws are not CPU ones (x1.02 flips 3/25);
+3. landing (real throws in both): median ≤ 1.35 mm (half the jaw-friction effect), max ≤ 26 mm
+   (the jaw effect's max); launch angle median ≤ 0.39°, flight median ≤ 1.1 mm (half the jaw effect);
+4. safety set: ≥ 90 % same outcome.
+PASS = all four on both backends -> B2 trains on the GPU. If it fails, report where along PGS ->
+Newton -> MJX -> Warp the differences start; no tuning to force agreement.
+**Prediction:** MJX-JAX: passes; landing median ~0.5 mm, 3-6 % outcome flips, all near
+thresholds. Warp float32: passes, somewhat larger differences than MJX-JAX. CPU Newton: further
+from PGS than MJX is (dev episode 970007). Also measured, no rule: mount-distance error and contact
+mismatches per tick on CPU trajectories; Warp speed at 256 and 1,024 envs with buffer overflows.
+
 ## 2026-11-19 — GPU port: real-arm reach check RESULT: PASS (gpu 19/20, b 18/20)
 
 40 logs in `data/reach_real_gpu/` (20 targets × b and gpu, paired). **gpu: 19/20 at 1 cm, 20/20 at

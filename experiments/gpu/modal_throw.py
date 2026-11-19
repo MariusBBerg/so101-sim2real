@@ -3,6 +3,7 @@
 App "so101-gpu" (stage A's). Run from the repo root:
     modal run experiments/gpu/modal_throw.py::bench          # env steps/s at 256 and 1024 envs, buffers
     modal run experiments/gpu/modal_throw.py::equivalence    # Warp replay of the equivalence episodes
+First:  .venv/bin/python -m experiments.gpu.throw_gpu constants   (writes outputs/gpu_throw_constants.pkl)
 The CPU side (constants, reference episodes) is computed locally and sent along: the CPU env needs
 modules (so101/, data/) that the image does not have. Scoring is local:
     .venv/bin/python -m experiments.gpu.throw_equivalence score
@@ -61,8 +62,9 @@ def replay_remote(episodes: bytes, constants: bytes) -> bytes:
 
 
 def _constants():
-    from sim.throw_env_mjx import cpu_constants
-    return pickle.dumps(cpu_constants())
+    """Written by the venv (the modal CLI's Python has no JAX):
+    .venv/bin/python -m experiments.gpu.throw_gpu constants"""
+    return (REPO / "outputs" / "gpu_throw_constants.pkl").read_bytes()
 
 
 @app.local_entrypoint()
@@ -74,9 +76,9 @@ def bench(sizes: str = "256,1024"):
 
 @app.local_entrypoint()
 def equivalence():
-    from experiments.gpu.throw_equivalence import REFERENCE
-    rows = pickle.loads(REFERENCE.read_bytes())
-    light = [{"draw": r["pgs"]["draw"], "all_actions": r["pgs"]["all_actions"]} for r in rows]
+    rows = pickle.loads((REPO / "outputs" / "gpu_throw_reference.pkl").read_bytes())
+    light = [{"draw": r["pgs"]["draw"], "all_actions": r["pgs"]["all_actions"], "steps": r["pgs"]["steps"]}
+             for r in rows]
     out = replay_remote.remote(pickle.dumps(light), _constants())
     path = REPO / "outputs" / "gpu_throw_warp_float32.pkl"
     path.write_bytes(out)

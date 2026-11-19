@@ -101,7 +101,16 @@ def benchmark(impl, batch_sizes, constants, seconds=30):
 
 
 def main():
+    import pickle
+    import sys
+
     from sim.throw_env_mjx import cpu_constants
+    if sys.argv[1:] == ["constants"]:
+        path = config.ROOT / "outputs" / "gpu_throw_constants.pkl"
+        path.parent.mkdir(exist_ok=True)
+        path.write_bytes(pickle.dumps(cpu_constants()))
+        print(f"Wrote {path}")
+        return
     print(benchmark("jax", [16], cpu_constants(), seconds=60))
 
 

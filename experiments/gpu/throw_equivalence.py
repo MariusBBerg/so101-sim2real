@@ -384,8 +384,11 @@ def mjx_rollouts(env, rows, chunk=64):
     out = []
     step = jax.jit(jax.vmap(env.step_with_noise))
     reset = jax.jit(jax.vmap(env.reset_from))
+    # Batches of similar CPU length: a batch runs until its longest episode ends.
+    order = sorted(range(len(rows)), key=lambda i: rows[i].get("steps", n_steps))
+    sorted_rows = [rows[i] for i in order]
     for lo in range(0, len(rows), chunk):
-        part = rows[lo:lo + chunk]
+        part = sorted_rows[lo:lo + chunk]
         draws = [r["draw"] for r in part]
         batch = Episode(seat=jnp.array([d["seat"] for d in draws]),
                         target_x=jnp.array([d["target_x"] for d in draws]),
@@ -429,7 +432,10 @@ def mjx_rollouts(env, rows, chunk=64):
             r.setdefault("steps", n_steps)
         out.extend(rec)
         print(f"MJX {lo + len(part)}/{len(rows)}", flush=True)
-    return out
+    restored = [None] * len(rows)
+    for i, r in zip(order, out):
+        restored[i] = r
+    return restored
 
 
 def run_mjx(impl="jax", x64=True):
