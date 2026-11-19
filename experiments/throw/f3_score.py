@@ -15,9 +15,8 @@ import json
 import numpy as np
 
 import config
-from experiments.throw.f3_plan import forecast_from_edge, load_forecast
+from experiments.throw.f3_plan import forecast_dir, forecast_from_edge, load_forecast
 
-REAL_DIR = config.THROW_F3_DIR / "real"
 
 
 def score(landings, forecast_xy):
@@ -46,7 +45,7 @@ def main():
     forecast = load_forecast()
     forecast_xy = forecast_from_edge(forecast)
     t_open = forecast["throw"]["t_open"]
-    logs = [json.loads(p.read_text()) for p in sorted(REAL_DIR.glob("throw*.json"))]
+    logs = [json.loads(p.read_text()) for p in sorted((forecast_dir() / "real").glob("throw*.json"))]
     if not logs:
         raise SystemExit("No throws logged yet.")
     landings = []
@@ -58,7 +57,7 @@ def main():
         print(f"{meta['name']}: landing {meta['landing']['text']!r}, gripper free after "
               f"{free:.0f} ms" if free is not None else f"{meta['name']}: gripper never free")
     result = score(landings, forecast_xy)
-    print(f"\nForecast (ruler frame): x {forecast_xy[0]:.1f}, y {forecast_xy[1]:+.1f} cm")
+    print(f"\nForecast {forecast['name']} (ruler frame): x {forecast_xy[0]:.1f}, y {forecast_xy[1]:+.1f} cm")
     print(json.dumps(result, indent=2))
     axis = {log["meta"]["edge_to_axis_cm"] for log in logs} - {None}
     print(f"Edge -> pan axis measured: {sorted(axis) or 'not measured'} (sim 2.6 cm)")

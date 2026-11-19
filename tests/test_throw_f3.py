@@ -10,7 +10,7 @@ from sim.arm import MODEL_PATH, sim_angles_to_counts
 
 
 def test_forecast_is_the_frozen_one_and_in_the_ruler_frame():
-    x, y = forecast_from_edge(load_forecast())
+    x, y = forecast_from_edge(load_forecast("throw_f3"))
     assert x == pytest.approx(25.6, abs=0.05)
     assert y == pytest.approx(0.3, abs=0.05)
 
@@ -29,7 +29,7 @@ def test_edge_offset_matches_the_base_mesh():
 
 
 def test_screen_passes_when_held_high_and_refuses_the_ready_pose():
-    forecast = load_forecast()
+    forecast = load_forecast("throw_f3")
     high = {**forecast["start"], 5: 2048, 6: 2100}
     table, tray, problems = screen_session(high, forecast)
     assert problems == [] and table > 0.2
@@ -61,14 +61,15 @@ class FakeBus:
 
 def test_throw_writes_open_first_then_the_step(monkeypatch):
     monkeypatch.setattr(config, "THROW_F3_LOG_AFTER_S", 0.05)
-    forecast = load_forecast()
+    forecast = load_forecast("throw_f3")
     bus = FakeBus()
     log = f3_throw_real.throw(bus, forecast["goal"], forecast["throw"]["t_open"], 3200)
     phases = [(w["phase"], w["motor"]) for w in log["goal_writes"]]
     assert phases == [("open", 6), ("step", 2), ("step", 3), ("step", 4)]
-    t_open = log["goal_writes"][0]["t"]
-    t_step = log["goal_writes"][1]["t"]
-    assert t_step - t_open == pytest.approx(0.069, abs=0.003)
+    open_w, step_w = log["goal_writes"][0], log["goal_writes"][1]
+    assert step_w["t_due"] - open_w["t_due"] == pytest.approx(0.069, abs=1e-9)
+    # wall clock: loose, so a busy machine (e.g. a search running) does not fail it
+    assert step_w["t"] - open_w["t"] == pytest.approx(0.069, abs=0.010)
     assert [v for _, _, v in bus.writes] == [3200] + [forecast["goal"][m] for m in (2, 3, 4)]
 
 
@@ -77,3 +78,23 @@ def test_landing_input(monkeypatch):
     assert f3_throw_real.ask_landing() == ({"text": "25.5, -0.5", "x_cm": 25.5, "y_cm": -0.5}, True)
     monkeypatch.setattr("builtins.input", lambda _: "bounced out")
     assert f3_throw_real.ask_landing()[0]["x_cm"] is None
+
+
+def test_sim_bookkeeping_flags_throw_a_and_keeps_its_physics():
+    """Contact bookkeeping (added after F3) must not change the physics: throw A's frozen
+    landing reproduces exactly, and the sim now reports what F3 found on the real arm."""
+    from sim.throw_sim import ThrowSim
+    f = load_forecast("throw_f3")
+    goal = {int(k): v for k, v in f["throw"]["goal"].items()}
+    r = ThrowSim().run(f["start"], goal, f["throw"]["t_open"])
+    assert r["landing"].tolist() == f["forecast"]["landing_m"]
+    assert "camera_mount" in r["touched"]
+    assert r["min_mount_distance_m"] < 0
+
+
+def test_throw_b_is_frozen_and_touches_only_the_jaws():
+    f = load_forecast("throw_f3b")
+    x, y = forecast_from_edge(f)
+    assert x == pytest.approx(26.6, abs=0.05) and y == pytest.approx(-0.9, abs=0.05)
+    assert set(f["forecast"]["touched"]) <= {"gripper", "moving_jaw_so101_v1"}
+    assert f["forecast"]["min_mount_distance_m"] >= 0.02

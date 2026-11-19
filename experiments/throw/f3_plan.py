@@ -20,19 +20,27 @@ from sim.arm import MODEL_PATH, load_limits
 from sim.clearance import lowest_gripper_point
 from sim.throw_model import counts_to_angles
 
-FORECAST = config.THROW_F3_DIR / "forecast.json"
 LIMIT_MARGIN = 50     # counts from the calibrated range ends (as so101/session.py)
 PATH_SPACING = 10     # counts between screened points (largest joint)
 OVERSHOOT = config.THROW_F1_OVERSHOOT_MARGIN  # counts past the throw's goal, screened too
 
 
-def load_forecast():
-    """The frozen forecast. Refuses a file whose sha256 is not the pre-registered one."""
-    raw = FORECAST.read_bytes()
+def forecast_dir(name=None):
+    """data/<name>, default config.THROW_F3_ACTIVE: holds forecast.json and real/."""
+    return config.DATA_DIR / (name or config.THROW_F3_ACTIVE)
+
+
+def load_forecast(name=None):
+    """A frozen forecast (default: the active one). Refuses a file whose sha256 is not the
+    pre-registered one."""
+    name = name or config.THROW_F3_ACTIVE
+    path = forecast_dir(name) / "forecast.json"
+    raw = path.read_bytes()
     sha = hashlib.sha256(raw).hexdigest()
-    if sha != config.THROW_F3_FORECAST_SHA256:
-        raise SystemExit(f"{FORECAST} has sha256 {sha}, not the pre-registered one.")
+    if sha != config.THROW_F3_FORECASTS[name]:
+        raise SystemExit(f"{path} has sha256 {sha}, not the pre-registered one.")
     forecast = json.loads(raw)
+    forecast["name"] = name
     throw = forecast["throw"]
     forecast["start"] = {int(k): v for k, v in throw["start"].items()}
     forecast["goal"] = {**forecast["start"], **{int(k): v for k, v in throw["goal"].items()}}

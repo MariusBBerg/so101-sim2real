@@ -197,8 +197,13 @@ THROW_RL_DIR = POLICY_DIR / "throw"
 # Throw A and its sequence come from the frozen forecast; the script refuses any other file.
 # Sim world frame: x forward, y left, origin 3.9 cm behind the pan axis. The ruler is laid
 # against the base's front edge, at world x = THROW_F3_EDGE_X (base mesh; tests check it).
-THROW_F3_DIR = DATA_DIR / "throw_f3"
-THROW_F3_FORECAST_SHA256 = "d28ea210503b1c27aa316efb9662fd7e5a894bda75b1b880328a8474043ea5bc"
+# Frozen forecasts: data/<name>/forecast.json -> its pre-registered sha256. The real script and the
+# scorer use THROW_F3_ACTIVE; logs go to data/<name>/real/. (F3 = throw A, FAILED; F3b = redesign.)
+THROW_F3_FORECASTS = {
+    "throw_f3": "d28ea210503b1c27aa316efb9662fd7e5a894bda75b1b880328a8474043ea5bc",
+    "throw_f3b": "d40329500732d0caa980a7813be047b6d7c9918f0666a9c7641aec48c76e86ed",
+}
+THROW_F3_ACTIVE = "throw_f3b"
 THROW_F3_THROWS = 10
 THROW_F3_EDGE_X = 0.065
 # Flour tray, measured by the user 2026-11-19 from the base's front edge: near side 11.5 cm, far

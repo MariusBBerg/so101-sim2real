@@ -2,6 +2,49 @@
 
 Prediction first, then result. Newest entry at the top.
 
+## 2026-11-19 — Throw F3b PRE-REGISTRATION: a throw where only the jaws touch the ball
+
+**Why:** F3 failed because throw A's sim ball fell onto the camera mount and rode it; the real ball
+bounced off. The servo model held (~10 counts). F3b asks again "does the sim predict a real
+scripted throw?", for a throw whose ball touches nothing but the jaws.
+
+**Sim changes (physics unchanged):** `sim/throw_sim.py` now reports every body the ball touches,
+and its closest distance to the camera mount (all its geoms: the bracket mesh has no collision
+in the model). Throw A's frozen landing reproduces exactly (test). Optional `bounce=True`
+perturbation (contact damping ratio 0.2): it barely moves throw A (0.8 cm), so it does NOT
+reproduce the strong real bounce; it is only a weak check on ball–jaw contacts.
+
+**Design** (`experiments/throw/f3b_design.py` = f3_design.py + new rules): the ball touches only
+the jaws until it lands; ≥ 2 cm from the mount in the nominal run AND every perturbation; lands at
+world x 24–35 cm, |y| ≤ 4 cm (≥ 6 cm from both tray rims); clears the near rim by 2 cm; passes
+the real script's session screen (table + tray). Unchanged: the search space, F1's 1200-count
+step limit, ≥ 10° upward release.
+**Changed: flight ≥ 10 cm (F3: 15 cm).** The limit only exists to exclude carry-and-drop. With
+15 cm, nothing passed; the nearest miss flew 14.7 cm, leaving upward at 12° with only the jaws
+touching. I first refused to relax it; the user challenged that, rightly: an upward release
+touching only the jaws tests the release model whether it flies 14.7 or 15 cm. Lowered to 10 cm
+and the winner is the most robust candidate, not the near miss. Search: 6000 random + 22 × 150 local
+steps; 5 pass the limits, 3 pass the screen.
+
+**Throw B** (frozen: `data/throw_f3b/forecast.json`, sha256
+`d40329500732d0caa980a7813be047b6d7c9918f0666a9c7641aec48c76e86ed`; script `f3b_forecast.py`).
+Roll 0. Start lift 1611 / elbow 2013 / wrist 3239 (gripper points down and forward, the ball rests
+on the FIXED jaw like a spoon); steps −285 / −272 / −559 counts; gripper "open" at t = −3 ms.
+Mechanism in the sim: the wrist flicks up, the ball rolls off the fixed jaw's tip at 0.220 s.
+**Forecast (ruler frame, from the base's front edge): x = 26.6 cm, y = −0.9 cm** (world 33.1, −0.9).
+Leaves at 0.52 m/s, +35°, from 22 cm height; flies 10 cm; touches only the jaws; mount ≥ 2.7 cm.
+Perturbation shifts: gripper mapping −2° **3.3 cm**; everything else ≤ 1.0 cm (open time ±10 ms 0.5,
+bounce 0.6, squeeze ±10 1.0, friction 0.2, acceleration 0.2).
+
+**Protocol:** as F3 (same script `f3_throw_real.py`, now `THROW_F3_ACTIVE = "throw_f3b"`, logs
+`data/throw_f3b/real/`), 10 throws, same tray, crater centre by ruler.
+**Decision rule (unchanged from F3):** pass if the median landing is within **3 cm** of the
+forecast and ≥ 8/10 land. Known weakness, stated now: a 2° error in the gripper mapping alone
+could move the landing 3.3 cm, so a narrow fail (3–4 cm) could be the mapping, not the release;
+a fail would be reported as a fail either way.
+Validation vs test: F3's data shaped the design RULES (avoid the mount), not throw B's numbers;
+throw B is a new motion and its forecast is made before any data, so this is a test.
+
 ## 2026-11-19 — Throw F3 RESULT: FAIL (0/3 land; stopped after 3 of 10)
 
 `experiments/throw/f3_throw_real.py`, logs `data/throw_f3/real/throw00-02.json`, scored by

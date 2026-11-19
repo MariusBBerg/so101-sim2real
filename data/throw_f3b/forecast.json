@@ -1,0 +1,86 @@
+{
+ "throw": {
+  "start": {
+   "1": 1522,
+   "2": 1611,
+   "3": 2013,
+   "4": 3239,
+   "5": 2048,
+   "6": 2658
+  },
+  "goal": {
+   "1": 1522,
+   "2": 1326,
+   "3": 1741,
+   "4": 2680
+  },
+  "t_open": -0.003,
+  "roll_deg": 0
+ },
+ "sequence": {
+  "grip_open_count": 2500,
+  "squeeze_count": 2369,
+  "open_goal_count": 3200,
+  "settle_s": 2.5,
+  "pin_s": 0.6,
+  "p_gain": 32
+ },
+ "sim": {
+  "v2": {
+   "acceleration": 5214.787259,
+   "stiffness": 17.494373,
+   "damping": 1.07366787,
+   "friction": 0.149121558,
+   "load_friction": 0.41500891
+  },
+  "ball_mass": 0.0285,
+  "ball_radius": 0.02,
+  "ball_friction": 0.6,
+  "drag_cd": 0.47,
+  "gripper_offset_deg": 13.0
+ },
+ "forecast": {
+  "landing_m": [
+   0.3309091967544708,
+   -0.00917766558396002
+  ],
+  "release_t_s": 0.22000000000000017,
+  "release_position_m": [
+   0.23046425384327476,
+   -0.0021962106411132984,
+   0.22052659798306595
+  ],
+  "release_velocity_m_s": [
+   0.4242822514268623,
+   -0.029489861167077604,
+   0.3025482006392036
+  ],
+  "release_angle_deg": 35.42675942044171,
+  "landing_t_s": 0.45700000000000035,
+  "lowest_gripper_m": 0.1519596805609476,
+  "touched": [
+   "gripper",
+   "moving_jaw_so101_v1"
+  ],
+  "min_mount_distance_m": 0.02669374721189825
+ },
+ "perturbation_shifts_m": {
+  "bouncy contact": 0.005539884671175819,
+  "t_open -10 ms": 0.004716241623178226,
+  "t_open +10 ms": 0.0013345142176168737,
+  "jaw friction x0.6": 0.0019705961017025602,
+  "jaw friction x1.5": 0.0009567634329920373,
+  "acceleration -5 %": 0.001990425683609304,
+  "acceleration +5 %": 0.0014596475952998252,
+  "gripper mapping -2 deg": 0.033158275494689686,
+  "gripper mapping +2 deg": 0.005586435434329562,
+  "squeeze -10 counts": 0.0007733610875285267,
+  "squeeze +10 counts": 0.00997127514950615
+ },
+ "worst_perturbation_m": 0.033158275494689686,
+ "session_screen": {
+  "table_m": 0.15475785437015926,
+  "tray_m": 0.15475785437015926,
+  "problems": []
+ }
+}

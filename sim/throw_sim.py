@@ -8,6 +8,14 @@ SETTLE_S; then the throw. Times are relative to the arm's step command.
 
 Gripper model: v2 unchanged. It predicted the F2 release delays to within 1 ms (288/310 ms),
 so it needs no extra delay term.
+
+Contact bookkeeping (added after F3 failed, 2026-11-19; physics unchanged): `touched` = every
+body the ball touches before it lands, and `min_mount_distance_m` = the ball's closest approach
+to the camera mount (all its geoms, including the bracket mesh, which has NO collision in the
+model: a ball can pass through it in the sim). Throw A's sim ball fell onto the mount; the real
+one bounced off it. Designs must keep the ball away from it.
+`bounce=True` (a perturbation): the ball's contacts with the gripper get damping ratio
+BOUNCE_DAMPRATIO instead of 1 (critically damped = no bounce, MuJoCo's default).
 """
 
 import mujoco
@@ -24,10 +32,12 @@ OPEN_GOAL_COUNT = 3200     # open command (a far goal clears the ball sooner; st
 SETTLE_S = 2.5             # the ball seats in ~2 s (sim)
 PIN_S = 0.6                # ball held in place (by hand on the real arm) while the jaws close
 P_GAIN = 32
+BOUNCE_DAMPRATIO = 0.2     # perturbation: under-damped contact, the ball bounces
+MOUNT_CHECK_EVERY = 2      # physics steps between ball-mount distance checks
 
 
 class ThrowSim:
-    def __init__(self, params=FITTED, jaw_friction_scale=1.0):
+    def __init__(self, params=FITTED, jaw_friction_scale=1.0, bounce=False):
         self.params = params
         self.model = build_model()
         self.data = mujoco.MjData(self.model)
@@ -37,12 +47,23 @@ class ThrowSim:
         self.ball_geom = m.geom("ball").id
         gripper = m.body("gripper").id
         self.gripper_bodies = {gripper, m.body("moving_jaw_so101_v1").id, m.body("camera_mount").id}
+        self.jaw_bodies = {gripper, m.body("moving_jaw_so101_v1").id}  # without the camera mount
+        mount = m.body("camera_mount").id
+        self.mount_geoms = [g for g in range(m.ngeom) if m.geom_bodyid[g] == mount]
         self.arm_bodies = {b for b in range(1, m.nbody) if b != self.ball_body}
         self.tips = (m.geom("fixed_jaw_sph_tip1").id, m.geom("moving_jaw_sph_tip1").id)
         self.clearance = clearance_for(m)
         # The gripper geoms have contact priority, so their friction is the one used.
         jaw = [g for g in range(m.ngeom) if m.geom_bodyid[g] in self.gripper_bodies]
         m.geom_friction[jaw, 0] *= jaw_friction_scale
+        if bounce:  # the gripper geoms have priority, so theirs is the contact's solref
+            m.geom_solref[jaw + [self.ball_geom], 1] = BOUNCE_DAMPRATIO
+
+    def mount_distance(self):
+        """Closest distance (m) between the ball and any camera-mount geom (< 0 = overlap)."""
+        m, d = self.model, self.data
+        fromto = np.zeros(6)
+        return min(mujoco.mj_geomDistance(m, d, g, self.ball_geom, 0.1, fromto) for g in self.mount_geoms)
 
     def _ball_contacts(self):
         """Bodies the ball touches now (excluding itself)."""
@@ -101,7 +122,7 @@ class ThrowSim:
             self._step(servos, hold_open if t0 + k * dt >= t_open else hold)
         result = {"ok": True, "release_t": None, "landing": None, "lowest_gripper_m": np.inf,
                   "ball_hit_arm_after_release": False, "release_velocity": None,
-                  "release_position": None}
+                  "release_position": None, "touched": set(), "min_mount_distance_m": np.inf}
         trace = {"t": [], "ball": [], "qpos": []}
         last_gripper_contact = None
         t = 0.0
@@ -110,6 +131,9 @@ class ThrowSim:
             self._step(servos, command)
             t += dt
             touching = self._ball_contacts()
+            result["touched"] |= touching - {0}  # 0 = world (the table)
+            if round(t / dt) % MOUNT_CHECK_EVERY == 0:
+                result["min_mount_distance_m"] = min(result["min_mount_distance_m"], self.mount_distance())
             result["lowest_gripper_m"] = min(result["lowest_gripper_m"], self.clearance.lowest(d))
             if not self.gripper_bodies.isdisjoint(touching):
                 last_gripper_contact = t
@@ -126,6 +150,7 @@ class ThrowSim:
                 result["landing_t"] = t
                 break
         result["release_t"] = last_gripper_contact
+        result["touched"] = sorted(m.body(b).name for b in result["touched"])
         if record:
             result["trace"] = {k: np.array(v) for k, v in trace.items()}
         return result

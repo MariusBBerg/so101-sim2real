@@ -1,4 +1,4 @@
-"""Throw F3: throw A on the real arm, THROW_F3_THROWS times, with the rice ball into the flour tray.
+"""Throw F3 / F3b: the active frozen throw (config.THROW_F3_ACTIVE: A = F3, B = F3b) on the real arm, THROW_F3_THROWS times, with the rice ball into the flour tray.
 
 Pre-registered (LAB_NOTES "Throw F3"); the frozen forecast is checked by sha256 before anything.
 Run it in your own terminal (it needs keyboard input), from the repo root:
@@ -11,7 +11,7 @@ Sequence:
      (ranges, 5 cm over the table, rim + 5 cm over the tray). If the screen refuses, change how
      you hold it and press Enter again.
   2. Torque on at the held pose; acceleration and goal speed 0, P 32 on all six motors (as the
-     sim). Slow ramps: arm to throw A's start, wrist roll to 90 deg, gripper to grip-open.
+     sim). Slow ramps: arm to the throw's start, wrist roll to the throw's roll, gripper to grip-open.
   3. Per throw: you put the ball in and hold it; Enter closes the jaws (a step to the squeeze
      count, as the sim). You let go, hands out of reach; Enter; THROW_F3 waits the settle time,
      then: gripper "open" at t_open (-69 ms), motors 2-4 step to the goal at t = 0. All six
@@ -29,13 +29,13 @@ import serial
 
 import config
 from experiments.throw.f1_speed_real import go, read_pose
-from experiments.throw.f3_plan import OVERSHOOT, forecast_from_edge, load_forecast, screen_session, session_poses
+from experiments.throw.f3_plan import (OVERSHOOT, forecast_dir, forecast_from_edge, load_forecast, screen_session,
+                                       session_poses)
 from so101.servo_bus import (ACCELERATION, ARM, BAUDRATE, GOAL_POSITION, GOAL_SPEED, MOTORS, P_GAIN,
                              PRESENT_POSITION, VOLTAGE, ServoBus, signed, word)
 from so101.session import ask, check_ready
 
 TORQUE_LIMIT = 48  # register (2 bytes); logged, never changed
-REAL_DIR = config.THROW_F3_DIR / "real"
 ROLL, GRIPPER = 5, 6
 
 
@@ -115,14 +115,15 @@ def main():
     start, goal, t_open = forecast["start"], forecast["goal"], forecast["throw"]["t_open"]
     assert seq["open_goal_count"] <= config.THROW_GRIPPER_MAX_GOAL, "open goal past the strip stop"
     assert seq["p_gain"] == 32
-    REAL_DIR.mkdir(parents=True, exist_ok=True)
-    done = sorted(p.stem for p in REAL_DIR.glob("throw*.json"))
+    real_dir = forecast_dir() / "real"
+    real_dir.mkdir(parents=True, exist_ok=True)
+    done = sorted(p.stem for p in real_dir.glob("throw*.json"))
     if len(done) >= config.THROW_F3_THROWS:
         print(f"{len(done)} throws logged already. Nothing left to run.")
         return
     x_cm, y_cm = forecast_from_edge(forecast)
-    print(f"Forecast sha256 OK. Throws logged so far: {len(done)}.\n"
-          f"Throw A start (counts): {start}\nThrow A goal (2-4): {[goal[m] for m in (2, 3, 4)]}, "
+    print(f"Forecast {forecast['name']}: sha256 OK. Throws logged so far: {len(done)}.\n"
+          f"Start (counts): {start}\nGoal (2-4): {[goal[m] for m in (2, 3, 4)]}, "
           f"gripper open at {t_open * 1000:+.0f} ms.\n"
           f"The flour tray must be in place: near side 11.5 cm from the base's front edge, centred.")
     try:
@@ -169,7 +170,7 @@ def main():
             bus.torque(1)
             bus.verify_torque(1)
             torque_on = True
-            if not ask("Torque is ON. Let go gently. Slow moves to throw A's start pose follow. "
+            if not ask("Torque is ON. Let go gently. Slow moves to the throw's start pose follow. "
                        "Keep hands and face out of the arm's reach while it moves."):
                 return
             go(bus, held, at_start)
@@ -212,13 +213,14 @@ def main():
                       f"Forecast: x {x_cm:.1f}, y {y_cm:+.1f} cm.")
                 landing, keep_going = ask_landing()
                 log["meta"] = {
-                    "name": name, "landing": landing, "forecast_sha256": config.THROW_F3_FORECAST_SHA256,
+                    "name": name, "landing": landing, "forecast": forecast["name"],
+                    "forecast_sha256": config.THROW_F3_FORECASTS[forecast["name"]],
                     "edge_to_axis_cm": edge_to_axis_cm, "held_pose": held, "pose_before": pose_before,
                     "pose_after": pose_after, "gripper_after_close": gripper_now,
                     "close_to_throw_s": close_to_throw_s, "voltage_before": voltage_before,
                     "voltage_after": voltage_after, "p_gain": seq["p_gain"], "torque_limits": torque_limits,
                     "left_envelope": left, "time": time.strftime("%Y-%m-%d %H:%M:%S")}
-                with open(REAL_DIR / f"{name}.json", "x") as f:  # never overwrite
+                with open(real_dir / f"{name}.json", "x") as f:  # never overwrite
                     json.dump(log, f)
                 print(f"  saved {name}: {landing}. Smooth the flour before the next throw.")
                 number += 1
