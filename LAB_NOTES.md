@@ -26,6 +26,10 @@ Pass: median within **3 cm** of the forecast and ≥ 8/10 land. A fail with a sh
 is reported as "consistent with the gripper mapping or the bounce", never as a pass.
 Throw B's corrected post-hoc check (22.6, −6.4 vs real 21.5, −3.5: x 1.1 cm, y 2.9 cm) is
 validation only; throw C is a new motion, forecast before any data.
+Added before any F3c data: the 3 cm rule was set from sim perturbations only. Measurement error
+(user's estimate: 1–2 cm per crater by ruler) was not counted; in the median it is ~0.5–1 cm if
+random, not if systematic (ruler zero or direction). Crater = centre of the FIRST impact dent.
+A median error of ~2.5–3.5 cm is therefore reported as borderline, whatever side it falls on.
 
 ## 2026-11-19 — Throw F3b RESULT: FAIL (both throws at 21.5, −3.5 cm; stopped after 2)
 
