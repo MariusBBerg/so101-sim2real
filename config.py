@@ -201,8 +201,9 @@ THROW_RL_DIR = POLICY_DIR / "throw_cup"   # run 1 (grip, env v1): policies/throw
 THROW_RL_SEAT = "cup"                     # sim/throw_env.py seat mode
 THROW_RL_CUP_COLLISION = "fine"           # "coarse" opts into the faster ball-only cup
 # Env v2 (sim/throw_env.py): target x in the ruler frame (sim origin; minus THROW_F3_EDGE_X = from the
-# base edge). PROVISIONAL = the tray's middle; to be set from experiments/throw/rl_reach_sweep.py.
-THROW_RL_TARGET_X = (0.24, 0.35)
+# base edge). Set from experiments/throw/rl_reach_sweep.py (v3 sweep, tray moved out, 2026-11-19).
+THROW_RL_TARGET_X = (0.335, 0.455)   # 27-39 cm from the base edge: where the v3 sweep's real throws
+                                      # landed (tray 19-42 cm, handle); 31-35 cm strictly supported
 
 # Throw F3: does the sim predict a real scripted throw? (LAB_NOTES "Throw F3", pre-registered.)
 # Throw A and its sequence come from the frozen forecast; the script refuses any other file.

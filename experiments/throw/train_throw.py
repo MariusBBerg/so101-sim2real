@@ -45,7 +45,7 @@ def episode(env, seed, act):
 def coverage(infos, bin_m=0.02):
     """Per target bin (ruler x, cm from the base edge): attempts and hits within 3 cm. A policy
     that ignores the target shows hits in one bin only (the slope alone can hide that)."""
-    edges = np.arange(TARGET_X[0], TARGET_X[1] + bin_m, bin_m)
+    edges = np.arange(TARGET_X[0], TARGET_X[1] + 1e-9, bin_m)  # (v3: + bin_m gave an empty extra bin)
     out = {}
     for lo, hi in zip(edges[:-1], edges[1:]):
         inside = [i for i in infos if "target" in i and lo <= i["target"][0] < hi]

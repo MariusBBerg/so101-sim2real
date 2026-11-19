@@ -2,6 +2,37 @@
 
 Prediction first, then result. Newest entry at the top.
 
+## 2026-11-19 — Throw RL on the GPU (stage B2) PRE-REGISTRATION + env v4 (Neon-informed)
+
+**Audit:** Gemini 4 Neon (agy, xhigh, read-only) reviewed env v3, the GPU port, PPO and the
+evaluation before this run. Verdict: "unlikely to learn a target-dependent policy as configured".
+Verified by Claude in code: (1) config targets still 17.5–28.5 cm (unreachable); (2) a real exploit:
+the "left the seat" launch state latched once and never reset, so a jerk, a resettle, a carry and a
+tip-out could score as a throw; (3) Claude's proposed pass rule was too weak: a target-blind throw
+to 33 cm scores 100 % within 3 cm on 31–35 cm targets (checked); (4) PPO was written for reach
+(trains the ignored 4th action and the flight steps; reused resets); (5) an extra empty bin.
+Plausible risks taken on: discount 0.99 + timeout made "freeze" cheap; the action-rate penalty cost
+a random policy ~0.75/episode; one safe 33 cm throw averaged +0.81 over the range (run 2's collapse).
+**Env v4 (CPU, `sim/throw_env.py`; the GPU env mirrors it):** targets 27–39 cm (0.335–0.455);
+launch state reset whenever the ball resettles, used only if it separates within 100 ms (else the
+confirmed release); reward: throw 2 exp(−d/3 cm) + 0.5 max(0, 1 − d/15 cm), failures −0.5 (was −1),
+drops −0.35 + smooth shaping up to −0.05 (Claude's correction: Neon's numbers let a drop reach +0.05,
+above a bad throw), hit_tray after a forward upward launch −0.5 + up to 0.1; action-rate penalty
+0.005 (was 0.02); flight phase 0.8 s (was 1.5; flights < 0.5 s); observation 18 values (target centred
+to [−1, 1] over the range; last arm action added). Physics unchanged.
+**Training (GPU, Warp, A10G first):** PPO adapted from stage A: 3 actions in cup mode, flight steps
+masked out of the policy/value losses, a fresh episode at every reset, 1024 envs × 128 steps,
+minibatch 2048, 5 epochs, γ 0.995, GAE 0.95, entropy 0.005, log std clamped [−2, 0.5], 128-128 tanh,
+lr 3e-4 → 3e-5. Cold-start check first (valid-throw rate of the untrained policy); if < 0.05 %, a
+behaviour-cloning warm start from the sweep's real throws (reported as such). 3 seeds.
+**Gate (decided before any training), per seed, final policy in the CPU env (`sim/throw_env.py`)
+with the FINE cup, randomized, 300 fixed targets uniform over 27–39 cm:** (a) ≥ 80 % of episodes land
+as real throws and the landing-vs-target slope is 0.8–1.2; (b) the middle 31–35 cm: ≥ 80 % of its
+episodes within 3 cm; (c) each edge range, 27–31 and 35–39 cm: ≥ 50 % within 3 cm; (d) safety
+failures (clearance, tray_clearance, near_mount, touched_arm) ≤ 5 %. **GO (sim) if ≥ 2 of 3 seeds
+pass all four.** A target-blind throw fails (a) and (c). GPU-env scores and the GPU–CPU gap are
+reported as description. A GO is a sim result only; the real arm decides later.
+
 ## 2026-11-19 — GPU port stage B1b: throw env 3x faster, results identical (float64)
 
 **Goal:** ≥ 10k env steps/s at 1,024 envs on Warp with IDENTICAL results. Tolerance set before the

@@ -39,7 +39,10 @@ def test_mapping_and_frame(seat):
     env.step([0.5, -0.5, 0.5, -1])
     pose = {**env.start, **dict(zip(ARM, env.goal_counts)), 6: count}
     np.testing.assert_allclose(env.command, counts_to_angles(pose, calibrated=True))
-    assert obs[-1] == pytest.approx(10 * (info["target"][0] - 0.3))
+    # env v4: target centred and scaled to [-1, 1] over TARGET_X, followed by the last arm action
+    from sim.throw_env import TARGET_X
+    centre, half = (TARGET_X[0] + TARGET_X[1]) / 2, (TARGET_X[1] - TARGET_X[0]) / 2
+    assert obs[-4] == pytest.approx((info["target"][0] - centre) / half, abs=1e-6)
 
 
 def test_forward_throw_shorter_than_run2_floor(fine):
@@ -158,7 +161,7 @@ def test_flight_holds_command_and_has_finite_horizon(coarse):
         np.testing.assert_array_equal(goal, coarse.command)
         assert (end or cut) == (i == FLIGHT_STEPS - 1)
     assert info["outcome"] == "no_landing"
-    assert obs[-2] == pytest.approx((coarse.steps + FLIGHT_STEPS) / coarse.steps)
+    assert obs[-5] == pytest.approx((coarse.steps + FLIGHT_STEPS) / coarse.steps)  # env v4: 18 values
 
 
 def test_evaluation_honours_truncation():

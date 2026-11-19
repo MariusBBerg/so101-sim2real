@@ -59,7 +59,7 @@ from so101.session import LIMIT_MARGIN
 CONTROL_HZ = 30
 PHYSICS_PER_CONTROL = 33           # 1 ms steps: 30.3 Hz
 CONTROL_S = 1.2
-FLIGHT_S = 1.5
+FLIGHT_S = 0.8                     # v4 (Neon): real flights < 0.5 s; v3 1.5 s added no-op steps
 FLIGHT_STEPS = math.ceil(FLIGHT_S * 1000 / 33)  # flight phase in ordinary control steps (see step())
 MAX_DELTA_COUNTS = 114             # 10 deg per step = ~300 deg/s, above the measured ~230
 TARGET_X = config.THROW_RL_TARGET_X  # ruler frame, sim origin (from experiments/throw/rl_reach_sweep.py)
@@ -70,12 +70,17 @@ RAND_BOUNCE_P = 0.5                # share of episodes with bouncy ball-gripper 
 SEATS = 8                          # pre-seated states with placement jitter (randomize=True)
 SEAT_JITTER_M = 0.004              # placement jitter, each axis (world frame)
 OBS_NOISE_COUNTS = config.REACH_RAND_OBS_NOISE_COUNTS
-ACTION_RATE_PENALTY = 0.02
+ACTION_RATE_PENALTY = 0.005        # v4 (Neon): 0.02 cost a random policy ~0.75/episode, pushing to freeze
 ARM = (2, 3, 4)                    # motors the policy moves
 RELEASE_MS = 20                    # no support contact this long (1 ms steps) = released (latched)
 MIN_RELEASE_ANGLE_DEG = 10         # a throw, not a drop ...
 MIN_FLIGHT_M = 0.10                # ... leaves upward and flies >= 10 cm
-DROP_REWARD = -0.5
+DROP_REWARD = -0.35                # v4: drops in [-0.35, -0.05], always below any throw (>= 0)
+FAILURE_REWARD = -0.5              # v4 (Neon): was -1; with -1 one safe target-blind throw beat
+                                   # risking failures to reach the edges of the target range
+HIT_TRAY_REWARD = -0.5             # hit_tray after a forward, upward launch: up to +0.1 (shaping)
+LEFT_SEAT_MAX_MS = 100             # v4 (Neon): the seat-leaving launch state counts only if the ball
+                                   # separates within this time; else the confirmed release state
 MOUNT_MARGIN_M = 0.02              # ball not seated in the cup (free, or on the bare jaws)
 MOUNT_MARGIN_IN_CUP_M = 0.01       # ball seated in the cup: its position is set by the printed shape
 SEATED_RADIUS_M = 0.015            # "seated" = within this of its rest position (gripper frame)
@@ -141,7 +146,7 @@ class ThrowEnv(gym.Env):
                                       [math.sin(-heading), math.cos(-heading)]])
         self.steps = round(CONTROL_S * CONTROL_HZ)
         self.action_space = gym.spaces.Box(-1.0, 1.0, (4,), np.float32)
-        self.observation_space = gym.spaces.Box(-np.inf, np.inf, (15,), np.float32)
+        self.observation_space = gym.spaces.Box(-np.inf, np.inf, (18,), np.float32)
 
     def _ball_in_gripper(self):
         d, g = self.data, self.model.body("gripper").id
@@ -185,6 +190,9 @@ class ThrowEnv(gym.Env):
         self.left_seat = None              # cup: (position, velocity) when the ball left its seat
         self.step_count = 0
         self.prev_action = np.zeros(4)
+        self.tick = 0                      # physics ticks since reset
+        self.last_action = np.zeros(3)
+        self.left_seat_tick = self.support_tick = None
         return self._observation(), {"target": self.target.copy()}
 
     def _seated(self, touching):
@@ -207,15 +215,21 @@ class ThrowEnv(gym.Env):
             margin = MOUNT_MARGIN_IN_CUP_M if self._seated(touching) else MOUNT_MARGIN_M
             if sim.mount_distance() < margin:
                 return "near_mount"
-            if self.seat == "cup" and self.left_seat is None and \
-                    np.linalg.norm(self._ball_in_gripper() - self.rest) > SEATED_RADIUS_M:
-                self.left_seat = (d.xpos[sim.ball_body].copy(), d.qvel[sim.ball_v:sim.ball_v + 3].copy())
+            self.tick += 1
+            if self.seat == "cup" and not self.released:
+                if self._seated(touching):
+                    self.left_seat = self.left_seat_tick = None  # back in the seat: no launch yet (v4)
+                elif self.left_seat is None and \
+                        np.linalg.norm(self._ball_in_gripper() - self.rest) > SEATED_RADIUS_M:
+                    self.left_seat = (d.xpos[sim.ball_body].copy(), d.qvel[sim.ball_v:sim.ball_v + 3].copy())
+                    self.left_seat_tick = self.tick
             on_support = not sim.jaw_bodies.isdisjoint(touching)
             if on_support:
                 if self.released:
                     return "recaught"
                 self.supported_once = True
                 self.off_support_ms = 0
+                self.support_tick = self.tick
                 self.release_pos = d.xpos[sim.ball_body].copy()
             elif self.supported_once:
                 self.off_support_ms += 1
@@ -257,6 +271,7 @@ class ThrowEnv(gym.Env):
             effective = action if self.seat == "grip" else action[:3]
             previous = self.prev_action if self.seat == "grip" else self.prev_action[:3]
             reward = -ACTION_RATE_PENALTY * float(np.mean((effective - previous) ** 2))
+            self.last_action = np.clip(action[:3], -1, 1)
             self.prev_action = action
             outcome = self._goal_clear()
         self.step_count += 1
@@ -270,8 +285,10 @@ class ThrowEnv(gym.Env):
         if outcome == "landed":
             if self.release_vel is None or self.release_pos is None:
                 info["outcome"] = "no_release"
-                return self._observation(), reward - 1.0, True, False, info
-            if self.seat == "cup" and self.left_seat is not None:
+                return self._observation(), reward + FAILURE_REWARD, True, False, info
+            launch_ok = (self.left_seat is not None and self.support_tick is not None
+                         and self.support_tick - self.left_seat_tick <= LEFT_SEAT_MAX_MS)
+            if self.seat == "cup" and launch_ok:
                 # Cup: the launch = the ball leaving its seat in the bowl. The last rim graze
                 # (release_pos/vel) flickers with the collision model: the same arc gave 15.9 deg
                 # with the fine cup and 8.0 deg with the coarse one (audit "threshold" witness).
@@ -288,22 +305,42 @@ class ThrowEnv(gym.Env):
                         release_velocity=v.copy())
             if v_ruler[0] <= 0 or landing[0] <= release[0]:
                 info["outcome"] = "backward"
-                return self._observation(), reward - 1.0, True, False, info
+                return self._observation(), reward + FAILURE_REWARD, True, False, info
             if angle < MIN_RELEASE_ANGLE_DEG or flight < MIN_FLIGHT_M:
                 info["outcome"] = "drop"
-                shaping = 0.3 * min(flight / MIN_FLIGHT_M, 1.0) * (angle > 0)
+                # v4 (Neon): smooth in the angle too (v3 had a cliff at 0 deg); max -0.05 < any throw
+                shaping = 0.15 * min(max(angle / MIN_RELEASE_ANGLE_DEG, 0.0), 1.0) * (1 + min(flight / MIN_FLIGHT_M, 1.0))
                 return self._observation(), reward + DROP_REWARD + shaping, True, False, info
-            reward += math.exp(-distance / 0.03) + 0.5 * math.exp(-distance / 0.10)
+            # v4 (Neon): accuracy weighted up, a linear term with a slope over the whole 12 cm range
+            reward += 2.0 * math.exp(-distance / 0.03) + 0.5 * max(0.0, 1.0 - distance / 0.15)
+        elif outcome == "hit_tray":
+            reward += HIT_TRAY_REWARD + self._launch_shaping()
         else:
-            reward -= 1.0
+            reward += FAILURE_REWARD
         return self._observation(), reward, True, False, info
 
+    def _launch_shaping(self):
+        """hit_tray after a forward, upward launch earns up to +0.1 (v4, Neon: v3 made every rim hit
+        -1, worse than dropping short, a moat between drops and throws)."""
+        launch = self.left_seat if self.left_seat is not None else (self.release_pos, self.release_vel)
+        if launch[1] is None:
+            return 0.0
+        v = launch[1]
+        if (self.to_ruler_rot @ v[:2])[0] <= 0:
+            return 0.0
+        angle = math.degrees(math.atan2(v[2], math.hypot(v[0], v[1])))
+        return 0.1 * min(max(angle / MIN_RELEASE_ANGLE_DEG, 0.0), 1.0)
+
     def _observation(self):
+        """18 values (v4): q (6, noisy), lift/elbow/wrist speed x 0.1, goals (3), opened, time,
+        target centred and scaled to [-1, 1] over TARGET_X (v3: (x - 0.3) x 10), last arm action (3)."""
         d = self.data
         noise = self.rng.normal(0, OBS_NOISE_COUNTS * COUNTS_TO_RAD, 6) if self.randomize else 0
         q = d.qpos[:6] + noise
+        centre, half = (TARGET_X[0] + TARGET_X[1]) / 2, (TARGET_X[1] - TARGET_X[0]) / 2
         return np.concatenate([
             q, d.qvel[1:4] * 0.1,
             (self.goal_counts - 2048) / 1000,
-            [float(self.opened), self.step_count / self.steps, (self.target[0] - 0.3) * 10],
+            [float(self.opened), self.step_count / self.steps, (self.target[0] - centre) / half],
+            self.last_action,
         ]).astype(np.float32)
