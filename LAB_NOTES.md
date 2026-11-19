@@ -2,6 +2,24 @@
 
 Prediction first, then result. Newest entry at the top.
 
+## 2026-11-19 — Throw RL run 2 (cup) PRE-REGISTRATION: is the cup worth using? (sim go/no-go)
+
+**Question:** can a target-conditioned PPO policy THROW (leaves ≥ 10° up, flies ≥ 10 cm; pours
+and carry-and-drop do not count, user's choice) the ball from Astra's cup to different distances?
+Env v2 `sim/throw_env.py`, seat "cup" (commits 383f28f, b42eb5e): calibrated mapping, ruler
+frame, only the jaws + cup may touch the ball, mount ≥ 1 cm while in the cup / ≥ 2 cm after,
+release randomization (8 seats with 4 mm jitter, of which 4 seat; jaw/cup friction ×0.6–1.5;
+bouncy contact in half the episodes; acceleration ±5 %; joint friction; obs noise).
+Targets x ∈ (0.24, 0.35) m ruler frame = 17.5–28.5 cm from the base edge (provisional: the cup
+reach sweep found only 6 real throws in 2200 simple controllers, so it could not set a range).
+Training: `experiments/throw/train_modal.py` on Modal, 3 seeds × 10M steps, 30 envs per seed.
+Evaluation: 100 fixed held-out targets (seeds 50000+), deterministic policy, randomized sim.
+
+**Go/no-go (sim only), decided before any result:** GO if, for at least 2 of 3 seeds, in the
+randomized evaluation: ≥ 80 % of episodes land within 3 cm AND the landing-vs-target slope is
+0.8–1.2 (the policy follows the target; RL run 1 had ~0). Otherwise NO-GO for "throwing with the
+cup" (pours stay a fallback). A GO is a sim result only: the real arm still has to confirm it.
+
 ## 2026-11-19 — Fixed-jaw throw cup: sim fit and motion checks
 
 `config.THROW_CUP` drives the print and the opt-in `ThrowSim(cup=True, calibrated=True)` geometry.
