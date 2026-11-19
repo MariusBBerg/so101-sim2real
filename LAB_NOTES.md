@@ -2,6 +2,24 @@
 
 Prediction first, then result. Newest entry at the top.
 
+## 2026-11-19 — Throw F3c RESULT: FAIL (median 19.5 cm vs 26.3; stopped after 4)
+
+Logs `data/throw_f3c/real/throw00-03.json`. **Correction (raw logs unchanged):** throws 2–4 were
+typed as distances from the tray's near side (8.0, 8.5, 8.0), confirmed by the user; + 11.5 cm →
+**19.0, 19.5, 20.0, 19.5** from the base edge, y −0.8 to 0. Median **19.5, 0.0**: 6.8 cm short
+of the forecast (26.3, −1.5). **FAIL.** `f3_score.py` prints the uncorrected numbers.
+Stopped after 4 (user's call; all four within 1 cm of each other).
+Motors 2–4 match the calibrated sim within ~5 counts up to the release (0–400 ms).
+
+**Post hoc:** with the gripper opening and the arm NOT moving, the sim's ball rolls off the jaw and
+lands at **19.3, −0.9**: where the real ball landed. So the real ball leaves the open jaw before
+the swing carries it; the sim's ball sits on the open jaw ~180 ms and is thrown. The 7 cm short
+miss is beyond the pre-registered weaknesses (≤ 4.7 cm), though in their direction.
+**Pattern over F3, F3b, F3c:** servos right every time; the ball during the ~200 ms the gripper is
+opening wrong every time (mount, jaw, open jaw). Next: take the gripper out of the release
+(open first, ball resting stably on the open jaws, arm alone throws), checked first by a
+static test (ball on the open jaw, arm still: does it stay?).
+
 ## 2026-11-19 — Throw F3c PRE-REGISTRATION: the corrected sim (calibrated mapping, ruler aim)
 
 **Changes since F3b** (all found by F3b): sim uses the calibrated mapping for motors 1–5
