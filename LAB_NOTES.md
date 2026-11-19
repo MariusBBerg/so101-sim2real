@@ -2,6 +2,28 @@
 
 Prediction first, then result. Newest entry at the top.
 
+## 2026-11-19 — Throw F3b RESULT: FAIL (both throws at 21.5, −3.5 cm; stopped after 2)
+
+Logs `data/throw_f3b/real/throw00-01.json`. Both landed at **x 21.5, y −3.5 cm** (ruler frame) vs
+the forecast 26.6, −0.9: 5.7 cm off, outside the 3 cm rule. **FAIL.** Throw 2's numbers are inside
+its text note ("21.5 -3.5 but the whole arm is aiming to the right..."), so the scorer counts it as
+not landed; it landed at the same spot. Stopped after 2 (user's call): identical landings, and the
+mechanism visibly differed (user: "lets go downward and shoots backward", no forward flick).
+Servo traces match the sim within 33 counts (motors 2, 3, 4, gripper, 0–400 ms).
+
+**Cause found (own error, post hoc):** the throw sim (`sim/throw_model.counts_to_angles`) maps
+counts → angles with the OLD mapping (`sim/arm.counts_to_sim_angles`), not the stage-3 calibrated
+one (`sim/kinematic_mapping.py`, 4.2 mm). The two differ by pan −16.6°, lift +5.7°, elbow +4.7°,
+wrist +1.2° (old − calibrated): the real gripper's pitch was up to ~10° off the sim's, and the arm
+pointed sideways (the user saw "the whole arm aiming to the right").
+Re-simulated with the calibrated mapping (motors 1–5; the gripper keeps its measured mapping):
+throw B lands at **x 22.1** (real 21.5), y −8.2 (real −3.5). Distance explained to 0.6 cm;
+sideways direction right, size not (pan offset smaller than 16.6°, or the ruler's centre line is
+off the base axis: open). Throw A: 18.3, −10.6, still riding the mount: not explained (the real
+ball bounced). Post hoc, one throw: a lead, not a test.
+**Safety note:** `sim/clearance.py` and the F3 screens also use the old mapping. Margins were
+≥ 15 cm against 5 cm, so no risk was realised; must be fixed before closer motions.
+
 ## 2026-11-19 — Throw F3b PRE-REGISTRATION: a throw where only the jaws touch the ball
 
 **Why:** F3 failed because throw A's sim ball fell onto the camera mount and rode it; the real ball
