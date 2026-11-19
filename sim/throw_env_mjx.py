@@ -309,7 +309,9 @@ class ThrowMJX:
         model = build_plant(cup_collision)
         self.model = model
         self.mx = mjx.put_model(model, impl=impl)
-        if impl == "warp":
+        if impl == "warp":   # overflow flags are still set in data; only Warp's per-tick printf goes
+            self.mx = self.mx.replace(opt=self.mx.opt.replace(
+                _impl=self.mx.opt._impl.replace(warn_overflow=0)))
             self.data0 = mjx.make_data(model, impl="warp", naconmax=naconmax, njmax=njmax)
         else:
             self.data0 = mjx.make_data(self.mx)

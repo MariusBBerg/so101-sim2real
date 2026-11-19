@@ -90,3 +90,19 @@ This section was added by the stage-A session. Results and pre-registration are 
   The solver cap helps (6.3 to 1.0 ms per tick).
 - Modal: `gpu="L4"` alone queued for more than 20 min. The fallback list `["T4", "L4", "A10G"]` started at once on a T4.
   The image uses `jax[cuda12]==0.12.1`, `mujoco-mjx[warp]==4.0.1` and warp-lang 1.18.0. The driver supports CUDA 13.3.
+
+## Stage B1: the throw env (cup, coarse) on MJX (Claude session, 2026-11-19)
+
+Results and pre-registration are in LAB_NOTES ("GPU port stage B1"). No throw policy was trained.
+
+- `sim/throw_env_mjx.py` is `ThrowEnv(seat="cup", randomize=True, cup_collision="coarse")` on MJX, as one env batched with `vmap`.
+  - Seated states come from the CPU (`cpu_constants`).
+  - The physics keeps only ball vs jaws/cup and the shoulder self-contacts (222 candidate pairs, max 12 per condim).
+  - Ball contacts and the mount distance are geometric and exact: closed form for primitives, convex hulls for meshes.
+    They match the CPU on 98k ticks.
+- Harness: `experiments/gpu/throw_search.py` (CPU search, `notes/gpu_throw_episodes.json`), `throw_equivalence.py` (yardstick, reference, geometry, MJX replay, score), `throw_gpu.py` (benchmark, profile), `modal_throw.py`.
+  The modal CLI's Python has no JAX, so first run `.venv/bin/python -m experiments.gpu.throw_gpu constants`.
+- Warp needs `naconmax` ≥ the broadphase candidate pairs × envs. 32/env overflowed silently in the outcomes; now 256/env.
+  Turn off `opt._impl.warn_overflow`: the printf halves the speed.
+- Speed (T4): 3.6k env steps/s at 1,024 envs. The bookkeeping costs 6× the physics. Next optimisation: the clearance points (73k) and hull triangles (13k).
+- CPU Newton with this model is not a useful reference: most episodes end "recaught".

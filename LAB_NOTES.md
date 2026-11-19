@@ -2,7 +2,7 @@
 
 Prediction first, then result. Newest entry at the top.
 
-## 2026-11-19 — GPU port stage B1: throw env (cup, coarse) on MJX — PRE-REGISTRATION
+## 2026-11-19 — GPU port stage B1: throw env (cup, coarse) on MJX — pre-registration + RESULT: FAIL on one item (launch angle)
 
 **Question:** does `sim/throw_env_mjx.py` (MJX, Newton; ThrowEnv v3, seat cup, coarse cup) behave
 like the CPU env (`sim/throw_env.py`, PGS, coarse cup) closely enough to train throw policies on
@@ -44,6 +44,49 @@ Newton -> MJX -> Warp the differences start; no tuning to force agreement.
 thresholds. Warp float32: passes, somewhat larger differences than MJX-JAX. CPU Newton: further
 from PGS than MJX is (dev episode 970007). Also measured, no rule: mount-distance error and contact
 mismatches per tick on CPU trajectories; Warp speed at 256 and 1,024 envs with buffer overflows.
+
+**Result (292 episodes; `outputs/gpu_throw_equivalence.json`).** Rule items 1, 2 and 4 pass on both
+backends; item 3 fails on its launch-angle part, so **by the rule: FAIL**.
+
+| vs CPU PGS | 1 outcomes differ | 2 search throws lost / gained | 3 landing med / max | angle med | flight med | 4 safety same |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| MJX-JAX float64 | 10 (3.4 %) | 3/25 / 0 | 1.17 / 17.1 mm | **0.63°** | 0.89 mm | 39/43 |
+| Warp float32 (T4) | 7 (2.4 %) | 4/25 / 0 | 0.80 / 21.9 mm | **0.40°** | 0.60 mm | 41/43 |
+| bound | ≤ 8 % | ≤ 4 / ≤ 4 | ≤ 1.35 / 26 mm | ≤ 0.39° | ≤ 1.1 mm | ≥ 90 % |
+| CPU Newton (no rule) | 165 (57 %) | 18/25 / 0 | 7.9 / 24 mm | 2.3° | 5.3 mm | 15/43 |
+
+Witnesses: 25/25 same outcome on both, 20/20 real throws kept, landing ≤ 1.4 mm (JAX). Trajectories
+before the last step: median max arm difference 0.011 / 0.007 counts, ball 0.23 / 0.14 mm; ball
+position at the launch (leaving the seat) median 1.1 / 0.7 mm. The angle differences have no bias
+(JAX: signed median −0.17°, 45 % positive) but a tail (p90 3.6°); every CPU real throw leaves at
+≥ 13.4°, so no 10° verdict flipped. Geometry on 98,143 CPU ticks (142 episodes): 0 contact mismatches
+(support, cup, other arm part, table), mount distance equal to `mj_geomDistance` to 1e-13 m (never
+more clearance, never stricter, 0 margin decisions flipped).
+*Disagreements (descriptive, post hoc):* JAX and Warp disagree mostly on different episodes (4 of
+13 shared). Every one that is in the yardstick also changes outcome in the CPU itself under the
+randomization, usually to the outcome the GPU gave (e.g. 911747: all 9 CPU variants give
+tray_clearance, as both GPU backends do).
+*Chain:* CPU Newton is not a middle step. It turns most episodes into "recaught": the ball loses and
+regains cup contact. MJX's Newton tracks CPU PGS far better than CPU Newton does, so the solver name
+explains nothing here. Not investigated further.
+**Predictions:** MJX passes, landing ~0.5 mm, 3-6 % flips: wrong on the angle and landing (1.17 mm),
+right on flips (3.4 %). Warp somewhat worse than MJX-JAX: wrong, it was closer. CPU Newton further
+than MJX: right.
+**Own errors found on the way:** the first Warp run had `naconmax` = 32/env. Warp also stores the
+broadphase pairs there (222 candidate pairs per env), so it overflowed in most worlds and dropped
+contacts (543 "recaught" of 3,489 episodes). Fixed: 256/env, njmax 384. Warp's per-tick printf of
+"line search limit" warnings cost about half the step time; it is now switched off (the overflow
+flags are still read).
+**Speed (Warp, T4, prints off):** 2,308 env steps/s at 256 envs, 3,557 at 1,024 (the bare plant
+alone: 9,300 and 27,000). My geometric bookkeeping dominates: 73k clearance points ~140 ms and 13k
+hull triangles ~95 ms per 1,024-env step, vs 38 ms of physics. Buffers at 1,024: no broadphase /
+contact / nefc overflow (max 42 rows of 384); line-search (all worlds) and solver iteration limits
+(~6 %) are reached, as in stage A. Modal cost of B1 ≈ $0.4 (≈ 35 T4-minutes, from wall times).
+**Decision (proposed, for the user):** the miss is on the most sensitive intermediate number, and
+it is within the randomization's own effect (jaw 0.77°, joint 1.1°, accel 3.2°, bounce 5.4°). The
+landing and the outcomes pass. My recommendation: train B2 on Warp after one fix, and keep the
+fine-cup CPU evaluation as the gate. The fix is making the clearance/triangle checks cheaper
+(exactly equivalent, aim ≥ 10k steps/s at 1,024). Not a contact-modelling problem for Astra.
 
 ## 2026-11-19 — GPU port: real-arm reach check RESULT: PASS (gpu 19/20, b 18/20)
 

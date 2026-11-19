@@ -100,6 +100,68 @@ def benchmark(impl, batch_sizes, constants, seconds=30):
     return out
 
 
+def profile(impl, n, constants, reps=5):
+    """Time per control step at n envs: (a) the bare plant (mjx.step x 33, no servo, no checks),
+    (b) the plant with the servo and drag (the env's tick without bookkeeping), (c) the full step."""
+    from mujoco import mjx
+
+    from sim.throw_env_mjx import PHYSICS_PER_CONTROL
+    env = make_env(impl, n, constants)
+    key = jax.random.PRNGKey(1)
+    state, _ = jax.jit(jax.vmap(env.reset))(jax.random.split(key, n))
+    actions = jnp.zeros((n, 4))
+
+    def bare(data):
+        return jax.lax.scan(lambda d, _: (mjx.step(env.mx, d), None), data, None, PHYSICS_PER_CONTROL)[0]
+
+    def plant(state):
+        episode = state.episode
+        model = env.episode_model(episode)
+        cfg = env.servo_config
+
+        def tick(carry, _):
+            data, servo_state = carry
+            kin = mjx.kinematics(env.mx, data)
+            friction = jax.numpy.zeros(env.model.nv).at[:6].set(
+                jax.numpy.ones(6) * 0.0 + env.gravity_bias(kin) * 0.0 + 0.1)
+            servo_state, torque = __import__("sim.servo_v2_jax", fromlist=["x"]).torque(
+                cfg, servo_state, state.command, data.qpos[:6], data.qvel[:6], 32)
+            data = mjx.step(model.replace(dof_frictionloss=friction), data.replace(ctrl=torque))
+            return (data, servo_state), None
+        return jax.lax.scan(tick, (state.data, state.servo), None, PHYSICS_PER_CONTROL)[0][0]
+
+    out = {}
+    for name, fn, arg in (("bare", jax.jit(jax.vmap(bare)), state.data),
+                          ("plant", jax.jit(jax.vmap(plant)), state),
+                          ("full", jax.jit(jax.vmap(env.step)), None)):
+        call = (lambda: fn(state, actions, jax.random.split(key, n))) if arg is None else (lambda: fn(arg))
+        jax.block_until_ready(call())
+        t0 = time.time()
+        for _ in range(reps):
+            jax.block_until_ready(call())
+        out[name] = round((time.time() - t0) / reps * 1000, 1)
+    out["env_steps_per_s_full"] = round(n / (out["full"] / 1000))
+    # Cost split (timing only, results wrong): without the mesh triangles / without the clearance.
+    import types
+    real_mesh, real_clear = env.distance._mesh, env.arm_clear
+    for name in ("no_mesh_triangles", "no_clearance"):
+        env.distance._mesh = real_mesh
+        env.arm_clear = real_clear
+        if name == "no_mesh_triangles":
+            env.distance._mesh = lambda local: jnp.zeros(len(env.distance.mesh_idx), local.dtype) + local[:, 0]
+        else:
+            env.arm_clear = lambda kin: (jnp.zeros((), jnp.int32), kin.geom_xpos[0, 2], kin.geom_xpos[0, 2])
+        fn = jax.jit(jax.vmap(env.step))
+        jax.block_until_ready(fn(state, actions, jax.random.split(key, n)))
+        t0 = time.time()
+        for _ in range(reps):
+            jax.block_until_ready(fn(state, actions, jax.random.split(key, n)))
+        out[name] = round((time.time() - t0) / reps * 1000, 1)
+    env.distance._mesh, env.arm_clear = real_mesh, real_clear
+    print(n, "ms per control step:", out, flush=True)
+    return out
+
+
 def main():
     import pickle
     import sys

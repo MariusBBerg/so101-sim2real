@@ -47,6 +47,13 @@ def bench_remote(sizes: list, constants: bytes) -> dict:
     return benchmark("warp", sizes, pickle.loads(constants))
 
 
+@app.function(gpu=GPU, timeout=1800)
+def profile_remote(sizes: list, constants: bytes) -> dict:
+    _setup()
+    from experiments.gpu.throw_gpu import profile
+    return {n: profile("warp", n, pickle.loads(constants)) for n in sizes}
+
+
 @app.function(gpu=GPU, timeout=3600)
 def replay_remote(episodes: bytes, constants: bytes) -> bytes:
     """Warp (float32) rollouts of the equivalence episodes; returns pickled records."""
@@ -72,6 +79,11 @@ def bench(sizes: str = "256,1024"):
     result = bench_remote.remote([int(s) for s in sizes.split(",")], _constants())
     print(json.dumps(result, indent=2))
     (REPO / "outputs" / "gpu_throw_bench_warp.json").write_text(json.dumps(result, indent=2))
+
+
+@app.local_entrypoint()
+def prof(sizes: str = "256,1024"):
+    print(json.dumps(profile_remote.remote([int(s) for s in sizes.split(",")], _constants()), indent=2))
 
 
 @app.local_entrypoint()
