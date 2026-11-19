@@ -1,0 +1,83 @@
+"""GPU port stage B1 on Modal: the MJX throw env (sim/throw_env_mjx.py) with Warp. No training.
+
+App "so101-gpu" (stage A's). Run from the repo root:
+    modal run experiments/gpu/modal_throw.py::bench          # env steps/s at 256 and 1024 envs, buffers
+    modal run experiments/gpu/modal_throw.py::equivalence    # Warp replay of the equivalence episodes
+The CPU side (constants, reference episodes) is computed locally and sent along: the CPU env needs
+modules (so101/, data/) that the image does not have. Scoring is local:
+    .venv/bin/python -m experiments.gpu.throw_equivalence score
+"""
+
+import json
+import pathlib
+import pickle
+
+import modal
+
+REMOTE = "/root/robotics"
+REPO = pathlib.Path(__file__).resolve().parents[2] if modal.is_local() else pathlib.Path(REMOTE)
+GPU = ["T4", "L4", "A10G"]   # first available (stage A: L4 alone queued > 20 min)
+
+image = (
+    modal.Image.debian_slim(python_version="3.12")
+    .pip_install("jax[cuda12]==0.12.1", "mujoco==4.0.1", "mujoco-mjx[warp]==4.0.1",
+                 "numpy==2.2.6", "scipy==1.18.1")
+    .add_local_file(REPO / "config.py", f"{REMOTE}/config.py")
+    .add_local_dir(REPO / "sim", f"{REMOTE}/sim", ignore=["**/__pycache__"])
+    .add_local_dir(REPO / "experiments" / "gpu", f"{REMOTE}/experiments/gpu", ignore=["**/__pycache__"])
+    .add_local_file(REPO / "experiments" / "__init__.py", f"{REMOTE}/experiments/__init__.py")
+    .add_local_file(REPO / "hardware" / "throw_cup" / "geometry.py", f"{REMOTE}/hardware/throw_cup/geometry.py")
+    .add_local_dir(REPO / "calibration", f"{REMOTE}/calibration")
+)
+app = modal.App("so101-gpu", image=image)
+
+
+def _setup():
+    import os
+    import sys
+    os.chdir(REMOTE)
+    sys.path.insert(0, REMOTE)
+
+
+@app.function(gpu=GPU, timeout=1800)
+def bench_remote(sizes: list, constants: bytes) -> dict:
+    _setup()
+    from experiments.gpu.throw_gpu import benchmark
+    return benchmark("warp", sizes, pickle.loads(constants))
+
+
+@app.function(gpu=GPU, timeout=3600)
+def replay_remote(episodes: bytes, constants: bytes) -> bytes:
+    """Warp (float32) rollouts of the equivalence episodes; returns pickled records."""
+    _setup()
+    import jax
+    from experiments.gpu.throw_equivalence import mjx_rollouts
+    from experiments.gpu.throw_gpu import make_env
+    episodes = pickle.loads(episodes)
+    print("devices", jax.devices(), flush=True)
+    chunk = 128
+    env = make_env("warp", chunk, pickle.loads(constants))
+    return pickle.dumps(mjx_rollouts(env, episodes, chunk=chunk))
+
+
+def _constants():
+    from sim.throw_env_mjx import cpu_constants
+    return pickle.dumps(cpu_constants())
+
+
+@app.local_entrypoint()
+def bench(sizes: str = "256,1024"):
+    result = bench_remote.remote([int(s) for s in sizes.split(",")], _constants())
+    print(json.dumps(result, indent=2))
+    (REPO / "outputs" / "gpu_throw_bench_warp.json").write_text(json.dumps(result, indent=2))
+
+
+@app.local_entrypoint()
+def equivalence():
+    from experiments.gpu.throw_equivalence import REFERENCE
+    rows = pickle.loads(REFERENCE.read_bytes())
+    light = [{"draw": r["pgs"]["draw"], "all_actions": r["pgs"]["all_actions"]} for r in rows]
+    out = replay_remote.remote(pickle.dumps(light), _constants())
+    path = REPO / "outputs" / "gpu_throw_warp_float32.pkl"
+    path.write_bytes(out)
+    print(f"Wrote {path}; score with: .venv/bin/python -m experiments.gpu.throw_equivalence score")

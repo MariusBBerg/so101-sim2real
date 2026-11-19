@@ -280,3 +280,7 @@ GPU_REACH_LOCAL_STEPS = 16_384        # one update: local smoke test with impl="
 GPU_WARP_CONTACTS_PER_ENV = 64        # Warp contact buffer per env (naconmax = this x envs)
 GPU_WARP_NJMAX = 128                  # Warp constraint rows per env
 GPU_POLICY_DIR = POLICY_DIR / "gpu_reach"  # GPU-trained policies (seed<N>.npz) + results
+
+# GPU port, stage B1: the throw env (cup, coarse) on MJX (sim/throw_env_mjx.py, experiments/gpu/throw_*.py).
+GPU_THROW_WARP_CONTACTS_PER_ENV = 32  # Warp contact buffer per env (naconmax = this x envs); CPU max 8 ball contacts
+GPU_THROW_WARP_NJMAX = 192            # Warp constraint rows per env (elliptic condim 6: 6 rows per contact)

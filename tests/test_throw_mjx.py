@@ -1,0 +1,123 @@
+"""GPU port stage B1: the MJX throw env (sim/throw_env_mjx.py) against the CPU throw env.
+
+Fast: constants copied from sim/throw_env.py; command mapping, gravity load, clearance, tray rim and
+the geometric ball distances against the CPU functions on random poses.
+Slow (-m slow): short closed episodes against the CPU env (dev seeds, not the pre-registered set).
+"""
+
+import warnings
+
+import mujoco
+import numpy as np
+import pytest
+
+jax = pytest.importorskip("jax")
+pytest.importorskip("mujoco.mjx")
+import jax.numpy as jnp
+from mujoco import mjx
+
+warnings.filterwarnings("ignore", message=".*coplanar face.*")
+
+
+@pytest.fixture(scope="module", autouse=True)
+def double_precision():
+    with jax.enable_x64():
+        yield
+
+
+@pytest.fixture(scope="module")
+def cpu():
+    from sim.throw_env import ThrowEnv
+    return ThrowEnv(seat="cup", randomize=True, cup_collision="coarse")
+
+
+@pytest.fixture(scope="module")
+def env():
+    from sim.throw_env_mjx import ThrowMJX, cpu_constants
+    return ThrowMJX("jax", constants=cpu_constants())
+
+
+def test_constants_match_cpu_env(cpu):
+    import sim.throw_env as t
+    import sim.throw_env_mjx as g
+    for name in ("CONTROL_HZ", "PHYSICS_PER_CONTROL", "FLIGHT_STEPS", "MAX_DELTA_COUNTS", "TARGET_X",
+                 "RAND_JAW_FRICTION", "RAND_ACCELERATION", "RAND_JOINT_FRICTION", "RAND_BOUNCE_P",
+                 "OBS_NOISE_COUNTS", "ACTION_RATE_PENALTY", "RELEASE_MS", "MIN_RELEASE_ANGLE_DEG",
+                 "MIN_FLIGHT_M", "DROP_REWARD", "MOUNT_MARGIN_M", "MOUNT_MARGIN_IN_CUP_M",
+                 "SEATED_RADIUS_M", "CHECK_EVERY"):
+        assert getattr(g, name) == getattr(t, name), name
+    from sim.throw_sim import BOUNCE_DAMPRATIO, OPEN_GOAL_COUNT, P_GAIN
+    assert (g.BOUNCE_DAMPRATIO, g.OPEN_GOAL_COUNT, g.P_GAIN) == (BOUNCE_DAMPRATIO, OPEN_GOAL_COUNT, P_GAIN)
+    assert g.CONTROL_STEPS == cpu.steps and g.GRAVITY_Z == t.GRAVITY[2]
+
+
+def test_command_gravity_clearance_rim(env, cpu):
+    from sim.throw_env import ARM
+    from sim.throw_frame import to_ruler
+    from sim.throw_model import counts_to_angles
+    from sim.throw_tray import gripper_lowest, rim_clearance
+    m, d = cpu.model, cpu.data
+    kin = jax.jit(lambda q: mjx.kinematics(env.mx, env.data0.replace(qpos=q)))
+    grav = jax.jit(lambda q: env.gravity_bias(kin(q)))
+    clear = jax.jit(lambda q: env.arm_clear(kin(q)))
+    rng = np.random.default_rng(1)
+    bias = np.empty(m.nv)
+    for _ in range(40):
+        goal = rng.uniform(cpu.low, cpu.high)
+        pose = {**cpu.start, **{k: int(round(x)) for k, x in zip(ARM, goal)}, 6: 3200}
+        assert np.abs(counts_to_angles(pose, calibrated=True) - np.asarray(env.arm_command(jnp.asarray(goal)))).max() < 1e-12
+        d.qpos[:] = cpu.seated[0].qpos
+        d.qpos[1:4] += rng.uniform(-0.8, 0.8, 3)
+        d.qvel[:] = 0
+        mujoco.mj_forward(m, d)
+        mujoco.mj_rne(m, d, 0, bias)
+        assert np.abs(np.asarray(grav(jnp.asarray(d.qpos))) - bias[:6]).max() < 1e-12
+        _, low, over = clear(jnp.asarray(d.qpos))
+        lo_ref, over_ref = gripper_lowest(cpu.sim.clearance, d)
+        assert abs(float(low) - lo_ref) < 1e-12
+        assert float(over) == over_ref or abs(float(over) - over_ref) < 1e-12
+        ball = rng.uniform([0.1, -0.15, 0.0], [0.5, 0.15, 0.12])
+        x, y = to_ruler(ball[:2])
+        assert abs(float(env.rim_clearance(jnp.asarray(ball))) - rim_clearance(x, y, ball[2])) < 1e-12
+
+
+def test_ball_distances_match_mj_geomDistance(env, cpu):
+    """Exact sphere-geom distances; meshes as convex hulls. Never more than MuJoCo's distance, and
+    at most 0.5 mm less (MuJoCo's convex solver stops at a tolerance)."""
+    m, d = cpu.model, cpu.data
+    kin = jax.jit(lambda q: mjx.kinematics(env.mx, env.data0.replace(qpos=q)))
+    dist = jax.jit(lambda q, p: env.distance(kin(q), p, 0.02))
+    geoms = env.distance.geoms
+    rng = np.random.default_rng(2)
+    fromto = np.zeros(6)
+    errors = []
+    for _ in range(60):
+        d.qpos[:] = cpu.seated[0].qpos
+        d.qpos[1:4] += rng.uniform(-0.8, 0.8, 3)
+        mujoco.mj_forward(m, d)
+        g = geoms[rng.integers(len(geoms))]
+        d.qpos[cpu.sim.ball_q:cpu.sim.ball_q + 3] = d.geom_xpos[g] + rng.normal(0, 0.03, 3)
+        mujoco.mj_forward(m, d)
+        ref = np.array([mujoco.mj_geomDistance(m, d, int(x), cpu.sim.ball_geom, 0.5, fromto) for x in geoms])
+        got = np.asarray(dist(jnp.asarray(d.qpos), jnp.asarray(d.xpos[cpu.sim.ball_body])))
+        near = ref < 0.05
+        errors.append((got - ref)[near])
+    errors = np.concatenate(errors)
+    assert errors.max() < 1e-6 and errors.min() > -5e-4
+
+
+@pytest.mark.slow
+def test_short_episodes_match_cpu(env, cpu):
+    """Dev seeds (970000+, used while building the env): same outcome and outcome tick, arm within
+    0.1 count and ball within 1 mm before the last step."""
+    from experiments.gpu.throw_equivalence import cpu_episode, mjx_rollouts
+    from experiments.gpu.throw_search import actions, controller
+    records = []
+    for seed in (970_000, 970_002, 970_005, 970_009):
+        a, b, switch = controller(seed, cpu.steps)
+        records.append(cpu_episode(cpu, seed, actions(a, b, switch, 82)))
+    for ref, got in zip(records, mjx_rollouts(env, records)):
+        assert got["outcome"] == ref["outcome"] and got["outcome_tick"] == ref["outcome_tick"]
+        n = ref["steps"] - 1
+        assert np.abs(got["qpos"][:n, :6] - ref["qpos"][:n, :6]).max() < 0.1 * 2 * np.pi / 4096
+        assert np.linalg.norm(got["qpos"][:n, 6:9] - ref["qpos"][:n, 6:9], axis=1).max() < 1e-3
