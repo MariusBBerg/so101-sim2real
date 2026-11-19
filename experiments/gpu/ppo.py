@@ -165,7 +165,11 @@ def make_train(env, n_envs, n_steps):
     step = jax.vmap(env.step)
 
     def where_done(done, new, old):
+        # Warp's Data holds some buffers shared by all worlds (contacts, constraint pools; no
+        # env dimension). They are recomputed every tick, so keep the old ones.
         def pick(n, o):
+            if n.ndim == 0 or n.shape[0] != done.shape[0]:
+                return o
             mask = done.reshape(done.shape + (1,) * (n.ndim - 1))
             return jnp.where(mask, n, o)
         return jax.tree.map(pick, new, old)
