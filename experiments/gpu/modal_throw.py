@@ -219,3 +219,37 @@ def train(steps: int = 30_000_000, seeds: str = "0,1,2", warm: str = ""):
     print(f"Run {run}: seeds {seed_list}, {steps:,} steps each, GPU {GPU_B2}, warm start {bool(warm)}")
     kwargs = {"run": run, "steps": steps, "constants": _constants(), "params0": params0}
     print(json.dumps(dict(zip(seed_list, train_remote.map(seed_list, kwargs=kwargs))), indent=2, default=float))
+
+
+@app.function(gpu=GPU_B2, timeout=1800)
+def eval_gpu_remote(policies: dict, episodes: list, constants: bytes) -> dict:
+    _setup()
+    import io
+    import numpy as np
+    from experiments.gpu.eval_throw_cpu import criteria
+    from experiments.gpu.throw_gpu import make_env
+    from experiments.gpu.train_throw_gpu import evaluate_gpu
+    env = make_env("warp", len(episodes), pickle.loads(constants))
+    out = {}
+    for seed, blob in policies.items():
+        arrays = np.load(io.BytesIO(blob))
+        params = {"pi": [], "log_std": arrays["log_std"]}
+        i = 0
+        while f"pi_w{i}" in arrays:
+            params["pi"].append({"w": arrays[f"pi_w{i}"], "b": arrays[f"pi_b{i}"]})
+            i += 1
+        rows = evaluate_gpu(env, params, [tuple(e) for e in episodes])
+        out[seed] = {"criteria": criteria(rows), "episodes": rows}
+    return out
+
+
+@app.local_entrypoint()
+def eval_gpu(seeds: str = "0,1,2"):
+    """The gate targets in the GPU env (description; the gate itself is eval_throw_cpu on the CPU)."""
+    policy_dir = REPO / "policies" / "gpu_throw"
+    episodes = json.loads((REPO / "notes" / "gpu_throw_gate_targets.json").read_text())["episodes"]
+    policies = {s: (policy_dir / f"seed{s}.npz").read_bytes() for s in seeds.split(",")}
+    out = eval_gpu_remote.remote(policies, episodes, _constants())
+    for seed, r in out.items():
+        print(seed, json.dumps({k: v for k, v in r["criteria"].items() if k != "bins"}, default=float))
+    (policy_dir / "gpu_env_eval.json").write_text(json.dumps(out, indent=1, default=float))
