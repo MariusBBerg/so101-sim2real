@@ -265,3 +265,14 @@ THROW_JAW_POSE = {1: 1381, 2: 1168, 3: 2507, 4: 2800, 5: 2048, 6: 3100}
 # Wrist count and ball-centre depth (mm from the distal end along the finger).
 THROW_JAW_CONDITIONS = {"A": (2700, 30), "B": (2946, 30), "H": (2800, 20)}
 THROW_JAW_DIR = ROOT / "data" / "throw_jaw"
+
+# GPU port, stage A: the reach env on MJX (sim/reach_env_mjx.py, experiments/gpu/, notes/gpu_port.md).
+# PPO = SB3 defaults (experiments/gpu/ppo.py); same 16,384 samples per update as 8 envs x 2048 steps.
+GPU_REACH_SEEDS = (0, 1, 2)
+GPU_REACH_STEPS = 3_000_000           # per seed, as TRAIN_STEPS
+GPU_REACH_ENVS = 256                  # parallel envs on the GPU
+GPU_REACH_ROLLOUT = 64                # steps per env per update (episodes are 60 steps)
+GPU_REACH_LOCAL_STEPS = 16_384        # one update: local smoke test with impl="jax" on the Mac
+GPU_WARP_CONTACTS_PER_ENV = 64        # Warp contact buffer per env (naconmax = this x envs)
+GPU_WARP_NJMAX = 128                  # Warp constraint rows per env
+GPU_POLICY_DIR = POLICY_DIR / "gpu_reach"  # GPU-trained policies (seed<N>.npz) + results

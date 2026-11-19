@@ -17,3 +17,8 @@ dependencies = [
 
 [dependency-groups]
 dev = ["pytest"]
+
+[tool.pytest.ini_options]
+# The MJX tests take minutes. Default run skips them; run them with:  pytest -q -m slow
+markers = ["slow: MJX replays and the GPU reach-env equivalence (minutes on CPU)"]
+addopts = "-m 'not slow'"

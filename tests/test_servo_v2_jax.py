@@ -200,6 +200,7 @@ def max_counts(first, second):
     return float(np.max(np.abs(first - second)) / COUNTS_TO_RAD)
 
 
+@pytest.mark.slow
 def test_closed_loop_cpu_plant(replay, pgs_trajectory):
     difference = max_counts(cpu_trajectory(replay, use_jax=True), pgs_trajectory)
     print(f"{replay[0]} CPU plant controller parity: {difference:.6g} counts")
@@ -248,6 +249,7 @@ def mjx_interval(mjx_plant):
     return roll
 
 
+@pytest.mark.slow
 def test_closed_loop_mjx_report(replay, pgs_trajectory, mjx_plant, mjx_interval):
     mjx, _, model = mjx_plant
     folder, start, previous_goal, intervals = replay
