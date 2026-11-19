@@ -3,6 +3,35 @@
 Active project plan (roadmap stage 4/5 in `STRATEGY.md`). Results go in `LAB_NOTES.md`; code in
 `experiments/throw/`.
 
+## Status and next steps (2026-11-19 evening) — START HERE in a new session
+
+Where we are (details: LAB_NOTES, newest entries first):
+- Bare-gripper throws failed on the real arm 3× (F3, F3b, F3c): the sim got the ball on the jaw wrong.
+  Fix: Astra's printed **cup** on the fixed jaw (`hardware/throw_cup/`, STL + same parameters in the
+  sim, `ThrowSim(cup=True)`); the ball rests in it and the arm alone throws.
+- Env v4 (`sim/throw_env.py`, seat "cup"): calibrated mapping, ruler frame (pan 1381 = straight),
+  the moved flour tray (walls 19–42 cm from the base edge, handle from 14.5 cm, rim 6 cm, assumed
+  solid: conservative), all audit rules (Astra, Neon). GPU port: `sim/throw_env_mjx.py` (Warp,
+  ~10k steps/s on an A10G, `experiments/gpu/`).
+- **GPU-trained throw policies: GO in sim** (LAB_NOTES "stage B2 RESULT"): 3/3 seeds, 300/300 within
+  3 cm over 27–39 cm in the CPU fine-cup env. Policies: `policies/gpu_throw/seed{0,1,2}.npz`
+  (numpy forward pass, `experiments/gpu/numpy_policy.py`; 3 actions, pad a 0 for the env's 4th).
+- Reaching on the GPU transferred to the real arm (19/20 within 1 cm).
+
+Next, in order:
+1. User prints the cup (~10 g PLA), zip-ties it on (thick end toward the wrist). Check the fit
+   and that the moving jaw stays clear; the gripper must never close fully with the cup on.
+2. Real-arm script for the RL throw policy (not written yet): like `experiments/reach_real.py`
+   (30 Hz closed loop, the 18-value v4 observation from real readings), safety per CLAUDE.md
+   (table + tray with handle + camera mount, screened per step), gripper held open at 3200,
+   tray in place. Pre-register first: targets, number of throws, a pass rule (landing within
+   N cm by ruler; the sim says ±1 cm, earlier real throws missed by up to 7 cm).
+3. Static check first (does the ball rest in the printed cup at the start pose?), then a few throws.
+4. Later (user's roadmap): a cup as the target (small target, bounce: fill it with rice), targets
+   to the side via pan; then a camera that locates the target (camera -> coordinates -> the same
+   policy; pixels-in-the-policy later); then pickup (first from a fixed place, pressing the ball
+   into the cup with the moving jaw).
+
 ## Why this task
 
 - **It is where the measured sim should matter most.** A throw is one fast motion with no
