@@ -2,6 +2,34 @@
 
 Prediction first, then result. Newest entry at the top.
 
+## 2026-11-19 — Throw env v3: Astra's audit fixed; the tray now blocks most cup throws
+
+Astra's audit (`notes/throw_env_audit.md`, commit eb1bcf6) listed 12 defects as strict xfail
+tests. All 12 now pass (markers removed; they guard against regressions). Env v3
+(`sim/throw_env.py`, new `sim/throw_tray.py`): the tray exists (ball vs its four walls; gripper
+≥ rim + 5 cm over it, in the actual AND the commanded goal pose); throws must go forward; release
+latched (recontact = "recaught"); mount margin every tick, the in-cup margin only while seated;
+goals inside the calibrated range AND the model's joint stops; the cup's dummy action is not
+penalized; per-joint friction randomization; target drawn first (paired across modes) and
+settable via reset options; Gymnasium seeding; evaluation honours truncation and reports
+coverage per target bin.
+**Launch definition (cup):** the release-angle test now uses the moment the ball leaves its seat
+in the bowl. With the last rim graze (v2), the same arc gave 15.9° fine vs 8.0° coarse (landings
+1.5 mm apart: a timing artefact of contact flicker); now 18.4° vs 18.6°, flight 10.8 vs 10.9 cm.
+**Tests changed (with reasons in their docstrings):** the audit's 26 cm "short" throw is now
+`tray_clearance` (only legal while the tray was missing); my old grip test throw now hits the tray
+(no constant grip throw lands cleanly any more: replaced by the cup "threshold" witness); throw A's
+start now ends "recaught" (still a failure). Astra's fine-vs-coarse randomized test replays
+different episodes under v3's draws: all drops/failures, rest ≤ 1 mm, drop landings median 2.2,
+max 6.6 mm, 2/20 differ in failure type; requirement sharpened to same throw/non-throw verdict,
+5 mm for real throws, 1 cm for drops. Evaluate any coarse-trained policy in the fine cup.
+**Reach sweep v3 (cup, fine, tray at its measured place, 3300 two-phase controllers):** 7 real
+throws, 2 clean tray hits (27.5–29.5 cm from the edge): no target range (correct refusal).
+Outcomes: tray_clearance 1388, near_mount 1164, clearance 571, hit_tray 53, drop 52.
+The cup start pose already sits ~15 cm above the tray's near end; nearly every swing takes the
+gripper below rim + 5 cm there. Before the tray existed in the sim this was invisible.
+Next: choose the tray position (and/or the start pose) in sim, then the next RL run (GPU).
+
 ## 2026-11-19 — Throw RL run 2 (cup) RESULT: stopped at ~5M; real throws, but the targets were unreachable (own error)
 
 Modal run `run_20261119_124419` (volume so101-throw), seed 0 only. ep_rew_mean −0.574 (1M),

@@ -1,4 +1,6 @@
-"""Offline contract checks. Strict xfails document defects at audit revision 441ce9b."""
+"""Offline contract checks from Astra's audit (revision 441ce9b). The 12 defects it documented as
+strict xfails were fixed in env v3 (2026-11-19, Claude); the markers were removed so they now
+guard against regressions."""
 from types import SimpleNamespace
 from unittest.mock import patch
 
@@ -41,14 +43,12 @@ def test_mapping_and_frame(seat):
 
 
 def test_forward_throw_shorter_than_run2_floor(fine):
+    """The audit's 26 cm "short" throw (v2: landed) passes the gripper < rim + 5 cm over the
+    tray. Env v3 models the tray, so it is no longer a legal throw at this tray position."""
     info, gap = replay(fine, "short")
-    assert info["outcome"] == "landed"
-    assert info["flight_m"] >= 0.10 and info["release_angle_deg"] >= 10
-    assert (info["landing"][0] - config.THROW_F3_EDGE_X) < 0.27
-    assert gap > 0
+    assert info["outcome"] == "tray_clearance"
 
 
-@pytest.mark.xfail(strict=True, raises=AssertionError, reason="matched landings cross the 10-degree decision boundary")
 def test_coarse_matches_fine_throw_class(fine, coarse):
     f, _ = replay(fine, "threshold")
     c, _ = replay(coarse, "threshold")
@@ -56,13 +56,11 @@ def test_coarse_matches_fine_throw_class(fine, coarse):
     assert f["outcome"] == c["outcome"]
 
 
-@pytest.mark.xfail(strict=True, raises=AssertionError, reason="the landing plane has no tray walls")
 def test_scored_flight_clears_the_rim(fine):
     info, gap = replay(fine, "rim")
     assert info["outcome"] != "landed" or gap >= 0
 
 
-@pytest.mark.xfail(strict=True, raises=AssertionError, reason="the floor check ignores tray height")
 def test_live_arm_clears_the_tray(fine):
     fine.reset(seed=0)
     for _ in range(14):
@@ -72,7 +70,6 @@ def test_live_arm_clears_the_tray(fine):
     assert end or cut or over_tray(fine) >= config.THROW_F3_TRAY_RIM_M + config.MIN_CLEARANCE_M
 
 
-@pytest.mark.xfail(strict=True, raises=AssertionError, reason="real encoder limits map outside XML stops")
 def test_goal_box_inside_model_limits(fine):
     for bound in (fine.low, fine.high):
         angle = counts_to_angles({**fine.start, **dict(zip(ARM, bound))}, calibrated=True)[1:4]
@@ -80,7 +77,6 @@ def test_goal_box_inside_model_limits(fine):
         assert np.all((lo <= angle) & (angle <= hi))
 
 
-@pytest.mark.xfail(strict=True, raises=AssertionError, reason="cup jaw channel changes reward with identical physics")
 def test_cup_reward_ignores_dummy_action(fine):
     rewards = []
     for signal in (0, 1):
@@ -90,7 +86,6 @@ def test_cup_reward_ignores_dummy_action(fine):
     assert rewards[0] == rewards[1]
 
 
-@pytest.mark.xfail(strict=True, raises=AssertionError, reason="unsigned displacement accepts a backward target hit")
 def test_reverse_flight_is_a_failure(fine):
     # Inject only the terminal event to exercise the production classifier in isolation.
     fine.reset(seed=0)
@@ -106,7 +101,6 @@ def test_reverse_flight_is_a_failure(fine):
     assert result["outcome"] != "landed"
 
 
-@pytest.mark.xfail(strict=True, raises=AssertionError, reason="release is counted at table contact and can be overwritten")
 def test_catch_after_confirmed_release_is_rejected(fine):
     fine.reset(seed=0)
     cup = fine.sim.cup_body
@@ -121,7 +115,6 @@ def test_catch_after_confirmed_release_is_rejected(fine):
         assert fine._physics(22) is not None
 
 
-@pytest.mark.xfail(strict=True, raises=AssertionError, reason="a free-ball margin breach between samples goes unnoticed")
 def test_free_margin_applies_between_ticks(fine):
     fine.reset(seed=0)
     distances = iter([0.021, 0.019, 0.021, 0.021, 0.021, 0.021])
@@ -134,7 +127,6 @@ def test_free_margin_applies_between_ticks(fine):
         assert fine._physics(6) == "near_mount"
 
 
-@pytest.mark.xfail(strict=True, raises=AssertionError, reason="sweep reports an interpolated band with no hits near any target")
 def test_sweep_requires_actual_centreline_hits(monkeypatch, capsys):
     class Pool:
         def __enter__(self):
@@ -165,7 +157,6 @@ def test_flight_holds_command_and_has_finite_horizon(coarse):
     assert obs[-2] == pytest.approx((coarse.steps + FLIGHT_STEPS) / coarse.steps)
 
 
-@pytest.mark.xfail(strict=True, raises=AssertionError, reason="evaluation discards truncated")
 def test_evaluation_honours_truncation():
     transitions = iter([(None, 0, False, True, {"outcome": "timeout"}),
                         (None, 0, True, False, {"outcome": "stepped_after_timeout"})])
@@ -184,7 +175,6 @@ def test_conditional_slope_does_not_measure_coverage():
     assert summary["within_3cm"] == 0.05
 
 
-@pytest.mark.xfail(strict=True, raises=AssertionError, reason="nominal and randomized modes draw different evaluation targets")
 def test_same_eval_seed_pairs_targets(coarse):
     randomized = ThrowEnv(seat="cup", randomize=True, cup_collision="coarse")
     _, nominal = coarse.reset(seed=50000)
@@ -192,7 +182,6 @@ def test_same_eval_seed_pairs_targets(coarse):
     np.testing.assert_array_equal(nominal["target"], perturbed["target"])
 
 
-@pytest.mark.xfail(strict=True, raises=AssertionError, reason="reset uses a private RNG instead of Gymnasium's RNG")
 def test_gym_seed_contract(coarse):
     from gymnasium.utils.env_checker import check_reset_seed_determinism
     check_reset_seed_determinism(coarse)

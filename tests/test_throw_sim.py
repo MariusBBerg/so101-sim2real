@@ -42,19 +42,20 @@ def test_ball_is_held_and_the_jaws_stop_on_it():
 
 
 def test_env_scripted_throw_lands_and_a_drop_is_not_rewarded():
+    """Env v3 (tray modelled): no constant-speed grip throw from throw C's start lands cleanly any
+    more (they hit the tray wall or pass too low over it), so the scripted throw is the audit's
+    cup "threshold" witness: a real, forward throw into the tray."""
     import numpy as np
+    from experiments.throw.audit_env import replay
     from sim.throw_env import ThrowEnv
-    env = ThrowEnv(randomize=False)
-    obs, _ = env.reset(seed=1)
+    env = ThrowEnv(seat="cup", randomize=False)
+    info, _ = replay(env, "threshold")
+    assert info["outcome"] == "landed" and info["flight_m"] >= 0.10 and info["release_angle_deg"] >= 10
+    obs, _ = env.reset(seed=2)
     assert obs.shape == env.observation_space.shape
     done = False
-    while not done:  # constant goal speed, open at once: a real throw (env v2: from throw C's start)
-        obs, reward, done, _, info = env.step(np.array([0.8, -0.8, -0.8, 1.0]))
-    assert info["outcome"] == "landed" and info["flight_m"] >= 0.15 and reward > 0
-    env.reset(seed=2)
-    done = False
-    while not done:  # do nothing, open at once: the ball drops out
-        obs, reward, done, _, info = env.step(np.array([0.0, 0.0, 0.0, 1.0]))
+    while not done:  # do nothing: the ball stays in the cup, no reward
+        obs, reward, done, _, info = env.step(np.array([0.0, 0.0, 0.0, 0.0]))
     assert info["outcome"] != "landed" and reward < 0
 
 
@@ -71,4 +72,4 @@ def test_env_v2_fails_any_throw_that_uses_the_camera_mount():
     done = False
     while not done:
         _, reward, done, _, info = env.step(np.array([1.0, -1.0, -1.0, 1.0]))
-    assert info["outcome"] in ("near_mount", "touched_arm") and reward < 0
+    assert info["outcome"] in ("near_mount", "touched_arm", "recaught") and reward < 0

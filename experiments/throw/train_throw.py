@@ -20,7 +20,7 @@ from stable_baselines3.common.env_util import make_vec_env
 from stable_baselines3.common.vec_env import SubprocVecEnv
 
 import config
-from sim.throw_env import ThrowEnv
+from sim.throw_env import TARGET_X, ThrowEnv
 
 GAINS = (0.2, 0.4, 0.6, 0.8, 1.0)
 OPEN_STEPS = (0, 1, 2, 3, 4)
@@ -36,9 +36,23 @@ def episode(env, seed, act):
     obs, info = env.reset(seed=seed)
     done = False
     while not done:
-        obs, _, done, _, info = env.step(act(obs, env))
+        obs, _, terminated, truncated, info = env.step(act(obs, env))
+        done = terminated or truncated
     info["target"] = env.target.copy()
     return info
+
+
+def coverage(infos, bin_m=0.02):
+    """Per target bin (ruler x, cm from the base edge): attempts and hits within 3 cm. A policy
+    that ignores the target shows hits in one bin only (the slope alone can hide that)."""
+    edges = np.arange(TARGET_X[0], TARGET_X[1] + bin_m, bin_m)
+    out = {}
+    for lo, hi in zip(edges[:-1], edges[1:]):
+        inside = [i for i in infos if "target" in i and lo <= i["target"][0] < hi]
+        label = f"{(lo - config.THROW_F3_EDGE_X) * 100:.0f}-{(hi - config.THROW_F3_EDGE_X) * 100:.0f} cm"
+        out[label] = {"attempts": len(inside),
+                      "hits_3cm": sum(i["outcome"] == "landed" and i["distance"] <= 0.03 for i in inside)}
+    return out
 
 
 def summarize(infos):
@@ -60,6 +74,8 @@ def summarize(infos):
             "within_2cm": sum(d <= 0.02 for d in thrown) / n,
             "within_3cm": sum(d <= 0.03 for d in thrown) / n,
             "within_5cm": sum(d <= 0.05 for d in thrown) / n,
+            "landed_for_slope": len(landed),
+            "coverage_by_target_bin": coverage(infos),
             "landing_vs_target_slope": slope}
 
 

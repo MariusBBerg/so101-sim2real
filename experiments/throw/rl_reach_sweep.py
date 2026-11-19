@@ -1,12 +1,19 @@
-"""Where can the RL env's throws land? Sets config.THROW_RL_TARGET_X (RL run 1's targets were
-mostly unreachable: LAB_NOTES "Throw RL run 1").
+"""Where can the RL env's throws land? Sets config.THROW_RL_TARGET_X.
 
 Run from the repo root:  .venv/bin/python -m experiments.throw.rl_reach_sweep
-Throws a family of simple scripted controllers in the nominal env (no randomization): a constant
-action per joint (each in -1..1, random) and an open step (grip mode). Reports the landings of
-real throws (outcome "landed": upward, >= 10 cm of flight, only the jaws touched) in the ruler
-frame. Suggested target range = 10th to 90th percentile of x, inside the tray (config.THROW_F3_TRAY_X
-with 6 cm margins). A policy can do more than these simple controllers, so this is a floor.
+History: RL run 1 and run 2 trained on mostly unreachable targets; the first version of this
+sweep clamped percentiles to the tray and printed a range with no hits in it (LAB_NOTES RL run 2;
+Astra's audit, notes/throw_env_audit.md, finding 2).
+
+Controllers (nominal env, config.THROW_RL_SEAT): two phases, each a constant action per joint
+(random in -1..1) held for a random number of control steps, so the arm can reposition before
+it accelerates (the audit's short throw needed that). Grip mode: plus a random open step.
+Only outcome "landed" counts: the env already rejects rim hits, backward throws, drops, recatches
+and clearance / tray / mount violations. A hit = landing inside the tray with the ball clear of the
+walls (centre >= BALL_RADIUS + HIT_MARGIN_M inside every wall).
+Suggestion: the longest contiguous run of BIN_M bins (along the ruler) with >= MIN_HITS_PER_BIN
+hits each, at least MIN_BINS bins long. Otherwise the sweep refuses to suggest a range. The hits
+come from simple controllers: a policy can do more, so a refusal means "not shown", not "impossible".
 """
 
 import multiprocessing as mp
@@ -16,64 +23,85 @@ import numpy as np
 
 import config
 from sim.throw_env import ThrowEnv
+from sim.throw_model import BALL_RADIUS
 
-TRIES = 2200
-SEAT = "cup"   # grip: 2026-11-19 first sweep (31 real throws of 2200)
-TRAY_MARGIN_M = 0.06
+TRIES_PER_WORKER = 300
+WORKERS = 11
+SEAT = config.THROW_RL_SEAT
+BIN_M = 0.02
+MIN_HITS_PER_BIN = 3
+MIN_BINS = 2
+HIT_MARGIN_M = 0.01
 
 
 def chunk(args):
+    """(landings [[x, y], ...] of outcome "landed", outcome counts) for one worker's episodes."""
     seed, n = args
     rng = np.random.default_rng(seed)
     env = ThrowEnv(randomize=False, seat=SEAT)
     landings, outcomes = [], {}
     for _ in range(n):
-        gains = rng.uniform(-1, 1, 3)
+        first, second = rng.uniform(-1, 1, 3), rng.uniform(-1, 1, 3)
+        switch = int(rng.integers(0, env.steps))
         open_step = int(rng.integers(0, 12))
         env.reset(seed=0)
         done = False
         while not done:
+            gains = first if env.step_count < switch else second
             act = np.append(gains, 1.0 if env.step_count >= open_step else -1.0)
-            _, _, done, _, info = env.step(act)
+            _, _, terminated, truncated, info = env.step(act)
+            done = terminated or truncated
         outcomes[info["outcome"]] = outcomes.get(info["outcome"], 0) + 1
         if info["outcome"] == "landed":
-            landings.append(info["landing"])
+            landings.append(list(info["landing"]))
     return landings, outcomes
 
 
+def tray_hits(landings):
+    near, far = config.THROW_F3_TRAY_X
+    inset = BALL_RADIUS + HIT_MARGIN_M
+    x, y = landings[:, 0], landings[:, 1]
+    inside = (x > near + inset) & (x < far - inset) & (abs(y) < config.THROW_F3_TRAY_HALF_WIDTH - inset)
+    return landings[inside]
+
+
+def supported_range(hits):
+    """(bin counts, bin edges, (lo, hi) of the longest contiguous run of bins with
+    >= MIN_HITS_PER_BIN hits, or None)."""
+    near, far = config.THROW_F3_TRAY_X
+    edges = np.arange(near, far + 1e-9, BIN_M)
+    counts = np.histogram(hits[:, 0], edges)[0] if len(hits) else np.zeros(len(edges) - 1, int)
+    best, run_start = None, None
+    for i, c in enumerate(list(counts) + [0]):
+        if c >= MIN_HITS_PER_BIN and run_start is None:
+            run_start = i
+        if c < MIN_HITS_PER_BIN and run_start is not None:
+            if i - run_start >= MIN_BINS and (best is None or i - run_start > best[1] - best[0]):
+                best = (run_start, i)
+            run_start = None
+    return counts, edges, (None if best is None else (edges[best[0]], edges[best[1]]))
+
+
 def main():
-    workers = max(1, mp.cpu_count() - 1)
-    with mp.Pool(workers) as pool:
-        parts = pool.map(chunk, [(i, TRIES // workers) for i in range(workers)])
-    landings = np.array([p for part, _ in parts for p in part]).reshape(-1, 2)
+    with mp.Pool(WORKERS) as pool:
+        parts = pool.map(chunk, [(i, TRIES_PER_WORKER) for i in range(WORKERS)])
+    landings = np.array([p for part, _ in parts for p in part], float).reshape(-1, 2)
     outcomes = {}
     for _, o in parts:
         for k, v in o.items():
             outcomes[k] = outcomes.get(k, 0) + v
-    print(f"seat {SEAT}: outcomes {outcomes}")
-    if not len(landings):
-        sys.exit("No real throws: nothing to set.")
-    forward = landings[:, 0] > config.THROW_F3_EDGE_X  # backward throws (over the base) do not count
-    print(f"{len(landings)} real throws, {forward.sum()} forward")
-    if not forward.any():
-        sys.exit("No forward real throws: nothing to set.")
-    x, y = landings[forward, 0], landings[forward, 1]
+    print(f"seat {SEAT}: {sum(outcomes.values())} episodes, outcomes {outcomes}")
+    hits = tray_hits(landings)
     edge = config.THROW_F3_EDGE_X
-    print("landing x (ruler, from the base edge, cm): "
-          + ", ".join(f"p{q} {np.percentile(x, q) * 100 - edge * 100:.1f}" for q in (0, 10, 50, 90, 100)))
-    print(f"landing |y| median {np.median(np.abs(y)) * 100:.1f} cm, p90 {np.percentile(np.abs(y), 90) * 100:.1f} cm")
-    # Reachable band = p10..p90 of forward real throws. Report it as it is; only then intersect
-    # with the tray. (Until 2026-11-19 this clamped p10/p90 to the tray and printed the tray's middle
-    # even when the throws landed beyond it: RL run 2's targets were mostly unreachable.)
-    lo, hi = np.percentile(x, 10), np.percentile(x, 90)
-    print(f"reachable band (ruler, sim origin): ({lo:.3f}, {hi:.3f})")
-    t_lo, t_hi = config.THROW_F3_TRAY_X[0] + TRAY_MARGIN_M, config.THROW_F3_TRAY_X[1] - TRAY_MARGIN_M
-    o_lo, o_hi = max(lo, t_lo), min(hi, t_hi)
-    if o_hi - o_lo < 0.03:
-        print(f"band and tray ({t_lo:.3f}, {t_hi:.3f}) overlap by < 3 cm: move the tray or the start, "
-              "do not set targets from this")
-    else:
-        print(f"suggested THROW_RL_TARGET_X = ({o_lo:.3f}, {o_hi:.3f})  (overlap with the tray)")
+    print(f"{len(landings)} real throws, {len(hits)} inside the tray (ball clear of the walls)")
+    counts, edges, best = supported_range(hits)
+    for lo, hi, c in zip(edges[:-1], edges[1:], counts):
+        print(f"  {(lo - edge) * 100:5.1f}-{(hi - edge) * 100:5.1f} cm from the base edge: {c} hits")
+    if best is None:
+        sys.exit(f"No contiguous run of {MIN_BINS}+ bins with {MIN_HITS_PER_BIN}+ hits: no target range suggested.")
+    print(f"suggested THROW_RL_TARGET_X = ({best[0]:.3f}, {best[1]:.3f})  (ruler frame, sim origin; "
+          f"{(best[0] - edge) * 100:.1f}-{(best[1] - edge) * 100:.1f} cm from the base edge)")
+
 
 if __name__ == "__main__":
     main()

@@ -1,27 +1,41 @@
 """Gym env for the throw: land the ball at a target distance along the ruler's centre line.
 
-Version 2 (2026-11-19). RL run 1 used version 1 (commit 451991d); its policies exploited the
-sim's camera-mount catch and could not reach most targets (LAB_NOTES "Throw RL run 1").
-Changes, each from a real-arm finding (LAB_NOTES Throw F3, F3b, F3c):
+Version 3 (2026-11-19, after Astra's audit, notes/throw_env_audit.md). Version 2 (commit b6eb923)
+was used by RL run 2; version 1 (451991d) by RL run 1.
+From real-arm findings (LAB_NOTES Throw F3, F3b, F3c), as in v2:
 - Calibrated mapping (ThrowSim(calibrated=True)); default start = throw C's pose, aimed along
   the ruler (pan config.THROW_STRAIGHT_PAN_COUNT).
-- Only the two jaws may touch the ball. Touching any other arm part (camera mount included), at
-  any time, or coming within MOUNT_MARGIN_M of the mount, ends the episode as a failure.
-- Landing and target in the ruler frame (sim/throw_frame.py): what the user measures.
-- A throw = leaves >= 10 deg upward and flies >= 10 cm (was 15: the limit only excludes drops).
-- Release randomization: SEATS slightly different ball seatings (placement jitter), jaw friction,
-  bouncy contact (on/off), servo acceleration, joint friction, observation noise.
+- Only the jaws (and the cup) may touch the ball; any other arm part, or coming within
+  MOUNT_MARGIN_M of the camera mount (MOUNT_MARGIN_IN_CUP_M while seated in the cup), fails.
+- Landing and target in the ruler frame (sim/throw_frame.py).
+- A throw = leaves >= 10 deg upward and flies >= 10 cm.
 - Seat modes: "grip" (ball squeezed in the closed jaws, policy opens the gripper) and "cup"
-  (ball resting in the printed cup on the fixed jaw, ThrowSim(cup=True) by Astra, commit
-  166e88a; the gripper stays fully open, the policy moves only the arm; open signal ignored).
-Grip mode inherits the known flaw: the sim's ball-on-jaw release was wrong in F3c. Use it
-for development, not for policies meant for the real arm.
+  (Astra's cup, gripper open throughout, the 4th action is ignored).
+New in v3 (audit finding in brackets):
+- The tray exists [3]: the ball must clear its walls (sim/throw_tray.py), and the gripper must stay
+  rim + MIN_CLEARANCE_M above it, in the actual pose AND in the commanded goal pose (the goal is
+  where the arm keeps going after the ball lands; the real script screens goals).
+- Throws must go forward [5]: forward release velocity and landing beyond the release point, in
+  the ruler frame. Backward = failure.
+- Release is latched [bias]: RELEASE_MS without support confirms it; touching the jaws/cup again
+  after that = failure ("recaught"). The throw test (angle, flight, forward) uses the launch
+  state: in cup mode the moment the ball leaves its seat in the bowl (more than SEATED_RADIUS_M
+  from rest), in grip mode the free-flight velocity at confirmation extrapolated back to the
+  separation tick. (The last contact tick flipped the 10-degree test between fine and coarse [4].)
+- Mount margin checked every tick [bias]; the relaxed in-cup margin only while the ball sits
+  within SEATED_RADIUS_M of its seated position.
+- Goals limited to the calibrated range AND the model's joint stops [bias].
+- Cup mode: the ignored 4th action does not enter the action-rate penalty [bias].
+- Per-joint friction randomization [bias]; the target is drawn first, so the same seed gives the
+  same target with and without randomization [eval]; reset(options={"target_x": x}) sets it.
+- Gymnasium seeding (self.np_random) [bias].
 
 Action (CONTROL_HZ): 3 goal deltas for lift, elbow, wrist (x MAX_DELTA_COUNTS); grip mode adds
 an open signal (> 0 opens the gripper to OPEN_GOAL_COUNT; latched). Pan and roll are held.
-Episode: CONTROL_S of control, then the last goals are held until the ball lands (or FLIGHT_S).
-Reward at the end: exp(-d / 3 cm) + 0.5 exp(-d / 10 cm) for a throw; a drop gets DROP_REWARD
-plus a capped slope toward real throws; failures -1. Small penalty on action changes.
+Episode: CONTROL_S of control, then the last goals are held (actions ignored) until the ball
+lands or FLIGHT_STEPS pass. Reward at the end: exp(-d / 3 cm) + 0.5 exp(-d / 10 cm) for a throw;
+a drop gets DROP_REWARD plus a capped slope toward real throws; failures -1. Small penalty on
+action changes.
 """
 
 import dataclasses
@@ -36,9 +50,10 @@ import config
 from sim.arm import COUNTS_TO_RAD, load_limits
 from sim.servo_model_v2 import FITTED
 from sim.servo_v2 import ArmServos
-from sim.throw_frame import to_ruler
-from sim.throw_model import counts_to_angles
+from sim.throw_frame import ruler_heading, to_ruler
+from sim.throw_model import _mapping, counts_to_angles
 from sim.throw_sim import BOUNCE_DAMPRATIO, OPEN_GOAL_COUNT, SQUEEZE_COUNT, ThrowSim
+from sim.throw_tray import arm_clear, rim_clearance
 from so101.session import LIMIT_MARGIN
 
 CONTROL_HZ = 30
@@ -57,18 +72,29 @@ SEAT_JITTER_M = 0.004              # placement jitter, each axis (world frame)
 OBS_NOISE_COUNTS = config.REACH_RAND_OBS_NOISE_COUNTS
 ACTION_RATE_PENALTY = 0.02
 ARM = (2, 3, 4)                    # motors the policy moves
-RELEASE_MS = 20                    # no jaw contact this long (1 ms steps) = released
+RELEASE_MS = 20                    # no support contact this long (1 ms steps) = released (latched)
 MIN_RELEASE_ANGLE_DEG = 10         # a throw, not a drop ...
 MIN_FLIGHT_M = 0.10                # ... leaves upward and flies >= 10 cm
 DROP_REWARD = -0.5
-MOUNT_MARGIN_M = 0.02              # ball not in the cup (free, or on the bare jaws)
-MOUNT_MARGIN_IN_CUP_M = 0.01       # ball in the cup: its position is set by the printed shape
-CHECK_EVERY = 5                    # physics steps between clearance / mount checks
+MOUNT_MARGIN_M = 0.02              # ball not seated in the cup (free, or on the bare jaws)
+MOUNT_MARGIN_IN_CUP_M = 0.01       # ball seated in the cup: its position is set by the printed shape
+SEATED_RADIUS_M = 0.015            # "seated" = within this of its rest position (gripper frame)
+CHECK_EVERY = 5                    # physics steps between gripper clearance checks (~6 mm of motion)
+GRAVITY = np.array([0.0, 0.0, -9.81])
 
 
 def default_start():
     forecast = json.loads((config.DATA_DIR / "throw_f3c" / "forecast.json").read_text())
     return {int(k): v for k, v in forecast["throw"]["start"].items()}
+
+
+def model_stop_counts(model, motor):
+    """The model's joint stop range of motor (2-4) in counts, via the calibrated mapping."""
+    mapping = _mapping()
+    i = motor - 1
+    lo, hi = model.jnt_range[i]
+    to_count = lambda q: mapping["center_counts"][i] + (q - math.radians(mapping["offset_deg"][i])) / COUNTS_TO_RAD
+    return math.ceil(to_count(lo)) + 1, math.floor(to_count(hi)) - 1
 
 
 class ThrowEnv(gym.Env):
@@ -82,10 +108,11 @@ class ThrowEnv(gym.Env):
         self.sim = ThrowSim(calibrated=True, cup=(seat == "cup"), cup_collision=cup_collision)
         m = self.model = self.sim.model
         self.data = self.sim.data
-        # Seated states: the ball placed (with jitter), the jaws closed, 2.5 s of settling.
+        self.scratch = mujoco.MjData(m)  # kinematics of the commanded goal pose
+        # Seated states: the ball placed (with jitter) and settled.
         rng = np.random.default_rng(0)
         shifts = [None] + [rng.uniform(-SEAT_JITTER_M, SEAT_JITTER_M, 3) for _ in range(SEATS - 1)]
-        self.seated = []
+        self.seated, self.rests = [], []
         for shift in shifts if randomize else shifts[:1]:
             if seat == "cup":
                 r = self.sim.seat_cup(self.start, place_shift=shift)
@@ -98,6 +125,7 @@ class ThrowEnv(gym.Env):
                 state = mujoco.MjData(m)
                 mujoco.mj_copyData(state, m, self.data)
                 self.seated.append(state)
+                self.rests.append(self._ball_in_gripper())
         if not self.seated:
             raise RuntimeError("ball not held at the start pose")
         self.base_friction = m.geom_friction[:, 0].copy()
@@ -105,24 +133,37 @@ class ThrowEnv(gym.Env):
         self.gripper_geoms = [g for g in range(m.ngeom) if m.geom_bodyid[g] in self.sim.gripper_bodies]
         self.not_jaws = self.sim.arm_bodies - self.sim.jaw_bodies   # camera mount included
         limits = load_limits()
-        self.low = np.array([limits[k][0] + LIMIT_MARGIN for k in ARM], float)
-        self.high = np.array([limits[k][1] - LIMIT_MARGIN for k in ARM], float)
+        stops = [model_stop_counts(m, k) for k in ARM]
+        self.low = np.array([max(limits[k][0] + LIMIT_MARGIN, s[0]) for k, s in zip(ARM, stops)], float)
+        self.high = np.array([min(limits[k][1] - LIMIT_MARGIN, s[1]) for k, s in zip(ARM, stops)], float)
+        self.axis, heading = ruler_heading()
+        self.to_ruler_rot = np.array([[math.cos(-heading), -math.sin(-heading)],
+                                      [math.sin(-heading), math.cos(-heading)]])
         self.steps = round(CONTROL_S * CONTROL_HZ)
         self.action_space = gym.spaces.Box(-1.0, 1.0, (4,), np.float32)
         self.observation_space = gym.spaces.Box(-np.inf, np.inf, (15,), np.float32)
-        self.rng = np.random.default_rng()
+
+    def _ball_in_gripper(self):
+        d, g = self.data, self.model.body("gripper").id
+        return d.xmat[g].reshape(3, 3).T @ (d.xpos[self.sim.ball_body] - d.xpos[g])
 
     def reset(self, seed=None, options=None):
-        if seed is not None:
-            self.rng = np.random.default_rng(seed)
+        super().reset(seed=seed)
+        self.rng = self.np_random
+        # The target first: the same seed gives the same target with and without randomization.
+        target_x = self.rng.uniform(*TARGET_X)
+        if options and "target_x" in options:
+            target_x = float(options["target_x"])
+        self.target = np.array([target_x, 0.0])
         m, d = self.model, self.data
-        seated = self.seated[self.rng.integers(len(self.seated))] if self.randomize else self.seated[0]
-        mujoco.mj_copyData(d, m, seated)
-        params, jaw, joint, bounce = FITTED, 1.0, 1.0, False
+        seat = int(self.rng.integers(len(self.seated))) if self.randomize else 0
+        mujoco.mj_copyData(d, m, self.seated[seat])
+        self.rest = self.rests[seat]
+        params, jaw, joint, bounce = FITTED, 1.0, np.ones(6), False
         if self.randomize:
             params = dataclasses.replace(FITTED, acceleration=FITTED.acceleration * self.rng.uniform(*RAND_ACCELERATION))
             jaw = self.rng.uniform(*RAND_JAW_FRICTION)
-            joint = self.rng.uniform(*RAND_JOINT_FRICTION)
+            joint = self.rng.uniform(*RAND_JOINT_FRICTION, size=6)
             bounce = self.rng.random() < RAND_BOUNCE_P
         m.geom_friction[:, 0] = self.base_friction
         m.geom_friction[self.gripper_geoms, 0] *= jaw
@@ -137,43 +178,75 @@ class ThrowEnv(gym.Env):
         self.goal_counts = np.array([self.start[k] for k in ARM], float)
         self.command = held.copy()
         self.opened = self.seat == "cup"  # cup: open from the start, never closes
-        self.off_jaws_ms = 0
+        self.supported_once = False
+        self.released = False
+        self.off_support_ms = 0
         self.release_pos = self.release_vel = None
+        self.left_seat = None              # cup: (position, velocity) when the ball left its seat
         self.step_count = 0
         self.prev_action = np.zeros(4)
-        self.target = np.array([self.rng.uniform(*TARGET_X), 0.0])
         return self._observation(), {"target": self.target.copy()}
+
+    def _seated(self, touching):
+        if self.sim.cup_body is None or self.sim.cup_body not in touching:
+            return False
+        return float(np.linalg.norm(self._ball_in_gripper() - self.rest)) <= SEATED_RADIUS_M
 
     def _physics(self, n):
         """n physics steps with the current command. Returns a terminal outcome or None."""
         sim, d = self.sim, self.data
         for k in range(n):
             sim._step(self.servos, self.command)
-            if k % CHECK_EVERY == 0:
-                if sim.clearance.lowest(d) < config.MIN_CLEARANCE_M:
-                    return "clearance"
-                in_cup = sim.cup_body is not None and sim.cup_body in sim._ball_contacts()
-                if sim.mount_distance() < (MOUNT_MARGIN_IN_CUP_M if in_cup else MOUNT_MARGIN_M):
-                    return "near_mount"
             touching = sim._ball_contacts()
             if touching & self.not_jaws:
                 return "touched_arm"
-            on_jaws = not sim.jaw_bodies.isdisjoint(touching)
-            self.off_jaws_ms = 0 if on_jaws else self.off_jaws_ms + 1
-            if on_jaws:  # the state at the last jaw contact = the release state
+            if k % CHECK_EVERY == 0:
+                failure = arm_clear(sim.clearance, d)
+                if failure:
+                    return failure
+            margin = MOUNT_MARGIN_IN_CUP_M if self._seated(touching) else MOUNT_MARGIN_M
+            if sim.mount_distance() < margin:
+                return "near_mount"
+            if self.seat == "cup" and self.left_seat is None and \
+                    np.linalg.norm(self._ball_in_gripper() - self.rest) > SEATED_RADIUS_M:
+                self.left_seat = (d.xpos[sim.ball_body].copy(), d.qvel[sim.ball_v:sim.ball_v + 3].copy())
+            on_support = not sim.jaw_bodies.isdisjoint(touching)
+            if on_support:
+                if self.released:
+                    return "recaught"
+                self.supported_once = True
+                self.off_support_ms = 0
                 self.release_pos = d.xpos[sim.ball_body].copy()
-                self.release_vel = d.qvel[sim.ball_v:sim.ball_v + 3].copy()
+            elif self.supported_once:
+                self.off_support_ms += 1
+                if not self.released and self.off_support_ms >= RELEASE_MS:
+                    # Free flight since separation: back-extrapolate the velocity (drag ~1 %).
+                    v = d.qvel[sim.ball_v:sim.ball_v + 3]
+                    self.release_vel = v - GRAVITY * (self.off_support_ms * 1e-3)
+                    self.released = True
+            if self.released:
+                ball = d.xpos[sim.ball_body]
+                x, y = to_ruler(ball[:2])
+                if rim_clearance(x, y, ball[2]) < 0:
+                    return "hit_tray"
             if sim._touches_table():
-                return "landed" if self.off_jaws_ms >= RELEASE_MS else "dropped_on_table"
+                return "landed" if self.released else "dropped_on_table"
         return None
+
+    def _goal_clear(self):
+        """The commanded goal pose (where the arm ends up) clears the table and the tray."""
+        m, s = self.model, self.scratch
+        s.qpos[:6] = np.clip(self.command, m.jnt_range[:6, 0], m.jnt_range[:6, 1])
+        mujoco.mj_kinematics(m, s)
+        return arm_clear(self.sim.clearance, s)
 
     def step(self, action):
         """Control phase (step_count < steps): the action moves the goals. Flight phase: the last
         goals are held and the action is ignored, in ordinary-sized steps until the ball lands or
-        FLIGHT_STEPS pass. (Until 2026-11-19 the flight ran inside ONE step: with many envs in
-        lockstep every env waited for that long step; 30 envs ran at ~6x one env.)"""
+        FLIGHT_STEPS pass."""
         action = np.clip(np.asarray(action, float), -1, 1)
         reward = 0.0
+        outcome = None
         if self.step_count < self.steps:
             self.goal_counts = np.clip(self.goal_counts + action[:3] * MAX_DELTA_COUNTS, self.low, self.high)
             if action[3] > 0 and self.seat == "grip":
@@ -181,22 +254,41 @@ class ThrowEnv(gym.Env):
             pose = {**self.start, **{k: int(round(c)) for k, c in zip(ARM, self.goal_counts)}}
             pose[6] = OPEN_GOAL_COUNT if self.opened else self.gripper_count
             self.command = counts_to_angles(pose, calibrated=True)
-            reward = -ACTION_RATE_PENALTY * float(np.mean((action - self.prev_action) ** 2))
+            effective = action if self.seat == "grip" else action[:3]
+            previous = self.prev_action if self.seat == "grip" else self.prev_action[:3]
+            reward = -ACTION_RATE_PENALTY * float(np.mean((effective - previous) ** 2))
             self.prev_action = action
+            outcome = self._goal_clear()
         self.step_count += 1
-        outcome = self._physics(PHYSICS_PER_CONTROL)
+        if outcome is None:
+            outcome = self._physics(PHYSICS_PER_CONTROL)
         if outcome is None and self.step_count >= self.steps + FLIGHT_STEPS:
             outcome = "no_landing"
         info = {"outcome": outcome}
         if outcome is None:
             return self._observation(), reward, False, False, info
         if outcome == "landed":
+            if self.release_vel is None or self.release_pos is None:
+                info["outcome"] = "no_release"
+                return self._observation(), reward - 1.0, True, False, info
+            if self.seat == "cup" and self.left_seat is not None:
+                # Cup: the launch = the ball leaving its seat in the bowl. The last rim graze
+                # (release_pos/vel) flickers with the collision model: the same arc gave 15.9 deg
+                # with the fine cup and 8.0 deg with the coarse one (audit "threshold" witness).
+                release_pos, v = self.left_seat
+            else:
+                release_pos, v = self.release_pos, self.release_vel
             landing = to_ruler(self.data.xpos[self.sim.ball_body][:2])
+            release = to_ruler(release_pos[:2])
             distance = float(np.linalg.norm(landing - self.target))
-            v = self.release_vel
+            v_ruler = self.to_ruler_rot @ v[:2]
             angle = math.degrees(math.atan2(v[2], math.hypot(v[0], v[1])))
-            flight = float(np.linalg.norm(landing - to_ruler(self.release_pos[:2])))
-            info.update(landing=landing, distance=distance, release_angle_deg=angle, flight_m=flight)
+            flight = float(np.linalg.norm(landing - release))
+            info.update(landing=landing, distance=distance, release_angle_deg=angle, flight_m=flight,
+                        release_velocity=v.copy())
+            if v_ruler[0] <= 0 or landing[0] <= release[0]:
+                info["outcome"] = "backward"
+                return self._observation(), reward - 1.0, True, False, info
             if angle < MIN_RELEASE_ANGLE_DEG or flight < MIN_FLIGHT_M:
                 info["outcome"] = "drop"
                 shaping = 0.3 * min(flight / MIN_FLIGHT_M, 1.0) * (angle > 0)

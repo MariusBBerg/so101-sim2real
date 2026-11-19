@@ -3,7 +3,7 @@
 Run from the repo root (needs `modal` logged in; it uploads the code below to your Modal account):
     modal run --detach experiments/throw/train_modal.py::main
 Smoke test first:  modal run experiments/throw/train_modal.py::main --steps 20000 --seeds 0
-Progress:  modal volume get so101-throw <run>/train.log -  (or: modal app logs so101-throw)
+Progress:  modal volume get so101-throw <run>/train_seed0.log -  (or: modal app logs so101-throw)
 Fetch:     modal volume get so101-throw <run> policies/throw_cup/   (results.json, seed<N>.zip)
 
 Same env and evaluation as train_throw.py (seat config.THROW_RL_SEAT, throws only). Differences,
@@ -23,7 +23,7 @@ REMOTE = "/root/robotics"
 REPO = pathlib.Path(__file__).resolve().parents[2] if modal.is_local() else pathlib.Path(REMOTE)
 MODAL_CPUS = 32
 MODAL_ENVS = 30
-SEEDS = (0, 1, 2)
+SEEDS = (0, 1, 2)            # all seeds; the default launch is seed 0 only (staged decision)
 STEPS = 10_000_000
 TIMEOUT_S = 4 * 3600
 
@@ -70,7 +70,7 @@ def train_seed(seed: int, run: str, steps: int) -> dict:
     out.mkdir(parents=True, exist_ok=True)
 
     def log(message):
-        with open(out / "train.log", "a") as f:
+        with open(out / f"train_seed{seed}.log", "a") as f:  # one log per seed (parallel writers)
             f.write(time.strftime("%H:%M:%S ") + f"seed {seed}: " + message + "\n")
         volume.commit()
 
@@ -142,7 +142,7 @@ def benchmark(n_envs: int = MODAL_ENVS):
 
 
 @app.local_entrypoint()
-def main(steps: int = STEPS, seeds: str = ",".join(map(str, SEEDS))):
+def main(steps: int = STEPS, seeds: str = "0"):
     """Smoke test:  modal run experiments/throw/train_modal.py::main --steps 20000 --seeds 0"""
     seed_list = [int(s) for s in seeds.split(",")]
     run = time.strftime("run_%Y%m%d_%H%M%S") + ("_smoke" if steps < 1_000_000 else "")
