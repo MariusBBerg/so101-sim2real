@@ -16,8 +16,14 @@ What held: gripper free (≥ 2550) 300–301 ms after the open command in all th
 F2 pose; sim 299 ms here). Motors 2–4 and the gripper track the sim within ~10 counts through
 400 ms (throw 1). Servo model v2 is validated for this motion (description; not the test's question).
 What failed: the ball's contact with the gripper. The sim's ball leaves the jaws at 80 ms and is
-caught by the model's camera_mount (interim note below); the real ball falls free. One slow-motion
-video was recorded (not yet analysed).
+caught by the model's camera_mount (interim note below); the real ball falls free.
+Slow-motion video (user's phone, one throw; not in the repo; frame rate unknown, so no timings):
+the ball sinks in the opening jaws, falls ~1–1.5 ball diameters to the real camera bracket below
+the gripper, **bounces forward off it** while the arm has barely started to move, then falls into
+the near part of the tray. Sim: falls 3.2 cm, lands on the model's camera_mount and stays on it
+(MuJoCo's soft contact: no bounce) until the swing flicks it off. So the same mechanism (drop onto
+the mount) in both, with different mount geometry and a bounce vs no bounce. A throw built on a
+collision with a part that was never measured is the design error; F3 caught it.
 Consequence (per the rule): no RL policy on the real arm until the release is modelled right.
 Next: a throw whose ball rests ON a jaw (no catch), and the real camera mount in the model, or a
 check that the ball cannot touch it.
