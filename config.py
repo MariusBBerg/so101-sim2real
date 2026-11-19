@@ -286,3 +286,22 @@ GPU_POLICY_DIR = POLICY_DIR / "gpu_reach"  # GPU-trained policies (seed<N>.npz) 
 GPU_THROW_WARP_CONTACTS_PER_ENV = 256 # Warp contact + BROADPHASE pair buffer per env (naconmax = this x envs): >= the 222
                                       # MJX candidate pairs (32 overflowed the broadphase in most worlds)
 GPU_THROW_WARP_NJMAX = 384            # Warp constraint rows per env (192 overflowed in ~0.5 % of worlds)
+
+# GPU port, stage B2: PPO on the MJX throw env (experiments/gpu/ppo_throw.py; LAB_NOTES "Throw RL on
+# the GPU (stage B2) PRE-REGISTRATION + env v4"). Settings as pre-registered.
+GPU_THROW_SEEDS = (0, 1, 2)
+GPU_THROW_STEPS = 30_000_000          # env steps per seed (upper limit; flight steps included)
+GPU_THROW_ENVS = 1024
+GPU_THROW_ROLLOUT = 128               # steps per env per update
+GPU_THROW_MINIBATCH = 2048
+GPU_THROW_EPOCHS = 5
+GPU_THROW_GAMMA = 0.995
+GPU_THROW_GAE_LAMBDA = 0.95
+GPU_THROW_ENT_COEF = 0.005
+GPU_THROW_LOG_STD_RANGE = (-2.0, 0.5)
+GPU_THROW_HIDDEN = (128, 128)
+GPU_THROW_LR = (3e-4, 3e-5)           # linear decay over the run
+GPU_THROW_COLD_START_MIN = 0.0005     # untrained valid-throw rate below this -> behaviour-cloning warm start
+GPU_THROW_POLICY_DIR = POLICY_DIR / "gpu_throw"
+GPU_THROW_GATE_EPISODES = 300         # CPU gate: fixed targets uniform over THROW_RL_TARGET_X, fine cup
+GPU_THROW_GATE_SEED = 70_000          # gate episode seeds 70000..70299 (target list from its own rng)
