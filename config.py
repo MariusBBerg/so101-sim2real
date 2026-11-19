@@ -202,8 +202,14 @@ THROW_RL_DIR = POLICY_DIR / "throw"
 THROW_F3_FORECASTS = {
     "throw_f3": "d28ea210503b1c27aa316efb9662fd7e5a894bda75b1b880328a8474043ea5bc",
     "throw_f3b": "d40329500732d0caa980a7813be047b6d7c9918f0666a9c7641aec48c76e86ed",
+    "throw_f3c": "0ac3b23cd1fba1e9bb71afe4eb9140e2bdfe523f3fe9a0ac5fae4d3e7bdab1c1",
 }
-THROW_F3_ACTIVE = "throw_f3b"
+THROW_F3_ACTIVE = "throw_f3c"
+# The ruler's centre line (measurement frame) = pan count 1381, read with the arm pointed along it
+# by hand (2026-11-19). Old mapping says 1522 (12.4 deg off: throws A and B aimed right of the
+# line), calibrated says 1334 (4.2 deg). From F3c on, throws use this pan and the forecast is
+# rotated into the ruler frame (f3_plan.to_ruler).
+THROW_STRAIGHT_PAN_COUNT = 1381
 THROW_F3_THROWS = 10
 THROW_F3_EDGE_X = 0.065
 # Flour tray, measured by the user 2026-11-19 from the base's front edge: near side 11.5 cm, far

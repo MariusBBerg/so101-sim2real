@@ -1,0 +1,94 @@
+{
+ "throw": {
+  "start": {
+   "1": 1381,
+   "2": 1168,
+   "3": 2507,
+   "4": 2946,
+   "5": 2048,
+   "6": 2658
+  },
+  "goal": {
+   "1": 1381,
+   "2": 1608,
+   "3": 2043,
+   "4": 1772
+  },
+  "t_open": -0.114,
+  "roll_deg": 0
+ },
+ "sequence": {
+  "grip_open_count": 2500,
+  "squeeze_count": 2369,
+  "open_goal_count": 3200,
+  "settle_s": 2.5,
+  "pin_s": 0.6,
+  "p_gain": 32
+ },
+ "sim": {
+  "v2": {
+   "acceleration": 5214.787259,
+   "stiffness": 17.494373,
+   "damping": 1.07366787,
+   "friction": 0.149121558,
+   "load_friction": 0.41500891
+  },
+  "ball_mass": 0.0285,
+  "ball_radius": 0.02,
+  "ball_friction": 0.6,
+  "drag_cd": 0.47,
+  "gripper_offset_deg": 13.0
+ },
+ "forecast": {
+  "landing_m": [
+   0.32573670826684187,
+   -0.03639032501947825
+  ],
+  "release_t_s": 0.20000000000000015,
+  "release_position_m": [
+   0.22610231464405833,
+   -0.01824079208387924,
+   0.19888248275133402
+  ],
+  "release_velocity_m_s": [
+   0.4937435252106335,
+   -0.08994097366092631,
+   0.09378493075915892
+  ],
+  "release_angle_deg": 10.584864017301019,
+  "landing_t_s": 0.4020000000000003,
+  "lowest_gripper_m": 0.15549899883947085,
+  "touched": [
+   "gripper",
+   "moving_jaw_so101_v1"
+  ],
+  "min_mount_distance_m": 0.026381790008562698,
+  "ruler_landing_m": [
+   0.32762055908519766,
+   -0.01548379655044569
+  ]
+ },
+ "mapping": "calibrated (sim/kinematic_mapping.py; gripper: sim/throw_model.py)",
+ "straight_pan_count": 1381,
+ "perturbation_shifts_m": {
+  "bouncy contact": 0.038562114502906364,
+  "t_open -10 ms": 0.00611131089587203,
+  "t_open +10 ms": 0.010406930184628049,
+  "jaw friction x0.6": 0.0005765633832928165,
+  "jaw friction x1.5": 0.0011748351257134155,
+  "acceleration -5 %": 0.0009037004517624338,
+  "acceleration +5 %": 0.004611171777219276,
+  "gripper mapping -2 deg": 0.04723407531108305,
+  "gripper mapping +2 deg": 0.008446353710601534,
+  "squeeze -10 counts": 0.008023829101648828,
+  "squeeze +10 counts": 0.009592330026778539,
+  "wrist calibration -2 deg": 0.017426574749603477,
+  "wrist calibration +2 deg": 0.010061215351757274
+ },
+ "worst_perturbation_m": 0.04723407531108305,
+ "session_screen": {
+  "table_m": 0.15690996723458248,
+  "tray_m": 0.15690996723458248,
+  "problems": []
+ }
+}

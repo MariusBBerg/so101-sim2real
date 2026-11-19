@@ -87,6 +87,18 @@ slow motion is the candidate for that.
 - Not yet: gripper-mapping randomization (needs re-seating per episode), target y, a camera.
 - Caveat: trained BEFORE F3 validates the release. If F3 fails, retrain after fixing the sim.
 
+## Checklist before any real-arm throw session (added 2026-11-19, after F3/F3b)
+
+Each item would have caught one of the errors that cost a session:
+1. **Mapping:** the sim uses the calibrated mapping (`calibrated=True`) for motors 1-5 and the
+   measured gripper mapping. (F3b: the old mapping put the gripper ~10 deg off, the pan 12 deg.)
+2. **Frame:** the forecast is in the ruler frame: x from the base's front edge, along pan
+   `THROW_STRAIGHT_PAN_COUNT`. (F3: origin; F3b: aim.)
+3. **Contacts:** render the throw and list what the ball touches: only the jaws, ≥ 2 cm from
+   the camera mount. (F3: the mount caught the ball.)
+4. **Reachability:** RL targets come from a sweep of what the arm can actually throw. (RL run 1.)
+5. **Stop rule:** stop as soon as the decision rule is settled.
+
 ## Open choices
 
 - Ball, target, cameras (Logitech fixed for landing / flight; gripper camera unused at first).

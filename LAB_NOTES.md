@@ -2,6 +2,31 @@
 
 Prediction first, then result. Newest entry at the top.
 
+## 2026-11-19 — Throw F3c PRE-REGISTRATION: the corrected sim (calibrated mapping, ruler aim)
+
+**Changes since F3b** (all found by F3b): sim uses the calibrated mapping for motors 1–5
+(`ThrowSim(calibrated=True)`); throws aim along the ruler's centre line, pan 1381 (read by hand,
+read-only: old mapping 12.4° off, calibrated 4.2° off); landing, rim and tray checks in the
+ruler frame (`f3_plan.to_ruler`); safety screens on the calibrated mapping. New perturbation:
+wrist calibration ±2°. Design `f3c_design.py` (= f3b rules; 12000 + 44 × 150): 8 pass the screen.
+Every candidate's worst perturbation is the gripper mapping −2° (4.7–11 cm): no more robust
+throw exists under these rules.
+
+**Throw C** (frozen: `data/throw_f3c/forecast.json`, sha256
+`0ac3b23cd1fba1e9bb71afe4eb9140e2bdfe523f3fe9a0ac5fae4d3e7bdab1c1`). Roll 0, the ball rests on
+the fixed jaw; gripper opens at −114 ms (before the swing: the arm throws, not the gripper);
+steps +440 / −464 / −1174. **Forecast (ruler frame): x = 26.3 cm from the base edge, y = −1.5 cm.**
+Leaves at 0.200 s, 0.51 m/s, +11°; flies 10 cm; touches only the jaws; mount ≥ 2.6 cm; gripper
+≥ 15.5 cm above the table. Shifts: gripper mapping −2° **−4.7 cm in x** (−1°: −1.4), bouncy contact
+**−3.7 in x**; all others ≤ 1.7 cm. So both known weaknesses push the landing SHORT: a short miss
+points at them, a long or sideways miss does not.
+
+**Protocol / rule:** as F3 (same script; `THROW_F3_ACTIVE = "throw_f3c"`), stop when settled.
+Pass: median within **3 cm** of the forecast and ≥ 8/10 land. A fail with a short miss of 3–5 cm
+is reported as "consistent with the gripper mapping or the bounce", never as a pass.
+Throw B's corrected post-hoc check (22.6, −6.4 vs real 21.5, −3.5: x 1.1 cm, y 2.9 cm) is
+validation only; throw C is a new motion, forecast before any data.
+
 ## 2026-11-19 — Throw F3b RESULT: FAIL (both throws at 21.5, −3.5 cm; stopped after 2)
 
 Logs `data/throw_f3b/real/throw00-01.json`. Both landed at **x 21.5, y −3.5 cm** (ruler frame) vs

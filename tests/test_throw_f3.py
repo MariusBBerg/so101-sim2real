@@ -110,3 +110,11 @@ def test_calibrated_mapping_explains_throw_b_distance():
     goal = {int(k): v for k, v in f["throw"]["goal"].items()}
     r = ThrowSim(calibrated=True).run(f["start"], goal, f["throw"]["t_open"])
     assert (r["landing"][0] - config.THROW_F3_EDGE_X) * 100 == pytest.approx(22.1, abs=0.1)
+
+
+def test_throw_c_is_frozen_aims_along_the_ruler_and_touches_only_the_jaws():
+    f = load_forecast("throw_f3c")
+    x, y = forecast_from_edge(f)
+    assert x == pytest.approx(26.3, abs=0.05) and y == pytest.approx(-1.5, abs=0.05)
+    assert f["start"][1] == f["goal"][1] == config.THROW_STRAIGHT_PAN_COUNT
+    assert set(f["forecast"]["touched"]) <= {"gripper", "moving_jaw_so101_v1"}
