@@ -36,6 +36,9 @@ app = modal.App("so101-gpu", image=image)
 def _setup():
     import os
     import sys
+    # JAX preallocates 75 % of GPU memory by default; Warp allocates its own buffers outside JAX
+    # and ran out of memory (run throw_20261119_193019). Allocate on demand instead.
+    os.environ["XLA_PYTHON_CLIENT_PREALLOCATE"] = "false"
     os.chdir(REMOTE)
     sys.path.insert(0, REMOTE)
 
@@ -165,7 +168,7 @@ def equivalence():
 
 # ---- stage B2: cold-start check and training (A10G first, LAB_NOTES B2 pre-registration) ----
 
-GPU_B2 = ["A10G", "L4", "T4"]
+GPU_B2 = ["A10G", "L4"]   # 24 GB: run 1 (throw_20261119_193019) ran out of memory on a 16 GB T4
 volume = modal.Volume.from_name("so101-gpu", create_if_missing=True)
 
 
@@ -218,7 +221,10 @@ def train(steps: int = 30_000_000, seeds: str = "0,1,2", warm: str = ""):
     params0 = (REPO / warm).read_bytes() if warm else b""
     print(f"Run {run}: seeds {seed_list}, {steps:,} steps each, GPU {GPU_B2}, warm start {bool(warm)}")
     kwargs = {"run": run, "steps": steps, "constants": _constants(), "params0": params0}
-    print(json.dumps(dict(zip(seed_list, train_remote.map(seed_list, kwargs=kwargs))), indent=2, default=float))
+    # return_exceptions: one seed failing must not stop the others (run 1 lost all three).
+    results = train_remote.map(seed_list, kwargs=kwargs, return_exceptions=True)
+    for seed, result in zip(seed_list, results):
+        print(seed, result if isinstance(result, Exception) else json.dumps(result, default=float)[:2000])
 
 
 @app.function(gpu=GPU_B2, timeout=1800)
