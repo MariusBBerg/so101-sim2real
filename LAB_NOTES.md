@@ -2,6 +2,49 @@
 
 Prediction first, then result. Newest entry at the top.
 
+## 2026-11-19 — GPU port stage A: reach env on MJX (PRE-REGISTRATION)
+
+**Question:** does a reach policy trained in the GPU sim (`sim/reach_env_mjx.py`, MJX, Newton,
+Warp on Modal) work in the ORIGINAL CPU env (`sim/reach_env.py`, PGS), which is the
+reference that transferred to the real arm in exp 9? The GPU sim is for mass training only.
+
+**Already seen before this entry (validation, not clean):** one CPU episode with random
+actions, replayed in MJX-JAX float64 with contacts on: joint angles equal to 1e-6 counts
+until its safety stop at step 8. Then a design change after a measurement: the CPU env had
+**zero contacts** (table or self) in 450k physics ticks (100 policy + 200 random-action
+episodes), because the 5 cm clearance stop always fires first. So the MJX plant runs with
+contact detection off (MJX-JAX was ~900x slower with 602 candidate pairs) and checks the
+table rule geometrically. Gravity load, clearance and table check matched CPU MuJoCo on 500
+random poses (1e-15, exact, 0/134 mismatches).
+
+**1. Equivalence (`experiments/gpu/reach_equivalence.py`, impl="jax" float64 and float32).**
+50 CPU episodes (seeds 700000+): 20 with the CPU-trained policy (seed 1), 20 with uniform
+random actions, 10 with constant actions that drive toward the table. MJX gets each episode's
+exact draw (start, target, friction, P, delay), the CPU's observation noise and the same
+actions. Yardstick: the same actions on CPU with NOMINAL servo parameters (the randomization
+effect). Pass, decided now:
+- tip: max GPU-CPU tip difference over all policy/random episodes and steps <= min(2 mm,
+  0.5 x median per-episode randomization effect). 2 mm = a fifth of the 1 cm success radius.
+- joints: max |dq| (4 arm joints) <= 0.5 x median per-episode randomization effect (counts).
+- safety: same stop step in every episode; success flag the same in every completed episode.
+  Exception, counted separately: CPU clearance within 0.5 mm of 5 cm (or window distance
+  within 0.5 mm of 1 cm) somewhere in the episode.
+Prediction: float64 max |dq| < 1 count; float32 < 3 counts; safety identical.
+The same comparison with Warp (float32) runs on Modal as a check, same rule.
+
+**2. Training:** `experiments/gpu/ppo.py`, SB3's PPO defaults re-implemented in JAX (same
+network, 16,384 samples per update; 256 envs x 64 steps instead of 8 x 2048). 3 seeds x 3M
+steps on a Modal L4 GPU with Warp. Budget for all of stage A: <= $5.
+
+**3. KEY TEST:** each GPU-trained seed in the CPU env with `experiments.train_reach.evaluate`
+unchanged (200 episodes, seeds 100000+, randomized, deterministic, numpy forward pass of the
+weights). **Pass: success_1cm >= 0.80 and safety stops <= 5 for at least one seed.** (CPU-trained:
+0.845-0.985, stops 1-3.) Kept as proposed: it is the exp 9 sim gate with the CPU-trained
+range as a reference. Also reported, no gate: the same metrics in the GPU sim, and the gap.
+Prediction: all 3 seeds pass; success_1cm in the CPU env within 0.05 of the GPU-sim score.
+If it fails: GPU-sim and CPU-sim scores far apart = the sims differ (look at the equivalence);
+both low = my PPO port or the batch layout, not the sim.
+
 ## 2026-11-19 — CPU solver comparison for servo v2
 
 **Prediction and decision rule, before this replay.** With the frozen v2 parameters, I expect
