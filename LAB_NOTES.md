@@ -2,6 +2,26 @@
 
 Prediction first, then result. Newest entry at the top.
 
+## 2026-11-19 — GPU port: real-arm reach check PRE-REGISTRATION (does the GPU pipeline transfer?)
+
+**Question:** does a reach policy trained in the GPU sim (stage A, MJX/Warp) work on the real arm
+like the CPU-trained one? Tests the whole new pipeline on a task with a known answer before the
+throw is ported (user's suggestion).
+**Policies:** gpu = `policies/gpu_reach/seed2.npz` (picked by the rule "best CPU-env success_1cm":
+0.995, 1 safety stop in 200 CPU episodes); b = exp 9's `policies/fitted_delta` selected seed
+(CPU-trained; exp 9 real arm: 16/20 at 1 cm).
+**Protocol:** `experiments/gpu/reach_real_gpu.py` = exp 9's `reach_real.py` unchanged except
+session "gpu": controllers b and gpu only, paired on exp 9's 20 targets (REACH_EVAL_SEED), b first
+on even targets, gpu first on odd ones; logs `data/reach_real_gpu/`. Same safety checks, ready pose,
+P 16, 30 Hz loop, success definition (FK distance ≤ 1 cm at every reading 1–2 s). The flour tray
+and ball are removed from the table (reach targets reach down to the table; its screen knows
+only the table).
+**Prediction:** gpu ≈ b: both ~16/20 at 1 cm (exp 9's b), 0–1 safety stops.
+**Decision rule:** the GPU pipeline transfers if gpu reaches **≥ 13/20 at 1 cm with ≤ 1 safety
+stop** (13 = the ~5th percentile of 20 trials at exp 9's real rate of 0.8). The paired gpu − b
+difference is reported as description (20 pairs are too few for a tight test).
+Changes since exp 9 (not controlled): camera mount on cable strips; months of use.
+
 ## 2026-11-19 — Throw env v3: Astra's audit fixed; the tray now blocks most cup throws
 
 Astra's audit (`notes/throw_env_audit.md`, commit eb1bcf6) listed 12 defects as strict xfail

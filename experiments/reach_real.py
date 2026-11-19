@@ -59,10 +59,21 @@ SCORE_FROM = round(config.REACH_SUCCESS_FROM_S * RATE)  # readings 30..60 are sc
 COUNTS_TO_RAD = 2 * math.pi / 4096
 CONTROLLERS = ("a", "b", "oracle", "reference")
 POLICY_OF = {"a": "stock_delta", "b": "fitted_delta"}
+# Sessions (main(session)): "exp9" = the original protocol, unchanged (default). "gpu" (2026-11-19,
+# LAB_NOTES "GPU port: real-arm reach check"): b (CPU-trained, exp 9) vs gpu (GPU-trained, stage A,
+# the seed with the best CPU-env success), paired, alternating order, own log folder.
+SESSIONS = {
+    "exp9": {"controllers": CONTROLLERS, "dir": config.REACH_REAL_DIR},
+    "gpu": {"controllers": ("b", "gpu"), "dir": config.DATA_DIR / "reach_real_gpu"},
+}
+SESSION = "exp9"
 CALIBRATION_MAPPING = config.DATA_DIR / "kinematic_calibration" / "mapping.json"
 
 
 def trial_order(n_targets):
+    if SESSION == "gpu":  # b then gpu on even targets, gpu then b on odd ones
+        return [(i, name) for i in range(n_targets)
+                for name in (("b", "gpu") if i % 2 == 0 else ("gpu", "b"))]
     order = []
     for i in range(n_targets):
         first = ("a", "b") if i % 2 == 0 else ("b", "a")
@@ -72,7 +83,7 @@ def trial_order(n_targets):
 
 
 def log_path(i, name):
-    return config.REACH_REAL_DIR / f"target{i:02d}_{name}.json"
+    return SESSIONS[SESSION]["dir"] / f"target{i:02d}_{name}.json"
 
 
 class Mapping:
@@ -133,6 +144,27 @@ class PolicyController:
         self.policy = PPO.load(self.path, device="cpu")
         self.info = {"policy": str(self.path.relative_to(config.ROOT)), "seed": self.seed,
                      "train_settings": results["settings"]}
+
+    def reset(self, target, obs):
+        pass
+
+    def act(self, obs):
+        action, _ = self.policy.predict(obs, deterministic=True)
+        return action
+
+
+class GpuPolicyController:
+    """Stage A's GPU-trained policy (numpy forward pass, experiments/gpu/numpy_policy.py): the seed
+    with the best success_1cm in the CPU env (policies/gpu_reach/results.json, key test)."""
+
+    def __init__(self):
+        from experiments.gpu.numpy_policy import NumpyPolicy
+        results = json.loads((config.GPU_POLICY_DIR / "results.json").read_text())
+        self.seed = max(results["seeds"], key=lambda s: results["seeds"][s]["cpu_env"]["success_1cm"])
+        self.path = config.GPU_POLICY_DIR / f"seed{self.seed}.npz"
+        self.policy = NumpyPolicy(self.path)
+        self.info = {"policy": str(self.path.relative_to(config.ROOT)), "seed": int(self.seed),
+                     "cpu_env": results["seeds"][self.seed]["cpu_env"]}
 
     def reset(self, target, obs):
         pass
@@ -308,8 +340,8 @@ def go_to_ready(bus, from_counts, ready_counts, hold56):
 
 
 def summary():
-    rows = {name: [] for name in CONTROLLERS}
-    for path in sorted(config.REACH_REAL_DIR.glob("target*_*.json")):
+    rows = {name: [] for name in SESSIONS[SESSION]["controllers"]}
+    for path in sorted(SESSIONS[SESSION]["dir"].glob("target*_*.json")):
         log = json.loads(path.read_text())
         rows[log["meta"]["controller"]].append(log["result"])
     for name, results in rows.items():
@@ -319,7 +351,9 @@ def summary():
                   f"{sum(r['safety_stop'] for r in results)} safety stops")
 
 
-def main():
+def main(session="exp9"):
+    global SESSION
+    SESSION = session
     targets = eval_targets(config.REACH_REAL_TARGETS, config.REACH_EVAL_SEED)
     order = trial_order(len(targets))
     done = [(i, n) for i, n in order if log_path(i, n).exists()]
@@ -335,12 +369,15 @@ def main():
     env = ReachEnv(actuator="stock", randomize=False, action="delta")  # kinematics, goal box, delta rule
     mapping = Mapping(env)
     limits = load_limits()
-    controllers = {"a": PolicyController("a"), "b": PolicyController("b"),
-                   "oracle": ReferenceController(env, 0.0),
-                   "reference": ReferenceController(env, config.REACH_REFERENCE_GAIN)}
+    if SESSION == "gpu":
+        controllers = {"b": PolicyController("b"), "gpu": GpuPolicyController()}
+    else:
+        controllers = {"a": PolicyController("a"), "b": PolicyController("b"),
+                       "oracle": ReferenceController(env, 0.0),
+                       "reference": ReferenceController(env, config.REACH_REFERENCE_GAIN)}
     ready_q = np.radians(config.REACH_READY_POSE)
     ready = [sim_angles_to_counts(ready_q, ARM)[m] for m in ARM]
-    print(f"Policies: a = {controllers['a'].info['policy']}, b = {controllers['b'].info['policy']}")
+    print("Policies: " + ", ".join(f"{n} = {c.info['policy']}" for n, c in controllers.items() if "policy" in c.info))
     print(f"{len(todo)} trial(s) to run. Ready pose, motors 1-4 (counts): {ready}")
 
     with serial.Serial(config.FOLLOWER_PORT, BAUDRATE, timeout=0.06, exclusive=True) as port:
@@ -383,7 +420,7 @@ def main():
                 if bus.read(m, P_GAIN, 1)[0] != config.REACH_P_GAIN:
                     raise RuntimeError(f"P gain did not take effect on motor {m}")
 
-            config.REACH_REAL_DIR.mkdir(parents=True, exist_ok=True)
+            SESSIONS[SESSION]["dir"].mkdir(parents=True, exist_ok=True)
             current = [held[m] for m in ARM]
             for n, (i, name) in enumerate(todo):
                 path = log_path(i, name)
