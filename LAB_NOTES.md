@@ -2,6 +2,37 @@
 
 Prediction first, then result. Newest entry at the top.
 
+## 2026-11-19 — Throw RL on the GPU (stage B2) RESULT: GO (sim) — 3/3 seeds pass, 300/300 within 3 cm
+
+**Gate (pre-registered, unchanged; `experiments/gpu/eval_throw_cpu.py` and the 300 targets
+`notes/gpu_throw_gate_targets.json`, sha256 374e2db8…, both frozen in 7f7d651 before training and
+verified before the run):** CPU env v4, FINE cup, randomized, deterministic policy, 300 targets
+uniform over 27–39 cm. Results in `policies/gpu_throw/gate.json`.
+
+| seed | real throws | slope | within 3 cm: all / 31–35 / 27–31 / 35–39 | safety failures | median miss |
+|---|---|---|---|---|---|
+| 0 | 300/300 | 0.971 | 100 / 100 / 100 / 100 % | 0 | 0.61 cm |
+| 1 | 300/300 | 0.967 | 100 / 100 / 100 / 100 % | 0 | 0.59 cm |
+| 2 | 300/300 | 0.970 | 100 / 100 / 100 / 100 % | 0 | 0.58 cm |
+
+All four criteria pass for all seeds: **GO (sim).** Every 2 cm bin 27–39 cm: all episodes within 3 cm.
+Independent spot check (Claude, seed 1, 30 NEW targets and randomization seeds, not the gate list):
+30/30 real throws, worst miss 1.12 cm, median 0.74 cm; launch angle 30–54°, flight 10–16 cm; short
+targets get a steeper, shorter arc, long ones a flatter, longer one (target-dependent, not one throw).
+**Training:** run `throw_20261119_195642` (Modal, Warp, A10/A10G), 3 seeds × 30M steps (229 iterations),
+9.6–10.9k steps/s, ~49–55 min each. In the GPU env (stochastic policy) all seeds reached ~99.8 % throws
+within 3 cm by ~11M steps, the return still creeping up at the end (2.04 → ~2.1 of max ~2.5).
+**Two runs crashed first** (out of GPU memory in Warp's convex-collision scratch buffer; one seed's
+failure stopped all three): fixed in 1191294 (smaller buffer, gc per iteration, no JAX preallocation,
+24 GB GPUs, independent seeds). Cold start: 0.068 % valid throws untrained (no warm start).
+A 3.3M-step probe policy (outside the pre-registration) was rendered to video (992a92d) during the run.
+**Cost:** B2 ≈ $4 on Modal (incl. the crashed runs).
+**What this is and is not:** a sim result, in the reference CPU sim with the fine cup and randomization,
+on the same rules the real arm script enforces. Not shown: the real arm (cup not printed yet; the
+release from the printed cup, the real tray handle, real friction and bounce are untested); the GPU-env
+description run (`eval_gpu`) was not run. The ±1 cm sim precision is far below the known real-vs-sim
+release errors of earlier throws (F3c: 7 cm): the real arm decides.
+
 ## 2026-11-19 — Throw RL on the GPU (stage B2) PRE-REGISTRATION + env v4 (Neon-informed)
 
 **Audit:** Gemini 4 Neon (agy, xhigh, read-only) reviewed env v3, the GPU port, PPO and the
