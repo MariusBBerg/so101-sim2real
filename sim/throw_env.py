@@ -72,13 +72,14 @@ def default_start():
 
 
 class ThrowEnv(gym.Env):
-    def __init__(self, start=None, randomize=True, seat="grip"):
+    def __init__(self, start=None, randomize=True, seat="grip", *,
+                 cup_collision=config.THROW_RL_CUP_COLLISION):
         if seat not in ("grip", "cup"):
             raise ValueError(f"unknown seat {seat!r}")
         self.seat = seat
         self.start = dict(start or default_start())
         self.randomize = randomize
-        self.sim = ThrowSim(calibrated=True, cup=(seat == "cup"))
+        self.sim = ThrowSim(calibrated=True, cup=(seat == "cup"), cup_collision=cup_collision)
         m = self.model = self.sim.model
         self.data = self.sim.data
         # Seated states: the ball placed (with jitter), the jaws closed, 2.5 s of settling.

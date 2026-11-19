@@ -199,6 +199,7 @@ THROW_RL_EVAL_EPISODES = 100
 THROW_RL_EVAL_SEED = 50_000     # eval targets, disjoint from training seeds
 THROW_RL_DIR = POLICY_DIR / "throw_cup"   # run 1 (grip, env v1): policies/throw
 THROW_RL_SEAT = "cup"                     # sim/throw_env.py seat mode
+THROW_RL_CUP_COLLISION = "fine"           # "coarse" opts into the faster ball-only cup
 # Env v2 (sim/throw_env.py): target x in the ruler frame (sim origin; minus THROW_F3_EDGE_X = from the
 # base edge). PROVISIONAL = the tray's middle; to be set from experiments/throw/rl_reach_sweep.py.
 THROW_RL_TARGET_X = (0.24, 0.35)

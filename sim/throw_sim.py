@@ -41,10 +41,11 @@ CATAPULT_REST_SPEED = 0.01  # m/s: slower than this after settling = at rest
 
 class ThrowSim:
     def __init__(self, params=FITTED, jaw_friction_scale=1.0, bounce=False, calibrated=False,
-                 *, mesh_only_fixed_finger=False, cup=False):
+                 *, mesh_only_fixed_finger=False, cup=False, cup_collision="fine"):
         self.params = params
         self.calibrated = calibrated  # counts -> angles: stage-3 calibrated mapping (see throw_model)
-        self.model = build_model(mesh_only_fixed_finger=mesh_only_fixed_finger, cup=cup)
+        self.model = build_model(mesh_only_fixed_finger=mesh_only_fixed_finger,
+                                 cup=cup, cup_collision=cup_collision)
         self.data = mujoco.MjData(self.model)
         m = self.model
         self.ball_body, self.ball_q, self.ball_v = ball_ids(m)

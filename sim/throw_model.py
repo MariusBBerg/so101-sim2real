@@ -63,7 +63,10 @@ def counts_to_angles(pose, calibrated=False):
     return angles
 
 
-def throw_spec(timestep=0.001, *, mesh_only_fixed_finger=False, cup=False):
+def throw_spec(timestep=0.001, *, mesh_only_fixed_finger=False, cup=False, cup_collision="fine"):
+    """Build the throw model with optional fine or ball-only coarse cup collision."""
+    if cup_collision not in ("fine", "coarse"):
+        raise ValueError(f"Unknown cup collision model {cup_collision!r}")
     spec = mujoco.MjSpec.from_file(str(MODEL_PATH))
     if mesh_only_fixed_finger:
         # Retain the fixed-finger mesh and palm. Keep tip markers for placement.
@@ -84,12 +87,13 @@ def throw_spec(timestep=0.001, *, mesh_only_fixed_finger=False, cup=False):
     if cup:
         from sim.throw_cup import add_cup
 
-        add_cup(spec)
+        add_cup(spec, cup_collision)
     return spec
 
 
-def build_model(timestep=0.001, *, mesh_only_fixed_finger=False, cup=False):
-    return throw_spec(timestep, mesh_only_fixed_finger=mesh_only_fixed_finger, cup=cup).compile()
+def build_model(timestep=0.001, *, mesh_only_fixed_finger=False, cup=False, cup_collision="fine"):
+    return throw_spec(timestep, mesh_only_fixed_finger=mesh_only_fixed_finger,
+                      cup=cup, cup_collision=cup_collision).compile()
 
 
 def ball_ids(model):

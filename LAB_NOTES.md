@@ -2,6 +2,33 @@
 
 Prediction first, then result. Newest entry at the top.
 
+## 2026-11-19 — Throw cup collision speed
+
+Predict that 50–150 convex colliders derived from the printed bowl, with ball-only contact,
+will reduce MuJoCo step time. Compare to the existing fine cup with its original contacts.
+Develop on the four `check_cup.py` seating conditions, three straight-aim tray motions, and
+env seeds 51000–51019. Hold out seeds 52000–52019. For each env seed use identical actions
+in the two randomized envs. Cycle through the three tray goals and sample independent
+uniform offsets of ±180, ±240, and ±240 counts for lift, elbow, and wrist, then hold the
+sampled goal. Include every episode and compare the final env outcome.
+
+Pass if paired rest centres differ by at most 1 mm, landings by at most 5 mm in the horizontal
+plane, and all outcome categories match. Time `mj_step` on the same seated and moving
+workload for both modes, excluding model build and policy compute.
+
+**Result.** The coarse cup has 150 ball-only colliders (92 capsules, a floor sphere, 48
+convex lip sections, and 9 plate boxes). The fine reference has 1465 cup colliders.
+The four seating and three tray checks passed. All 20 held-out env outcomes agreed
+(15 drops and 5 no-landings). Max rest shift was 0.34 mm, max scripted landing shift
+2.52 mm, and max env landing shift 4.80 mm. Default-pose jitter left five cached seats
+with coarse collision and four with fine.
+
+On the local MuJoCo 4.0.1 run, timed physics steps across the 20 cached-seat env
+replays fell from 157.5 to 43.8 µs/step (3.6×). The median across four warmed batches
+of seating plus scripted throws fell from 652.6 to 117.7 µs/step.
+Use `cup_collision="coarse"` or `THROW_RL_CUP_COLLISION = "coarse"` for training.
+Fine remains the default for reproducing Modal seed 0, with the original contact pairs.
+
 ## 2026-11-19 — Throw RL run 2 (cup) PRE-REGISTRATION: is the cup worth using? (sim go/no-go)
 
 **Question:** can a target-conditioned PPO policy THROW (leaves ≥ 10° up, flies ≥ 10 cm; pours
