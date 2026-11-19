@@ -99,6 +99,18 @@ Each item would have caught one of the errors that cost a session:
 4. **Reachability:** RL targets come from a sweep of what the arm can actually throw. (RL run 1.)
 5. **Stop rule:** stop as soon as the decision rule is settled.
 
+## Sim design rules: ready for GPU training (added 2026-11-19)
+
+The CPU MuJoCo sim stays the reference (validated against the real arm). GPU sims (MJX / MuJoCo
+Warp) are for mass training, checked against the CPU sim. To keep porting cheap:
+1. **Collision from primitives** (sphere, capsule, box) where possible; few pieces. (The first cup
+   had ~1450 convex pieces: collision was ~2/3 of every physics step.)
+2. **Models as pure array math** (e.g. the servo model): one formula for all joints and envs, no
+   Python branching per step.
+3. **Env logic vectorizable:** release, contact rules, reward as array computations; no per-step
+   Python calls into MuJoCo helpers (e.g. mesh distance queries) that have no GPU equivalent.
+4. **An equivalence test from day one:** the same motion in both sims lands within a set tolerance.
+
 ## Open choices
 
 - Ball, target, cameras (Logitech fixed for landing / flight; gripper camera unused at first).
