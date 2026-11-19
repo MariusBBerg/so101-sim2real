@@ -333,7 +333,8 @@ class State(NamedTuple):
 
 
 class ThrowMJX:
-    def __init__(self, impl="jax", constants=None, naconmax=None, njmax=None, cup_collision="coarse"):
+    def __init__(self, impl="jax", constants=None, naconmax=None, njmax=None, cup_collision="coarse",
+                 naccdmax=None):
         c = constants if constants is not None else cpu_constants(cup_collision)
         assert c["cup_collision"] == cup_collision
         self.impl = impl
@@ -343,7 +344,7 @@ class ThrowMJX:
         if impl == "warp":   # overflow flags are still set in data; only Warp's per-tick printf goes
             self.mx = self.mx.replace(opt=self.mx.opt.replace(
                 _impl=self.mx.opt._impl.replace(warn_overflow=0)))
-            self.data0 = mjx.make_data(model, impl="warp", naconmax=naconmax, njmax=njmax)
+            self.data0 = mjx.make_data(model, impl="warp", naconmax=naconmax, njmax=njmax, naccdmax=naccdmax)
         else:
             self.data0 = mjx.make_data(self.mx)
         self.servo_config = servo.make_config(model.opt.timestep)

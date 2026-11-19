@@ -21,7 +21,8 @@ from sim.throw_env_mjx import OUTCOMES, ThrowMJX
 def make_env(impl, n_envs, constants):
     if impl == "warp":
         return ThrowMJX("warp", constants=constants, naconmax=config.GPU_THROW_WARP_CONTACTS_PER_ENV * n_envs,
-                        njmax=config.GPU_THROW_WARP_NJMAX)
+                        njmax=config.GPU_THROW_WARP_NJMAX,
+                        naccdmax=config.GPU_THROW_WARP_CCD_PER_ENV * n_envs)
     return ThrowMJX(impl, constants=constants)
 
 

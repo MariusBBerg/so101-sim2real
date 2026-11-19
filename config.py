@@ -305,3 +305,5 @@ GPU_THROW_COLD_START_MIN = 0.0005     # untrained valid-throw rate below this ->
 GPU_THROW_POLICY_DIR = POLICY_DIR / "gpu_throw"
 GPU_THROW_GATE_EPISODES = 300         # CPU gate: fixed targets uniform over THROW_RL_TARGET_X, fine cup
 GPU_THROW_GATE_SEED = 70_000          # gate episode seeds 70000..70299 (target list from its own rng)
+GPU_THROW_WARP_CCD_PER_ENV = 32       # Warp convex-collision (CCD) buffer per env; default = naconmax made a
+                                      # 132 MB scratch array per call and training ran out of GPU memory

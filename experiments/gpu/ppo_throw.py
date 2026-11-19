@@ -16,6 +16,7 @@ Adapted from experiments/gpu/ppo.py (stage A, unchanged). Differences:
 - Warp's overflow flags (buffer overflows and solver iteration limits) are counted per iteration.
 """
 
+import gc
 import math
 import time
 from typing import NamedTuple
@@ -43,7 +44,7 @@ HIDDEN = config.GPU_THROW_HIDDEN
 LOG_STD_RANGE = config.GPU_THROW_LOG_STD_RANGE
 N_ACT = 3
 SUCCESS_M = 0.03
-BUFFER_OVERFLOW_BITS = 1 | 2 | 4 | 8     # NEFC, NJMAX_NNZ, BROADPHASE, NARROWPHASE (mujoco_warp OverflowType)
+BUFFER_OVERFLOW_BITS = 1 | 2 | 4 | 8 | 16  # NEFC, NJMAX_NNZ, BROADPHASE, NARROWPHASE, CCD (mujoco_warp OverflowType)
 ITERATION_BITS = 512                     # solver iteration limit
 
 
@@ -249,18 +250,22 @@ def train(env, seed, total_steps, n_envs, n_steps, log=print, params0=None, chec
     for i in range(iterations):
         runner, metrics = iteration(runner)
         metrics = {k: float(v) for k, v in jax.device_get(metrics).items()}
+        gc.collect()   # Warp's per-call scratch arrays are freed when Python collects them (run 1/2 OOM)
+        stats = jax.devices()[0].memory_stats() or {}
+        metrics["gpu_bytes_in_use"] = float(stats.get("bytes_in_use", 0))
         if compile_s is None:
             compile_s = time.time() - start
             loop_start = time.time()
         metrics["steps"] = (i + 1) * n_envs * n_steps
         metrics["wall_s"] = round(time.time() - start, 1)
         history.append(metrics)
-        if i % 10 == 0 or i == iterations - 1:
+        if i % 10 == 0 or i == iterations - 1 or i < 25:
             log(f"iter {i + 1}/{iterations}: {metrics['steps']:,} steps, return {metrics['mean_return']:.3f}, "
                 f"throws {metrics['throw_rate']:.3f}, success {metrics['success']:.3f}, "
                 f"near_mount {metrics['out_near_mount']:.2f} clear {metrics['out_clearance']:.2f} "
                 f"tray {metrics['out_tray_clearance']:.2f} hit_tray {metrics['out_hit_tray']:.2f} "
                 f"drop {metrics['out_drop']:.2f}, std {metrics['std']:.3f}, ovf {metrics['worlds_buffer_overflow']:.0f}, "
+                f"mem {metrics['gpu_bytes_in_use'] / 1e9:.2f} GB, "
                 f"{metrics['wall_s']:.0f} s")
             if checkpoint is not None:
                 checkpoint(i, jax.tree.map(np.asarray, jax.device_get(runner.params)), history)
