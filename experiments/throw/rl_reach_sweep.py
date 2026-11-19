@@ -32,11 +32,29 @@ BIN_M = 0.02
 MIN_HITS_PER_BIN = 3
 MIN_BINS = 2
 HIT_MARGIN_M = 0.01
+# Tray variants to compare (ruler frame, sim origin; rim height m). "measured" = config as is.
+# Table edge ~42 cm from the base edge (user: ~45 cm from the base middle).
+TRAYS = {
+    "measured": None,
+    "low_rim": {"x": None, "rim": 0.015},
+    "moved_out": {"x": (0.255, 0.485), "rim": None},
+    "moved_out_low_rim": {"x": (0.255, 0.485), "rim": 0.015},
+}
+
+
+def use_tray(tray):
+    """Apply a tray variant to config in this process (sweep only; config.py is not changed)."""
+    if tray and tray["x"] is not None:
+        config.THROW_F3_TRAY_X = tray["x"]
+    if tray and tray["rim"] is not None:
+        config.THROW_F3_TRAY_RIM_M = tray["rim"]
 
 
 def chunk(args):
     """(landings [[x, y], ...] of outcome "landed", outcome counts) for one worker's episodes."""
-    seed, n = args
+    seed, n = args[:2]
+    if len(args) > 2:
+        use_tray(args[2])
     rng = np.random.default_rng(seed)
     env = ThrowEnv(randomize=False, seat=SEAT)
     landings, outcomes = [], {}
@@ -82,9 +100,14 @@ def supported_range(hits):
     return counts, edges, (None if best is None else (edges[best[0]], edges[best[1]]))
 
 
-def main():
+def main(tray_name="measured", tries_per_worker=TRIES_PER_WORKER):
+    tray = TRAYS[tray_name]
+    use_tray(tray)
+    near, far = config.THROW_F3_TRAY_X
+    print(f"tray {tray_name}: {(near - config.THROW_F3_EDGE_X) * 100:.1f}-{(far - config.THROW_F3_EDGE_X) * 100:.1f} cm "
+          f"from the base edge, rim {config.THROW_F3_TRAY_RIM_M * 100:.1f} cm")
     with mp.Pool(WORKERS) as pool:
-        parts = pool.map(chunk, [(i, TRIES_PER_WORKER) for i in range(WORKERS)])
+        parts = pool.map(chunk, [(i, tries_per_worker, tray) for i in range(WORKERS)])
     landings = np.array([p for part, _ in parts for p in part], float).reshape(-1, 2)
     outcomes = {}
     for _, o in parts:
@@ -104,4 +127,5 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    main(sys.argv[1] if len(sys.argv) > 1 else "measured",
+         int(sys.argv[2]) if len(sys.argv) > 2 else TRIES_PER_WORKER)

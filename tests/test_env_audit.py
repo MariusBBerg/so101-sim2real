@@ -43,10 +43,14 @@ def test_mapping_and_frame(seat):
 
 
 def test_forward_throw_shorter_than_run2_floor(fine):
-    """The audit's 26 cm "short" throw (v2: landed) passes the gripper < rim + 5 cm over the
-    tray. Env v3 models the tray, so it is no longer a legal throw at this tray position."""
+    """Depends on the tray position (config.THROW_F3_TRAY_*). With the tray at 11.5-34.5 cm the arm
+    passed < rim + 5 cm over it (env v3: tray_clearance). Since the tray moved out (walls 19-42 cm,
+    handle from 14.5 cm) the audit's short throw is legal again: Astra's original assertions."""
     info, gap = replay(fine, "short")
-    assert info["outcome"] == "tray_clearance"
+    assert info["outcome"] == "landed"
+    assert info["flight_m"] >= 0.10 and info["release_angle_deg"] >= 10
+    assert (info["landing"][0] - config.THROW_F3_EDGE_X) < 0.27
+    assert gap > 0
 
 
 def test_coarse_matches_fine_throw_class(fine, coarse):

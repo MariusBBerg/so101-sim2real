@@ -223,10 +223,14 @@ THROW_F3_ACTIVE = "throw_f3c"
 THROW_STRAIGHT_PAN_COUNT = 1381
 THROW_F3_THROWS = 10
 THROW_F3_EDGE_X = 0.065
-# Flour tray, measured by the user 2026-11-19 from the base's front edge: near side 11.5 cm, far
-# side 34.5 cm, width 16.8 cm (centred), rim 6 cm. Stored in world x. The arm must stay
-# MIN_CLEARANCE_M above the rim wherever it is over the tray.
-THROW_F3_TRAY_X = (0.065 + 0.115, 0.065 + 0.345)
+# Flour tray (a baking dish), measured by the user from the base's front edge, ruler frame.
+# F3-F3c (until 2026-11-19 afternoon): walls at 11.5 and 34.5 cm. Moved out 2026-11-19 (env v3 sweep:
+# the old place blocked most cup throws): walls at 19 and 42 cm; the near HANDLE (a flat lip) reaches
+# to 14.5 cm, assumed at rim height (not measured). Width 16.8 cm (centred), rim 6 cm.
+# Landing area = between the walls. The handle is a solid block for the ball, and the arm must stay
+# MIN_CLEARANCE_M above the rim over the whole footprint from the handle tip on.
+THROW_F3_TRAY_X = (0.065 + 0.19, 0.065 + 0.42)
+THROW_F3_TRAY_HANDLE_X = 0.065 + 0.145
 THROW_F3_TRAY_HALF_WIDTH = 0.084
 THROW_F3_TRAY_RIM_M = 0.06
 THROW_F3_LOG_BEFORE_S = 0.3          # logging before the arm's step command (covers the open command)

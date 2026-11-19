@@ -93,6 +93,7 @@ def tray_clearance(pose):
     pose: {motor 1..6: counts}."""
     model, data, points = _set_pose(pose)
     x0, x1 = config.THROW_F3_TRAY_X
+    x0 = min(x0, getattr(config, "THROW_F3_TRAY_HANDLE_X", x0))  # the near handle counts (since 2026-11-19)
     lowest = math.inf
     for g, p in points.items():
         world = p @ data.geom_xmat[g].reshape(3, 3).T + data.geom_xpos[g]

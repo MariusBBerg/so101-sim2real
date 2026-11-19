@@ -15,8 +15,22 @@ from sim.throw_model import BALL_RADIUS
 
 
 def rim_clearance(x, y, z):
-    """Ball clearance (m) from the tray's four walls; < 0 = the ball overlaps a wall.
+    """Ball clearance (m) from the tray's four walls and the near handle (a solid block from
+    THROW_F3_TRAY_HANDLE_X to the near wall, rim high); < 0 = the ball overlaps it.
     x, y, z: ball centre in the ruler frame (arrays or scalars)."""
+    walls = _wall_clearance(x, y, z)
+    near = config.THROW_F3_TRAY_X[0]
+    handle = getattr(config, "THROW_F3_TRAY_HANDLE_X", near)
+    if handle >= near:
+        return walls
+    dx = np.maximum(np.maximum(handle - x, x - near), 0)
+    dy = np.maximum(abs(y) - config.THROW_F3_TRAY_HALF_WIDTH, 0)
+    dz = np.maximum(z - config.THROW_F3_TRAY_RIM_M, 0)
+    return min(walls, np.min(np.sqrt(dx ** 2 + dy ** 2 + dz ** 2) - BALL_RADIUS))
+
+
+def _wall_clearance(x, y, z):
+    """The four thin walls only (the formula of experiments/throw/check_cup.py)."""
     near, far = config.THROW_F3_TRAY_X
     half_width = config.THROW_F3_TRAY_HALF_WIDTH
     distance_x = np.minimum(abs(x - near), abs(x - far))
@@ -29,7 +43,9 @@ def rim_clearance(x, y, z):
 
 
 def inside_footprint(xy_ruler):
+    """Over the tray, handle included (the arm's safety zone)."""
     near, far = config.THROW_F3_TRAY_X
+    near = min(near, getattr(config, "THROW_F3_TRAY_HANDLE_X", near))
     x, y = xy_ruler[..., 0], xy_ruler[..., 1]
     return (near < x) & (x < far) & (abs(y) < config.THROW_F3_TRAY_HALF_WIDTH)
 
