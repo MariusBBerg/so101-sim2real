@@ -51,6 +51,16 @@ release model is wrong: fix it before any RL policy goes on the real arm.
 The spread (std) is reported; it is the floor for any target size later.
 This forecast is frozen BEFORE any RL run (the overnight RL run of 2026-11-18 cannot steer it).
 
+**Clarification 2026-11-19, before any F3 data (frame, not a forecast change):** the forecast's
+x is in the sim's world frame, whose origin is NOT the pan axis: the pan axis sits at world
+x = 3.9 cm, and the base's front edge at world x = 6.5 cm (from the base mesh). I wrote "from the
+base axis" without checking. The ruler is laid against the base's front edge, so the frozen forecast
+in that frame is **x = 32.1 − 6.5 = 25.6 cm** in front of the edge, y = +0.3 cm. The 3 cm rule
+is unchanged. The user measures the real edge-to-axis distance once (sim: 2.6 cm) as a check on the frame.
+Tray (16.8 × 26 cm, rim 6 cm): long side along x, front rim at world 18 cm (11.5 cm from the edge).
+The arm stays at world x ≤ 15.7 cm during throw A, so it never passes over the tray. The usual
+ready pose would (tip ~10 cm up at world x 22): F3 returns to throw A's start pose instead.
+
 ## 2026-11-18 — Throw F2 (calibration, not a test): gripper release delay, no ball
 
 `experiments/throw/f2_gripper_real.py`, logs in `data/throw_f2/real/` (10 runs), analysis
