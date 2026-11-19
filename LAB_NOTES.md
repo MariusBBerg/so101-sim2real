@@ -2,6 +2,19 @@
 
 Prediction first, then result. Newest entry at the top.
 
+## 2026-11-19 — Decision after stage B1: proceed despite the launch-angle FAIL (explicit deviation)
+
+Stage B1 failed its own pre-registered rule on one item only: median |launch angle difference|
+0.63° (MJX-JAX) / 0.40° (Warp) vs the 0.39° bound. Kept as a FAIL; not redefined.
+Decision (user + Claude): proceed to GPU training anyway, because (1) the task metric (landing)
+passed: median ~1 mm, outcome disagreement 2–3 %; (2) no bias (signed median −0.17°) and no 10° verdict
+flipped; (3) the randomization moves the angle far more (jaw friction 0.77°, acceleration 3.2°,
+bounce 5.4°); (4) the gate is unchanged: any GPU-trained policy is judged in the CPU env with the FINE
+cup against a rule written before training. Risk kept in view: borderline throws (the 90th
+percentile angle difference is 3.6°, where the CPU env itself is chaotic); the CPU evaluation catches
+a policy that relies on them. Before training: speed (3.6k env steps/s at 1024 envs vs ~1.5k on the
+11-core Mac; the geometric checks cost ~6× the physics). Target ≥ 10k steps/s with identical results.
+
 ## 2026-11-19 — GPU port stage B1: throw env (cup, coarse) on MJX — pre-registration + RESULT: FAIL on one item (launch angle)
 
 **Question:** does `sim/throw_env_mjx.py` (MJX, Newton; ThrowEnv v3, seat cup, coarse cup) behave
