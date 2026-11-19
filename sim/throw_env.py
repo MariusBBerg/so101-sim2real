@@ -12,7 +12,8 @@ Changes, each from a real-arm finding (LAB_NOTES Throw F3, F3b, F3c):
 - Release randomization: SEATS slightly different ball seatings (placement jitter), jaw friction,
   bouncy contact (on/off), servo acceleration, joint friction, observation noise.
 - Seat modes: "grip" (ball squeezed in the closed jaws, policy opens the gripper) and "cup"
-  (ball resting in a cup on the fixed jaw; NOT available until the cup model exists).
+  (ball resting in the printed cup on the fixed jaw, ThrowSim(cup=True) by Astra, commit
+  166e88a; the gripper stays fully open, the policy moves only the arm; open signal ignored).
 Grip mode inherits the known flaw: the sim's ball-on-jaw release was wrong in F3c. Use it
 for development, not for policies meant for the real arm.
 
@@ -59,7 +60,8 @@ RELEASE_MS = 20                    # no jaw contact this long (1 ms steps) = rel
 MIN_RELEASE_ANGLE_DEG = 10         # a throw, not a drop ...
 MIN_FLIGHT_M = 0.10                # ... leaves upward and flies >= 10 cm
 DROP_REWARD = -0.5
-MOUNT_MARGIN_M = 0.02
+MOUNT_MARGIN_M = 0.02              # ball not in the cup (free, or on the bare jaws)
+MOUNT_MARGIN_IN_CUP_M = 0.01       # ball in the cup: its position is set by the printed shape
 CHECK_EVERY = 5                    # physics steps between clearance / mount checks
 
 
@@ -70,14 +72,12 @@ def default_start():
 
 class ThrowEnv(gym.Env):
     def __init__(self, start=None, randomize=True, seat="grip"):
-        if seat == "cup":
-            raise NotImplementedError("seat='cup' needs the cup model in the sim (in progress).")
-        if seat != "grip":
+        if seat not in ("grip", "cup"):
             raise ValueError(f"unknown seat {seat!r}")
         self.seat = seat
         self.start = dict(start or default_start())
         self.randomize = randomize
-        self.sim = ThrowSim(calibrated=True)
+        self.sim = ThrowSim(calibrated=True, cup=(seat == "cup"))
         m = self.model = self.sim.model
         self.data = self.sim.data
         # Seated states: the ball placed (with jitter), the jaws closed, 2.5 s of settling.
@@ -85,9 +85,14 @@ class ThrowEnv(gym.Env):
         shifts = [None] + [rng.uniform(-SEAT_JITTER_M, SEAT_JITTER_M, 3) for _ in range(SEATS - 1)]
         self.seated = []
         for shift in shifts if randomize else shifts[:1]:
-            r = self.sim.run(self.start, {k: self.start[k] for k in (1, 2, 3, 4)}, 10.0,
-                             duration=0.001, place_shift=shift)
-            if r["ok"] and set(r["touched"]) <= {m.body(b).name for b in self.sim.jaw_bodies}:
+            if seat == "cup":
+                r = self.sim.seat_cup(self.start, place_shift=shift)
+                ok = r["ok"]
+            else:
+                r = self.sim.run(self.start, {k: self.start[k] for k in (1, 2, 3, 4)}, 10.0,
+                                 duration=0.001, place_shift=shift)
+                ok = r["ok"] and set(r["touched"]) <= {m.body(b).name for b in self.sim.jaw_bodies}
+            if ok:
                 state = mujoco.MjData(m)
                 mujoco.mj_copyData(state, m, self.data)
                 self.seated.append(state)
@@ -124,11 +129,12 @@ class ThrowEnv(gym.Env):
             m.geom_solref[self.gripper_geoms + [self.sim.ball_geom], 1] = BOUNCE_DAMPRATIO
         self.servos = ArmServos(m, range(6), 32, params)
         self.servos.friction_scale[:] = joint
-        held = counts_to_angles({**self.start, 6: SQUEEZE_COUNT}, calibrated=True)
+        self.gripper_count = OPEN_GOAL_COUNT if self.seat == "cup" else SQUEEZE_COUNT
+        held = counts_to_angles({**self.start, 6: self.gripper_count}, calibrated=True)
         self.servos.reset(held)
         self.goal_counts = np.array([self.start[k] for k in ARM], float)
         self.command = held.copy()
-        self.opened = False
+        self.opened = self.seat == "cup"  # cup: open from the start, never closes
         self.off_jaws_ms = 0
         self.release_pos = self.release_vel = None
         self.step_count = 0
@@ -144,7 +150,8 @@ class ThrowEnv(gym.Env):
             if k % CHECK_EVERY == 0:
                 if sim.clearance.lowest(d) < config.MIN_CLEARANCE_M:
                     return "clearance"
-                if sim.mount_distance() < MOUNT_MARGIN_M:
+                in_cup = sim.cup_body is not None and sim.cup_body in sim._ball_contacts()
+                if sim.mount_distance() < (MOUNT_MARGIN_IN_CUP_M if in_cup else MOUNT_MARGIN_M):
                     return "near_mount"
             touching = sim._ball_contacts()
             if touching & self.not_jaws:
@@ -161,10 +168,10 @@ class ThrowEnv(gym.Env):
     def step(self, action):
         action = np.clip(np.asarray(action, float), -1, 1)
         self.goal_counts = np.clip(self.goal_counts + action[:3] * MAX_DELTA_COUNTS, self.low, self.high)
-        if action[3] > 0:
+        if action[3] > 0 and self.seat == "grip":
             self.opened = True
         pose = {**self.start, **{k: int(round(c)) for k, c in zip(ARM, self.goal_counts)}}
-        pose[6] = OPEN_GOAL_COUNT if self.opened else SQUEEZE_COUNT
+        pose[6] = OPEN_GOAL_COUNT if self.opened else self.gripper_count
         self.command = counts_to_angles(pose, calibrated=True)
         self.step_count += 1
         reward = -ACTION_RATE_PENALTY * float(np.mean((action - self.prev_action) ** 2))

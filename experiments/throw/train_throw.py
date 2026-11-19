@@ -37,30 +37,41 @@ def episode(env, seed, act):
     done = False
     while not done:
         obs, _, done, _, info = env.step(act(obs, env))
+    info["target"] = env.target.copy()
     return info
 
 
 def summarize(infos):
+    """Outcome counts, errors, and the slope of landing x vs target x over real throws (~1 if
+    the policy follows the target; ~0 = it ignores it, as RL run 1 did)."""
     outcomes = {}
     for i in infos:
         outcomes[i["outcome"]] = outcomes.get(i["outcome"], 0) + 1
-    thrown = [i["distance"] for i in infos if i["outcome"] == "landed"]
+    landed = [i for i in infos if i["outcome"] == "landed"]
+    thrown = [i["distance"] for i in landed]
     n = len(infos)
+    slope = None
+    if len(landed) >= 5:
+        tx = np.array([i["target"][0] for i in landed])
+        lx = np.array([i["landing"][0] for i in landed])
+        slope = float(np.polyfit(tx, lx, 1)[0]) if np.ptp(tx) > 0 else None
     return {"outcomes": outcomes,
             "median_error_cm": float(np.median(thrown) * 100) if thrown else None,
             "within_2cm": sum(d <= 0.02 for d in thrown) / n,
-            "within_5cm": sum(d <= 0.05 for d in thrown) / n}
+            "within_3cm": sum(d <= 0.03 for d in thrown) / n,
+            "within_5cm": sum(d <= 0.05 for d in thrown) / n,
+            "landing_vs_target_slope": slope}
 
 
 def evaluate_policy(policy, randomize):
-    env = ThrowEnv(randomize=randomize)
+    env = ThrowEnv(randomize=randomize, seat=config.THROW_RL_SEAT)
     act = lambda obs, env: policy.predict(obs, deterministic=True)[0]
     seeds = range(config.THROW_RL_EVAL_SEED, config.THROW_RL_EVAL_SEED + config.THROW_RL_EVAL_EPISODES)
     return summarize([episode(env, s, act) for s in seeds])
 
 
 def evaluate_baseline(randomize):
-    env = ThrowEnv(randomize=randomize)
+    env = ThrowEnv(randomize=randomize, seat=config.THROW_RL_SEAT)
     infos = []
     for s in range(config.THROW_RL_EVAL_SEED, config.THROW_RL_EVAL_SEED + config.THROW_RL_EVAL_EPISODES):
         best = None
@@ -84,7 +95,8 @@ def main():
     results["baseline"] = {"nominal": evaluate_baseline(False), "randomized": evaluate_baseline(True)}
     log(f"Baseline: {json.dumps(results['baseline'])}")
     for seed in config.THROW_RL_SEEDS:
-        envs = make_vec_env(ThrowEnv, n_envs=config.THROW_RL_ENVS, seed=seed, vec_env_cls=SubprocVecEnv)
+        envs = make_vec_env(ThrowEnv, n_envs=config.THROW_RL_ENVS, seed=seed, vec_env_cls=SubprocVecEnv,
+                            env_kwargs={"seat": config.THROW_RL_SEAT})
         policy = PPO("MlpPolicy", envs, seed=seed, device="cpu", verbose=1)
         start = time.time()
         log(f"Seed {seed}: training {config.THROW_RL_STEPS:,} steps")

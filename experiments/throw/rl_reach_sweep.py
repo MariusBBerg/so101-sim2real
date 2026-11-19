@@ -18,7 +18,7 @@ import config
 from sim.throw_env import ThrowEnv
 
 TRIES = 2200
-SEAT = "grip"
+SEAT = "cup"   # grip: 2026-11-19 first sweep (31 real throws of 2200)
 TRAY_MARGIN_M = 0.06
 
 
