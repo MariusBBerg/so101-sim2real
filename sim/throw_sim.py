@@ -24,7 +24,7 @@ import numpy as np
 from sim.clearance import clearance_for
 from sim.servo_model_v2 import FITTED
 from sim.servo_v2 import ArmServos
-from sim.throw_model import apply_drag, ball_ids, build_model, counts_to_angles
+from sim.throw_model import BALL_RADIUS, apply_drag, ball_ids, build_model, counts_to_angles
 
 GRIP_OPEN_COUNT = 2500     # jaws open while the ball is placed
 SQUEEZE_COUNT = 2369       # 10 counts past touching (2379): a light squeeze
@@ -34,6 +34,9 @@ PIN_S = 0.6                # ball held in place (by hand on the real arm) while 
 P_GAIN = 32
 BOUNCE_DAMPRATIO = 0.2     # perturbation: under-damped contact, the ball bounces
 MOUNT_CHECK_EVERY = 2      # physics steps between ball-mount distance checks
+CATAPULT_SETTLE_S = 2.0    # catapult: the ball settles on the open jaws this long, arm still
+CATAPULT_DROP_M = 0.01     # ... dropped from this high above the fixed jaw's tip
+CATAPULT_REST_SPEED = 0.01  # m/s: slower than this after settling = at rest
 
 
 class ThrowSim:
@@ -152,6 +155,72 @@ class ThrowSim:
                 result["landing_t"] = t
                 break
         result["release_t"] = last_gripper_contact
+        result["touched"] = sorted(m.body(b).name for b in result["touched"])
+        if record:
+            result["trace"] = {k: np.array(v) for k, v in trace.items()}
+        return result
+
+    def run_catapult(self, start, goal, place_depth, duration=2.0, record=False):
+        """Catapult throw (after F3/F3b/F3c: the gripper takes no part in the release).
+        The gripper is fully open (OPEN_GOAL_COUNT) the whole time. The ball is dropped from
+        CATAPULT_DROP_M above the fixed jaw's tip, moved place_depth toward the palm, and settles
+        for CATAPULT_SETTLE_S with the arm still (like a hand placing it and letting go). Then
+        motors 1-4 step to goal at t = 0. Returns a result dict; ok = False if the ball does not
+        come to rest on the jaws (why = the reason)."""
+        m, d = self.model, self.data
+        dt = m.opt.timestep
+        pose = {**start, 6: OPEN_GOAL_COUNT}
+        q = counts_to_angles(pose, self.calibrated)
+        mujoco.mj_resetData(m, d)
+        d.qpos[:6] = q
+        mujoco.mj_forward(m, d)
+        tip = d.geom_xpos[self.tips[0]]  # fixed jaw tip
+        palm = d.xpos[m.body("gripper").id]
+        axis = (palm - tip) / np.linalg.norm(palm - tip)
+        d.qpos[self.ball_q:self.ball_q + 3] = tip + place_depth * axis + [0, 0, BALL_RADIUS + CATAPULT_DROP_M]
+        d.qpos[self.ball_q + 3:self.ball_q + 7] = [1, 0, 0, 0]
+        servos = ArmServos(m, range(6), P_GAIN, self.params)
+        servos.reset(q)
+        for _ in range(round(CATAPULT_SETTLE_S / dt)):
+            self._step(servos, q)
+            if self._touches_table():
+                return {"ok": False, "why": "ball fell off while settling"}
+        touching = self._ball_contacts()
+        speed = np.linalg.norm(d.qvel[self.ball_v:self.ball_v + 3])
+        if not touching or not touching <= self.jaw_bodies:
+            return {"ok": False, "why": f"ball rests on {sorted(m.body(b).name for b in touching)}"}
+        if speed > CATAPULT_REST_SPEED:
+            return {"ok": False, "why": f"ball still moving ({speed:.3f} m/s)"}
+        # where it rests, in the gripper's frame (to compare placements)
+        g = m.body("gripper").id
+        rest = d.xmat[g].reshape(3, 3).T @ (d.xpos[self.ball_body] - d.xpos[g])
+        throw = q.copy()
+        throw[:4] = counts_to_angles({**pose, **goal}, self.calibrated)[:4]
+        result = {"ok": True, "rest_in_gripper_m": rest, "release_t": None, "landing": None,
+                  "lowest_gripper_m": np.inf, "release_velocity": None, "release_position": None,
+                  "touched": set(), "min_mount_distance_m": self.mount_distance()}
+        trace = {"t": [], "ball": [], "qpos": []}
+        t = 0.0
+        while t < duration:
+            self._step(servos, throw)
+            t += dt
+            touching = self._ball_contacts()
+            result["touched"] |= touching - {0}
+            if round(t / dt) % MOUNT_CHECK_EVERY == 0:
+                result["min_mount_distance_m"] = min(result["min_mount_distance_m"], self.mount_distance())
+            result["lowest_gripper_m"] = min(result["lowest_gripper_m"], self.clearance.lowest(d))
+            if touching & self.jaw_bodies:
+                result["release_t"] = t
+                result["release_position"] = d.xpos[self.ball_body].copy()
+                result["release_velocity"] = d.qvel[self.ball_v:self.ball_v + 3].copy()
+            if record:
+                trace["t"].append(t)
+                trace["ball"].append(d.xpos[self.ball_body].copy())
+                trace["qpos"].append(d.qpos[:6].copy())
+            if self._touches_table():
+                result["landing"] = d.xpos[self.ball_body][:2].copy()
+                result["landing_t"] = t
+                break
         result["touched"] = sorted(m.body(b).name for b in result["touched"])
         if record:
             result["trace"] = {k: np.array(v) for k, v in trace.items()}

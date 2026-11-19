@@ -53,9 +53,9 @@ def main():
         meta = log["meta"]
         x, y = meta["landing"]["x_cm"], meta["landing"]["y_cm"]
         landings.append((x, y) if x is not None else None)
-        free = gripper_free_time(log, t_open)
-        print(f"{meta['name']}: landing {meta['landing']['text']!r}, gripper free after "
-              f"{free:.0f} ms" if free is not None else f"{meta['name']}: gripper never free")
+        free = gripper_free_time(log, t_open) if t_open is not None else None  # catapult: no open
+        print(f"{meta['name']}: landing {meta['landing']['text']!r}"
+              + (f", gripper free after {free:.0f} ms" if free is not None else ""))
     result = score(landings, forecast_xy)
     print(f"\nForecast {forecast['name']} (ruler frame): x {forecast_xy[0]:.1f}, y {forecast_xy[1]:+.1f} cm")
     print(json.dumps(result, indent=2))

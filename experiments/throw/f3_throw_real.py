@@ -50,8 +50,9 @@ def slow_motor(bus, motor, from_count, to_count, counts_per_s):
 
 def throw(bus, goal, t_open, open_count):
     """The throw. Time 0 = the arm's step command. Reads all six motors in turn between writes."""
-    events = sorted([(t_open, {GRIPPER: open_count}, "open"),
-                     (0.0, {m: goal[m] for m in (2, 3, 4)}, "step")], key=lambda e: e[0])
+    events = [(0.0, {m: goal[m] for m in (2, 3, 4)}, "step")]
+    if t_open is not None:  # catapult throws (F3d) never command the gripper
+        events = sorted(events + [(t_open, {GRIPPER: open_count}, "open")], key=lambda e: e[0])
     log = {"goal_writes": [], "samples": {str(m): {"t": [], "position": [], "speed": [], "load": []}
                                           for m in MOTORS}}
     t0 = time.monotonic() + config.THROW_F3_LOG_BEFORE_S
@@ -113,6 +114,7 @@ def main():
     forecast = load_forecast()
     seq = forecast["sequence"]
     start, goal, t_open = forecast["start"], forecast["goal"], forecast["throw"]["t_open"]
+    catapult = forecast["throw"].get("mode") == "catapult"  # F3d: gripper open throughout
     assert seq["open_goal_count"] <= config.THROW_GRIPPER_MAX_GOAL, "open goal past the strip stop"
     assert seq["p_gain"] == 32
     real_dir = forecast_dir() / "real"
@@ -180,28 +182,48 @@ def main():
             number = len(done)
             while number < config.THROW_F3_THROWS:
                 name = f"throw{number:02d}"
-                if not ask(f"{name} ({number + 1}/{config.THROW_F3_THROWS}): put the ball between the "
-                           "jaws, its outer edge ~0.5 cm behind the jaw tips, and hold it with a "
-                           "fingertip from below (not between ball and jaw). Enter CLOSES the jaws."):
-                    break
-                bus.write(GRIPPER, GOAL_POSITION, word(seq["squeeze_count"]))
-                closed_at = time.monotonic()
-                time.sleep(0.6)
-                gripper_now = read_pose(bus)[GRIPPER]
-                if gripper_now < config.THROW_F3_BALL_MIN_COUNT:
-                    print(f"  Gripper reads {gripper_now}: the jaws closed past the ball (no ball?). "
-                          "Reopening; this throw is not counted.")
-                    slow_motor(bus, GRIPPER, gripper_now, seq["grip_open_count"], config.THROW_F3_GRIPPER_COUNTS_PER_S)
-                    continue
-                if not ask(f"Gripper at {gripper_now} (ball held). Let go, hands OUT of reach. Enter: "
-                           f"{seq['settle_s']} s still, then the THROW."):
-                    slow_motor(bus, GRIPPER, gripper_now, seq["grip_open_count"], config.THROW_F3_GRIPPER_COUNTS_PER_S)
-                    break
+                if catapult:
+                    depth_cm = forecast["throw"]["place_depth_m"] * 100
+                    if not ask(f"{name} ({number + 1}/{config.THROW_F3_THROWS}): place the ball on the OPEN "
+                               f"lower jaw, ~{depth_cm:.0f} cm in from its tip, let it settle in the pocket "
+                               "and LET GO. Hands out of reach. Enter when it rests (or rolled off)."):
+                        break
+                    try:
+                        rested = input(">>> Does the ball rest there on its own? y = throw / n = it rolls off: ")
+                    except (KeyboardInterrupt, EOFError):
+                        print()
+                        break
+                    if not rested.strip().lower().startswith("y"):
+                        with open(real_dir / f"norest_{time.strftime('%Y%m%d_%H%M%S')}.json", "x") as f:
+                            json.dump({"answer": rested, "pose": read_pose(bus), "forecast": forecast["name"]}, f)
+                        print("  Logged as 'did not rest' (static check failed). No throw. Try placing it again.")
+                        continue
+                    gripper_now = read_pose(bus)[GRIPPER]
+                    closed_at = time.monotonic()
+                    print(f"  {seq['settle_s']} s still, then the THROW.")
+                else:  # grip-and-release (F3, F3b, F3c)
+                    if not ask(f"{name} ({number + 1}/{config.THROW_F3_THROWS}): put the ball between the "
+                               "jaws, its outer edge ~0.5 cm behind the jaw tips, and hold it with a "
+                               "fingertip (not between ball and jaw). Enter CLOSES the jaws."):
+                        break
+                    bus.write(GRIPPER, GOAL_POSITION, word(seq["squeeze_count"]))
+                    closed_at = time.monotonic()
+                    time.sleep(0.6)
+                    gripper_now = read_pose(bus)[GRIPPER]
+                    if gripper_now < config.THROW_F3_BALL_MIN_COUNT:
+                        print(f"  Gripper reads {gripper_now}: the jaws closed past the ball (no ball?). "
+                              "Reopening; this throw is not counted.")
+                        slow_motor(bus, GRIPPER, gripper_now, seq["grip_open_count"], config.THROW_F3_GRIPPER_COUNTS_PER_S)
+                        continue
+                    if not ask(f"Gripper at {gripper_now} (ball held). Let go, hands OUT of reach. Enter: "
+                               f"{seq['settle_s']} s still, then the THROW."):
+                        slow_motor(bus, GRIPPER, gripper_now, seq["grip_open_count"], config.THROW_F3_GRIPPER_COUNTS_PER_S)
+                        break
                 time.sleep(seq["settle_s"])
                 pose_before = read_pose(bus)
                 voltage_before = bus.read(2, VOLTAGE, 1)[0]
                 close_to_throw_s = time.monotonic() - closed_at
-                log = throw(bus, goal, t_open, seq["open_goal_count"])
+                log = throw(bus, goal, None if catapult else t_open, seq["open_goal_count"])
                 voltage_after = bus.read(2, VOLTAGE, 1)[0]
                 pose_after = read_pose(bus)
                 left = left_envelope(log, start, goal)

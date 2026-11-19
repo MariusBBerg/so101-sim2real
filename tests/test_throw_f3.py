@@ -118,3 +118,12 @@ def test_throw_c_is_frozen_aims_along_the_ruler_and_touches_only_the_jaws():
     assert x == pytest.approx(26.3, abs=0.05) and y == pytest.approx(-1.5, abs=0.05)
     assert f["start"][1] == f["goal"][1] == config.THROW_STRAIGHT_PAN_COUNT
     assert set(f["forecast"]["touched"]) <= {"gripper", "moving_jaw_so101_v1"}
+
+
+def test_catapult_throw_never_commands_the_gripper(monkeypatch):
+    monkeypatch.setattr(config, "THROW_F3_LOG_AFTER_S", 0.05)
+    goal = load_forecast("throw_f3c")["goal"]
+    bus = FakeBus()
+    log = f3_throw_real.throw(bus, goal, None, 3200)
+    assert [(w["phase"], w["motor"]) for w in log["goal_writes"]] == [("step", 2), ("step", 3), ("step", 4)]
+    assert all(motor != 6 for _, motor, _ in bus.writes)
