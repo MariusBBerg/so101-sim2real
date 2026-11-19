@@ -45,14 +45,15 @@ Pick the tier that fits the task (quota is meant to be used, so don't under-pick
 
 ## How to Invoke `agy`
 
-Always run `agy` in **read-only plan mode** (`--mode plan`) inside its sandbox (`--sandbox`, an extra guard in case plan mode leaks), disable slash command expansion (`--disable-slash-commands`), and set an explicit timeout (`--print-timeout`). Match your Bash tool timeout to be slightly higher than `--print-timeout` (e.g., 240s for `180s`, 360s for `300s`).
+Always run `agy` in **read-only plan mode** (`--mode plan`) inside its sandbox (`--sandbox`, an extra guard in case plan mode leaks), and set an explicit timeout (`--print-timeout`). Match your Bash tool timeout to be slightly higher than `--print-timeout` (e.g., 240s for `180s`, 360s for `300s`).
+
+**Do not pass `--disable-slash-commands`.** It silently turns plan mode off (agy warns: "--mode plan has no effect while slash command expansion is disabled", tested 2026-11-19). Without it, prompts are open to slash expansion, so never start a prompt with `/`.
 
 ```bash
 agy \
   --model gemini-4-neon-high \
   --mode plan \
   --sandbox \
-  --disable-slash-commands \
   --print-timeout 180s \
   -p "$(cat <<'EOF'
 Context: <1-3 sentences on the SO-101 / RL env / goal>
