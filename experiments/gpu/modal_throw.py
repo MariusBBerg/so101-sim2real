@@ -54,6 +54,44 @@ def profile_remote(sizes: list, constants: bytes) -> dict:
     return {n: profile("warp", n, pickle.loads(constants)) for n in sizes}
 
 
+@app.function(gpu=GPU, timeout=1800)
+def ab_remote(sizes: list, constants: bytes, b1_source: str) -> list:
+    _setup()
+    from experiments.gpu.throw_gpu import ab_benchmark
+    return [ab_benchmark(n, pickle.loads(constants), b1_source) for n in sizes]
+
+
+@app.function(gpu="T4", timeout=1800)
+def ab_remote_t4(sizes: list, constants: bytes, b1_source: str) -> list:
+    _setup()
+    from experiments.gpu.throw_gpu import ab_benchmark
+    return [ab_benchmark(n, pickle.loads(constants), b1_source) for n in sizes]
+
+
+@app.function(gpu=GPU, timeout=3600)
+def replay_ab_remote(episodes: bytes, constants: bytes, b1_source: str) -> bytes:
+    """Same container: B1 env, current env, current env again (Warp determinism)."""
+    _setup()
+    import importlib.util
+    import jax
+    from experiments.gpu.throw_equivalence import mjx_rollouts
+    from sim.throw_env_mjx import ThrowMJX
+    import config
+    path = pathlib.Path("/tmp/throw_env_mjx_b1.py")
+    path.write_text(b1_source)
+    spec = importlib.util.spec_from_file_location("throw_env_mjx_b1", path)
+    old = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(old)
+    episodes, constants = pickle.loads(episodes), pickle.loads(constants)
+    chunk = 128
+    kwargs = dict(constants=constants, naconmax=config.GPU_THROW_WARP_CONTACTS_PER_ENV * chunk,
+                  njmax=config.GPU_THROW_WARP_NJMAX)
+    out = {"gpu": jax.devices()[0].device_kind}
+    for name, cls in (("b1", old.ThrowMJX), ("b1b", ThrowMJX), ("b1b_again", ThrowMJX)):
+        out[name] = mjx_rollouts(cls("warp", **kwargs), episodes, chunk=chunk)
+    return pickle.dumps(out)
+
+
 @app.function(gpu=GPU, timeout=3600)
 def replay_remote(episodes: bytes, constants: bytes) -> bytes:
     """Warp (float32) rollouts of the equivalence episodes; returns pickled records."""
@@ -84,6 +122,34 @@ def bench(sizes: str = "256,1024"):
 @app.local_entrypoint()
 def prof(sizes: str = "256,1024"):
     print(json.dumps(profile_remote.remote([int(s) for s in sizes.split(",")], _constants()), indent=2))
+
+
+@app.local_entrypoint()
+def ab(sizes: str = "256,1024", t4: bool = False):
+    """B1 env (git show 52d28eb:sim/throw_env_mjx.py) vs the current one, same container."""
+    import subprocess
+    source = subprocess.run(["git", "show", "52d28eb:sim/throw_env_mjx.py"], capture_output=True,
+                            text=True, check=True, cwd=REPO).stdout
+    remote = ab_remote_t4 if t4 else ab_remote
+    result = remote.remote([int(s) for s in sizes.split(",")], _constants(), source)
+    print(json.dumps(result, indent=2))
+    name = "gpu_throw_ab_warp_t4.json" if t4 else "gpu_throw_ab_warp.json"
+    (REPO / "outputs" / name).write_text(json.dumps(result, indent=2))
+
+
+@app.local_entrypoint()
+def equivalence_ab():
+    import subprocess
+    source = subprocess.run(["git", "show", "52d28eb:sim/throw_env_mjx.py"], capture_output=True,
+                            text=True, check=True, cwd=REPO).stdout
+    rows = pickle.loads((REPO / "outputs" / "gpu_throw_reference.pkl").read_bytes())
+    light = [{"draw": r["pgs"]["draw"], "all_actions": r["pgs"]["all_actions"], "steps": r["pgs"]["steps"]}
+             for r in rows]
+    out = pickle.loads(replay_ab_remote.remote(pickle.dumps(light), _constants(), source))
+    print("gpu", out.pop("gpu"))
+    for name, records in out.items():
+        (REPO / "outputs" / f"gpu_throw_warp_ab_{name}.pkl").write_bytes(pickle.dumps(records))
+    print("Wrote outputs/gpu_throw_warp_ab_{b1,b1b,b1b_again}.pkl")
 
 
 @app.local_entrypoint()

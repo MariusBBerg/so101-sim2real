@@ -170,98 +170,122 @@ def _ball_partners(model, bodies):
     return [g for g in range(model.ngeom) if model.geom_bodyid[g] in bodies and _pairs(model, g, ball)]
 
 
+SMALL_MESH_TRIANGLES = 256        # meshes up to this size are stacked into one padded array
+
+
 class _GeomDistance:
     """Exact signed distance from a point to a set of geoms, minus a radius (the ball): closed form
-    for box, sphere, capsule, cylinder; convex hull for meshes. Host-built tables, JAX evaluation."""
+    for box, sphere, capsule, cylinder; convex hull for meshes. Host-built tables, JAX evaluation.
+
+    Layout for the GPU (stage B1b): no scatters or segment reductions. Each kind is computed on its
+    own constant arrays and concatenated; small meshes are stacked and padded with copies of their
+    own first triangle / plane (a min / max over duplicates is unchanged), big meshes stay alone."""
 
     def __init__(self, model, geoms):
         self.geoms = np.asarray(geoms, int)
         self.n = len(self.geoms)
         t = model.geom_type[self.geoms]
         self.kind = {}
+        order = []
         for name, code in (("box", mujoco.mjtGeom.mjGEOM_BOX), ("sphere", mujoco.mjtGeom.mjGEOM_SPHERE),
                            ("capsule", mujoco.mjtGeom.mjGEOM_CAPSULE),
                            ("cylinder", mujoco.mjtGeom.mjGEOM_CYLINDER)):
             idx = np.flatnonzero(t == code)
             self.kind[name] = (idx, jnp.asarray(model.geom_size[self.geoms[idx]]))
+            order.extend(idx)
         mesh_idx = np.flatnonzero(t == mujoco.mjtGeom.mjGEOM_MESH)
-        assert len(mesh_idx) + sum(len(i) for i, _ in self.kind.values()) == self.n, "unsupported geom type"
-        tri, tri_owner, planes, plane_owner = [], [], [], []
-        for j, i in enumerate(mesh_idx):
+        assert len(mesh_idx) + len(order) == self.n, "unsupported geom type"
+        hulls = {}
+        for i in mesh_idx:
             mesh = model.geom_dataid[self.geoms[i]]
             start, count = model.mesh_vertadr[mesh], model.mesh_vertnum[mesh]
-            hull = ConvexHull(model.mesh_vert[start:start + count].astype(float))
-            tri.append(hull.points[hull.simplices])
-            tri_owner.append(np.full(len(hull.simplices), j))
-            planes.append(hull.equations)          # n . p + offset <= 0 inside
-            plane_owner.append(np.full(len(hull.equations), j))
-        self.mesh_idx = mesh_idx
-        if len(mesh_idx):
-            tri = np.concatenate(tri)
-            a, b, c = tri[:, 0], tri[:, 1], tri[:, 2]
+            hulls[i] = ConvexHull(model.mesh_vert[start:start + count].astype(float))
+        small = [i for i in mesh_idx if len(hulls[i].simplices) <= SMALL_MESH_TRIANGLES]
+        big = [i for i in mesh_idx if len(hulls[i].simplices) > SMALL_MESH_TRIANGLES]
+        self.mesh_groups = []      # (geom positions, triangle tables (G, T, ...), planes (G, P, 4))
+        for group in [small] + [[i] for i in big]:
+            if not group:
+                continue
+            n_tri = max(len(hulls[i].simplices) for i in group)
+            n_plane = max(len(hulls[i].equations) for i in group)
+            tri = np.stack([_pad(hulls[i].points[hulls[i].simplices], n_tri) for i in group])
+            planes = np.stack([_pad(hulls[i].equations, n_plane) for i in group])
+            a, b, c = tri[..., 0, :], tri[..., 1, :], tri[..., 2, :]
             normal = np.cross(b - a, c - a)
-            normal /= np.linalg.norm(normal, axis=1, keepdims=True)
-            edges = np.stack([b - a, c - b, a - c], axis=1)                 # (T, 3, 3)
-            self.tri_start = jnp.asarray(np.stack([a, b, c], axis=1))      # edge start points
-            self.tri_edge = jnp.asarray(edges)
-            self.tri_edge_inv = jnp.asarray(1.0 / np.maximum(np.sum(edges ** 2, axis=2), 1e-30))
-            self.tri_normal = jnp.asarray(normal)
-            self.tri_owner = jnp.asarray(np.concatenate(tri_owner))
-            planes = np.concatenate(planes)
-            self.planes = jnp.asarray(planes)
-            self.plane_owner = jnp.asarray(np.concatenate(plane_owner))
+            normal /= np.linalg.norm(normal, axis=-1, keepdims=True)
+            # Scalar columns (G, T) per component, so that the evaluation fuses into one kernel.
+            columns = {"n": [normal[..., k] for k in range(3)],
+                       "plane": [planes[..., k] for k in range(4)], "edges": []}
+            for start, end in ((a, b), (b, c), (c, a)):
+                edge = end - start
+                columns["edges"].append(([start[..., k] for k in range(3)], [edge[..., k] for k in range(3)],
+                                         1.0 / np.maximum(np.sum(edge ** 2, axis=-1), 1e-30)))
+            self.mesh_groups.append((np.array(group), jax.tree.map(jnp.asarray, columns)))
+            order.extend(group)
+        self.mesh_idx = mesh_idx
+        self.unpermute = jnp.asarray(np.argsort(np.array(order)))    # concatenated order -> geoms
 
     def __call__(self, kin, point, radius):
         """(n,) signed distances from a sphere (point, radius) to each geom; kin = MJX data with
         geom_xpos/geom_xmat at the pose of interest."""
         pos, mat = kin.geom_xpos[self.geoms], kin.geom_xmat[self.geoms]
         local = jnp.einsum("gji,gj->gi", mat, point[None, :] - pos)       # R^T (p - x)
-        out = jnp.zeros(self.n, dtype=local.dtype)
-
+        parts = []
         idx, size = self.kind["box"]
         if len(idx):
             q = jnp.abs(local[idx]) - size
             outside = jnp.linalg.norm(jnp.maximum(q, 0.0), axis=1)
-            inside = jnp.minimum(jnp.max(q, axis=1), 0.0)
-            out = out.at[idx].set(outside + inside)
+            parts.append(outside + jnp.minimum(jnp.max(q, axis=1), 0.0))
         idx, size = self.kind["sphere"]
         if len(idx):
-            out = out.at[idx].set(jnp.linalg.norm(local[idx], axis=1) - size[:, 0])
+            parts.append(jnp.linalg.norm(local[idx], axis=1) - size[:, 0])
         idx, size = self.kind["capsule"]
         if len(idx):
             p = local[idx]
             z = jnp.clip(p[:, 2], -size[:, 1], size[:, 1])
             d = jnp.linalg.norm(p - jnp.stack([jnp.zeros_like(z), jnp.zeros_like(z), z], axis=1), axis=1)
-            out = out.at[idx].set(d - size[:, 0])
+            parts.append(d - size[:, 0])
         idx, size = self.kind["cylinder"]
         if len(idx):
             p = local[idx]
             dr = jnp.hypot(p[:, 0], p[:, 1]) - size[:, 0]
             dz = jnp.abs(p[:, 2]) - size[:, 1]
             outside = jnp.hypot(jnp.maximum(dr, 0.0), jnp.maximum(dz, 0.0))
-            out = out.at[idx].set(outside + jnp.minimum(jnp.maximum(dr, dz), 0.0))
-        if len(self.mesh_idx):
-            out = out.at[self.mesh_idx].set(self._mesh(local[self.mesh_idx]))
-        return out - radius
+            parts.append(outside + jnp.minimum(jnp.maximum(dr, dz), 0.0))
+        for group, tables in self.mesh_groups:
+            parts.append(_hull_distance(local[group], tables))
+        return jnp.concatenate(parts)[self.unpermute] - radius
 
-    def _mesh(self, local):
-        """Signed distance from points (one per mesh, local frame) to each mesh's convex hull."""
-        m = len(self.mesh_idx)
-        # Inside (all planes <= 0): the distance to the boundary is -max plane distance.
-        pp = local[self.plane_owner]
-        plane = jnp.sum(self.planes[:, :3] * pp, axis=1) + self.planes[:, 3]
-        depth = jax.ops.segment_max(plane, self.plane_owner, num_segments=m)
-        # Outside: nearest triangle. Inside the triangle's prism = plane distance, else nearest edge.
-        p = local[self.tri_owner]                                          # (T, 3)
-        rel = p[:, None, :] - self.tri_start                               # (T, 3 edges, 3)
-        t = jnp.clip(jnp.sum(rel * self.tri_edge, axis=2) * self.tri_edge_inv, 0.0, 1.0)
-        edge_d2 = jnp.sum((rel - t[..., None] * self.tri_edge) ** 2, axis=2)
-        side = jnp.sum(jnp.cross(self.tri_edge, rel) * self.tri_normal[:, None, :], axis=2)
-        in_prism = jnp.all(side >= 0, axis=1)
-        face_d2 = jnp.sum(rel[:, 0] * self.tri_normal, axis=1) ** 2
-        d2 = jnp.where(in_prism, face_d2, jnp.min(edge_d2, axis=1))
-        nearest = jnp.sqrt(jax.ops.segment_min(d2, self.tri_owner, num_segments=m))
-        return jnp.where(depth <= 0, depth, nearest)
+
+def _pad(rows, n):
+    """Pad an array to n rows with copies of its first row (min / max unchanged)."""
+    return np.concatenate([rows, np.repeat(rows[:1], n - len(rows), axis=0)])
+
+
+def _hull_distance(local, t):
+    """Signed distance from points (G, 3), one per mesh in the group, to each mesh's convex hull.
+    Written on scalar (G, T) columns (stage B1b): the same formula as before, fused on the GPU."""
+    px, py, pz = (local[:, k:k + 1] for k in range(3))                  # (G, 1)
+    # Inside (all planes <= 0): the distance to the boundary is -max plane distance.
+    n0, n1, n2, off = t["plane"]
+    depth = jnp.max(n0 * px + n1 * py + n2 * pz + off, axis=1)
+    # Outside: nearest triangle. Inside the triangle's prism = plane distance, else nearest edge.
+    nx, ny, nz = t["n"]
+    edge_d2, inside, face = None, None, None
+    for k, ((sx, sy, sz), (ex, ey, ez), inv) in enumerate(t["edges"]):
+        rx, ry, rz = px - sx, py - sy, pz - sz
+        u = jnp.clip((rx * ex + ry * ey + rz * ez) * inv, 0.0, 1.0)
+        dx, dy, dz = rx - u * ex, ry - u * ey, rz - u * ez
+        d2 = dx * dx + dy * dy + dz * dz
+        side = (ey * rz - ez * ry) * nx + (ez * rx - ex * rz) * ny + (ex * ry - ey * rx) * nz
+        if k == 0:
+            edge_d2, inside = d2, side >= 0
+            face = rx * nx + ry * ny + rz * nz                          # relative to the first vertex
+        else:
+            edge_d2, inside = jnp.minimum(edge_d2, d2), inside & (side >= 0)
+    d2 = jnp.where(inside, face * face, edge_d2)
+    nearest = jnp.sqrt(jnp.min(d2, axis=1))
+    return jnp.where(depth <= 0, depth, nearest)
 
 
 class Episode(NamedTuple):
@@ -333,6 +357,8 @@ class ThrowMJX:
         self.held = jnp.asarray(held)
         heading = c["ruler_heading"]
         self.ruler_axis = jnp.asarray(c["ruler_axis"])
+        self.ruler_axis_np = tuple(float(v) for v in c["ruler_axis"])
+        self.ruler_cs = (math.cos(-heading), math.sin(-heading))
         self.ruler_rot = jnp.asarray([[math.cos(-heading), -math.sin(-heading)],
                                       [math.sin(-heading), math.cos(-heading)]])
         self.jnt_low = jnp.asarray(model.jnt_range[:6, 0])
@@ -378,8 +404,9 @@ class ThrowMJX:
                      and cpu.geom_contype[g] == 8]
         clearance = GripperClearance(model, exclude_geoms=cup_geoms)
         self.clear_geoms = list(clearance.geoms)
-        self.clear_points = [jnp.asarray(p) for p in clearance.points]
-        self.clear_hulls = [jnp.asarray(_hull_points(np.asarray(p))) for p in clearance.points]
+        self.clear_columns = [tuple(jnp.asarray(np.asarray(p)[:, k]) for k in range(3)) for p in clearance.points]
+        self.clear_hull_columns = [tuple(jnp.asarray(_hull_points(np.asarray(p))[:, k]) for k in range(3))
+                                   for p in clearance.points]
         near = min(config.THROW_F3_TRAY_X[0], getattr(config, "THROW_F3_TRAY_HANDLE_X", config.THROW_F3_TRAY_X[0]))
         self.footprint = (near, config.THROW_F3_TRAY_X[1], config.THROW_F3_TRAY_HALF_WIDTH)
 
@@ -425,16 +452,22 @@ class ThrowMJX:
         return -jnp.sum(self.weight * torque, axis=1)
 
     def arm_clear(self, kin):
-        """sim/throw_tray.arm_clear: (code or 0, lowest above table, lowest over the tray footprint)."""
+        """sim/throw_tray.arm_clear: (code or 0, lowest above table, lowest over the tray footprint).
+        Written as explicit multiply-adds per geom (stage B1b) so that the transform, the footprint
+        test and the minimum fuse into one GPU kernel; the points and the rule are unchanged."""
         near, far, half = self.footprint
+        (c, s_), (ax, ay) = self.ruler_cs, self.ruler_axis_np
         lowest, over = jnp.inf, jnp.inf
-        for g, points, hull in zip(self.clear_geoms, self.clear_points, self.clear_hulls):
-            mat, pos = kin.geom_xmat[g], kin.geom_xpos[g]
-            lowest = jnp.minimum(lowest, jnp.min(hull @ mat[2] + pos[2]))
-            world = points @ mat.T + pos
-            ruler = self.to_ruler(world[:, :2])
-            inside = (near < ruler[:, 0]) & (ruler[:, 0] < far) & (jnp.abs(ruler[:, 1]) < half)
-            over = jnp.minimum(over, jnp.min(jnp.where(inside, world[:, 2], jnp.inf)))
+        for g, (px, py, pz), (hx, hy, hz) in zip(self.clear_geoms, self.clear_columns, self.clear_hull_columns):
+            m, t = kin.geom_xmat[g], kin.geom_xpos[g]
+            lowest = jnp.minimum(lowest, jnp.min(hx * m[2, 0] + hy * m[2, 1] + hz * m[2, 2] + t[2]))
+            x = px * m[0, 0] + py * m[0, 1] + pz * m[0, 2] + t[0] - ax
+            y = px * m[1, 0] + py * m[1, 1] + pz * m[1, 2] + t[1] - ay
+            z = px * m[2, 0] + py * m[2, 1] + pz * m[2, 2] + t[2]
+            rx = c * x - s_ * y + ax
+            ry = s_ * x + c * y + ay
+            inside = (near < rx) & (rx < far) & (jnp.abs(ry) < half)
+            over = jnp.minimum(over, jnp.min(jnp.where(inside, z, jnp.inf)))
         code = jnp.where(lowest < config.MIN_CLEARANCE_M, CODE["clearance"],
                          jnp.where(over < config.THROW_F3_TRAY_RIM_M + config.MIN_CLEARANCE_M,
                                    CODE["tray_clearance"], 0))

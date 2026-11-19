@@ -141,14 +141,14 @@ def profile(impl, n, constants, reps=5):
             jax.block_until_ready(call())
         out[name] = round((time.time() - t0) / reps * 1000, 1)
     out["env_steps_per_s_full"] = round(n / (out["full"] / 1000))
-    # Cost split (timing only, results wrong): without the mesh triangles / without the clearance.
-    import types
-    real_mesh, real_clear = env.distance._mesh, env.arm_clear
-    for name in ("no_mesh_triangles", "no_clearance"):
-        env.distance._mesh = real_mesh
-        env.arm_clear = real_clear
-        if name == "no_mesh_triangles":
-            env.distance._mesh = lambda local: jnp.zeros(len(env.distance.mesh_idx), local.dtype) + local[:, 0]
+    out["gpu"] = jax.devices()[0].device_kind
+    # Cost split (timing only, results wrong): without the ball distances / without the clearance.
+    import sim.throw_env_mjx as module
+    real_distance, real_clear = env.distance, env.arm_clear
+    for name in ("no_ball_distances", "no_clearance"):
+        env.distance, env.arm_clear = real_distance, real_clear
+        if name == "no_ball_distances":
+            env.distance = lambda kin, point, radius: jnp.zeros(real_distance.n) + point[0]
         else:
             env.arm_clear = lambda kin: (jnp.zeros((), jnp.int32), kin.geom_xpos[0, 2], kin.geom_xpos[0, 2])
         fn = jax.jit(jax.vmap(env.step))
@@ -157,8 +157,44 @@ def profile(impl, n, constants, reps=5):
         for _ in range(reps):
             jax.block_until_ready(fn(state, actions, jax.random.split(key, n)))
         out[name] = round((time.time() - t0) / reps * 1000, 1)
-    env.distance._mesh, env.arm_clear = real_mesh, real_clear
+    env.distance, env.arm_clear = real_distance, real_clear
+    del module
     print(n, "ms per control step:", out, flush=True)
+    return out
+
+
+def ab_benchmark(n, constants, b1_source, rounds=3, reps=5):
+    """Stage B1b: the B1 env (its module source, commit 52d28eb) and the current one, timed in the
+    same process on the same GPU, interleaved (containers differ by up to ~1.7x)."""
+    import importlib.util
+    import pathlib
+    path = pathlib.Path("/tmp/throw_env_mjx_b1.py")
+    path.write_text(b1_source)
+    spec = importlib.util.spec_from_file_location("throw_env_mjx_b1", path)
+    old = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(old)
+    kwargs = dict(constants=constants, naconmax=config.GPU_THROW_WARP_CONTACTS_PER_ENV * n,
+                  njmax=config.GPU_THROW_WARP_NJMAX)
+    envs = {"b1": old.ThrowMJX("warp", **kwargs), "b1b": ThrowMJX("warp", **kwargs)}
+    key = jax.random.PRNGKey(1)
+    calls = {}
+    for name, env in envs.items():
+        state, _ = jax.jit(jax.vmap(env.reset))(jax.random.split(key, n))
+        fn = jax.jit(jax.vmap(env.step))
+        actions = jax.random.uniform(key, (n, 4), minval=-1, maxval=1) * 0.2
+        calls[name] = (fn, state, actions)
+        jax.block_until_ready(fn(state, actions, jax.random.split(key, n)))
+    times = {name: [] for name in envs}
+    for _ in range(rounds):
+        for name, (fn, state, actions) in calls.items():
+            t0 = time.time()
+            for _ in range(reps):
+                jax.block_until_ready(fn(state, actions, jax.random.split(key, n)))
+            times[name].append((time.time() - t0) / reps)
+    out = {"gpu": jax.devices()[0].device_kind, "n": n}
+    for name, t in times.items():
+        out[name] = {"ms_per_step_best": round(1000 * min(t), 1), "env_steps_per_s": round(n / min(t))}
+    print(out, flush=True)
     return out
 
 

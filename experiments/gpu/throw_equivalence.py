@@ -531,6 +531,35 @@ def summarize(per):
     return out
 
 
+def identical(before, after):
+    """Stage B1b: the faster env vs the B1 env on the same episodes (two MJX result files).
+    Reports outcome / outcome-tick / step mismatches and the max differences of landing, launch
+    (left-seat position and velocity), release velocity and the per-step qpos."""
+    a = pickle.loads((OUTPUTS / before).read_bytes())
+    b = pickle.loads((OUTPUTS / after).read_bytes())
+    out = {"episodes": len(a), "outcome_mismatch": 0, "tick_mismatch": 0, "steps_mismatch": 0,
+           "max_landing_m": 0.0, "max_left_pos_m": 0.0, "max_release_velocity_mps": 0.0, "max_qpos": 0.0,
+           "max_angle_deg": 0.0}
+    for x, y in zip(a, b):
+        out["outcome_mismatch"] += x["outcome"] != y["outcome"]
+        out["tick_mismatch"] += x["outcome_tick"] != y["outcome_tick"]
+        out["steps_mismatch"] += x["steps"] != y["steps"]
+        if x["outcome"] != y["outcome"] or x["steps"] != y["steps"]:
+            continue
+        out["max_landing_m"] = max(out["max_landing_m"], float(np.abs(x["landing"] - y["landing"]).max()))
+        out["max_release_velocity_mps"] = max(out["max_release_velocity_mps"],
+                                              float(np.abs(x["release_velocity"] - y["release_velocity"]).max()))
+        out["max_angle_deg"] = max(out["max_angle_deg"], float(abs(x["release_angle_deg"] - y["release_angle_deg"])))
+        if x["left_pos"] is not None and y["left_pos"] is not None:
+            out["max_left_pos_m"] = max(out["max_left_pos_m"], float(np.abs(x["left_pos"] - y["left_pos"]).max()))
+        out["max_qpos"] = max(out["max_qpos"], float(np.abs(x["qpos"] - y["qpos"]).max()))
+    print(json.dumps(out, indent=1))
+    return out
+
+
 if __name__ == "__main__":
+    if sys.argv[1] == "identical":
+        identical(sys.argv[2], sys.argv[3])
+        sys.exit()
     {"reference": reference, "yardstick": yardstick, "geometry": geometry, "score": score,
      "jax": lambda: run_mjx("jax", True), "jax32": lambda: run_mjx("jax", False)}[sys.argv[1]]()

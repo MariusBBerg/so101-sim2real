@@ -2,6 +2,33 @@
 
 Prediction first, then result. Newest entry at the top.
 
+## 2026-11-19 — GPU port stage B1b: throw env 3x faster, results identical (float64)
+
+**Goal:** ≥ 10k env steps/s at 1,024 envs on Warp with IDENTICAL results. Tolerance set before the
+runs: MJX-JAX float64 on the frozen 292 episodes gives the same outcomes and outcome ticks, and
+landing / launch / qpos differences ≤ 1e-9 m against the B1 run. For Warp float32: report the max difference.
+**Changes** (`sim/throw_env_mjx.py`, all exact: same points, same triangles, same formulas; only the
+order of float operations changes):
+1. Clearance: each point's x/y/z as explicit multiply-adds instead of `points @ mat.T`. The transform,
+   the footprint test and the minimum fuse into one kernel per geom, with no per-env point arrays.
+2. Hull distances: per-triangle scalar columns, no gather/`segment_min` scatters. Small meshes are
+   stacked and padded with copies of their own first triangle/plane (min/max unchanged).
+3. Primitive distances concatenated (no `.at[].set` scatters).
+No early-outs: under vmap a per-env skip becomes a select and computes both branches anyway.
+Clearance is still checked every 5 ticks, as in the CPU env.
+**Identity:** MJX-JAX float64 on all 292 episodes: 0 outcome / tick / step mismatches, all
+differences exactly 0.0 (bit-identical). Warp float32 is not reproducible run to run: the same code
+twice in one container (A10) gave 2/292 outcome mismatches, 69 tick mismatches and landings up to
+13.7 mm. B1 vs B1b in the same container: 5 outcomes, 8.5 mm, the same size as that noise. Against the
+B1 rule the B1b Warp run gives the same picture as B1: outcomes 2.7 %, 4/25 throws lost, landing
+median 0.90 mm, angle median 0.44° (the accepted deviation).
+**Speed** (B1 and B1b in the same container, interleaved; containers differ up to ~3x):
+A10G: 1,024 envs 3,673 -> **10,879** steps/s, 256 envs 2,004 -> 4,909. T4: 1,024 envs 1,234 -> 5,358,
+256 envs 895 -> 3,289. That T4 was ~3x slower than B1's T4, which ran the B1 code at 3,557. So ≥ 10k
+is shown on the A10G (in the fallback list), not on a T4.
+Modal cost of B1b ≈ $0.8 (wall-time estimate, incl. one run stopped by the coordinator).
+For training: prefer A10G, or put it first in the list.
+
 ## 2026-11-19 — Decision after stage B1: proceed despite the launch-angle FAIL (explicit deviation)
 
 Stage B1 failed its own pre-registered rule on one item only: median |launch angle difference|
