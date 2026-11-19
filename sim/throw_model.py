@@ -63,8 +63,15 @@ def counts_to_angles(pose, calibrated=False):
     return angles
 
 
-def build_model(timestep=0.001):
+def throw_spec(timestep=0.001, *, mesh_only_fixed_finger=False):
     spec = mujoco.MjSpec.from_file(str(MODEL_PATH))
+    if mesh_only_fixed_finger:
+        # Retain the fixed-finger mesh and palm. Keep tip markers for placement.
+        for name in ("fixed_jaw_sph_tip1", "fixed_jaw_sph_tip2", "fixed_jaw_sph_tip3",
+                     "fixed_jaw_box3", "fixed_jaw_box4", "fixed_jaw_box5",
+                     "fixed_jaw_box6", "fixed_jaw_box7"):
+            geom = spec.geom(name)
+            geom.contype = geom.conaffinity = 0
     spec.option.timestep = timestep
     world = spec.worldbody
     world.add_geom(name="table", type=mujoco.mjtGeom.mjGEOM_PLANE, size=[2, 2, 0.01],
@@ -74,7 +81,11 @@ def build_model(timestep=0.001):
     ball.add_geom(name="ball", type=mujoco.mjtGeom.mjGEOM_SPHERE, size=[BALL_RADIUS, 0, 0],
                   mass=BALL_MASS, condim=6, friction=[BALL_FRICTION, 0.005, 0.0001],
                   rgba=[1, 1, 1, 1])
-    return spec.compile()
+    return spec
+
+
+def build_model(timestep=0.001, *, mesh_only_fixed_finger=False):
+    return throw_spec(timestep, mesh_only_fixed_finger=mesh_only_fixed_finger).compile()
 
 
 def ball_ids(model):

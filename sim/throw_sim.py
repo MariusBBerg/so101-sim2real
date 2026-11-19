@@ -37,10 +37,11 @@ MOUNT_CHECK_EVERY = 2      # physics steps between ball-mount distance checks
 
 
 class ThrowSim:
-    def __init__(self, params=FITTED, jaw_friction_scale=1.0, bounce=False, calibrated=False):
+    def __init__(self, params=FITTED, jaw_friction_scale=1.0, bounce=False, calibrated=False,
+                 *, mesh_only_fixed_finger=False):
         self.params = params
         self.calibrated = calibrated  # counts -> angles: stage-3 calibrated mapping (see throw_model)
-        self.model = build_model()
+        self.model = build_model(mesh_only_fixed_finger=mesh_only_fixed_finger)
         self.data = mujoco.MjData(self.model)
         m = self.model
         self.ball_body, self.ball_q, self.ball_v = ball_ids(m)

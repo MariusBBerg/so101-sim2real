@@ -1,0 +1,25 @@
+{
+  "condition": "H",
+  "pose_counts": {
+    "1": 1381,
+    "2": 1168,
+    "3": 2507,
+    "4": 2800,
+    "5": 2048,
+    "6": 3100
+  },
+  "depth_mm": 20,
+  "lateral_mm": 0,
+  "stock": {
+    "outcome": "tip",
+    "release_ms": 232,
+    "last_contact_depth_mm": 0.5,
+    "last_contact_lateral_mm": -2.1
+  },
+  "mesh": {
+    "outcome": "tip",
+    "release_ms": 182,
+    "last_contact_depth_mm": -0.1,
+    "last_contact_lateral_mm": -0.5
+  }
+}

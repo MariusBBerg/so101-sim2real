@@ -2,6 +2,14 @@
 
 Prediction first, then result. Newest entry at the top.
 
+## 2026-11-19 — Throw jaw: passive fixed-finger prediction, before measurements
+
+A/B select the support geometry. A = wrist 2700, B = 2946, both 30 mm from tip. H = 2800, 20 mm, untouched until the fit choice is recorded. Other counts, placement tolerances and video definitions in `notes/jaw_contact.md`. Three repeats per condition. The mesh-only candidate was suggested by F3c; throw C is development data.
+
+Predictions at nominal placement (stock / mesh only): A side 518 ms / tip 346 ms; B tip 152 ms / tip 137 ms. Choose on A/B by more correct majority exit categories, then lower sum of absolute median timing errors on departing trials, using measured-pose replays where available. If tied, or either condition lacks two readable in-tolerance trials, selection is inconclusive. Record the winner before requesting H. If neither reproduces both fit categories, stop and use A/B to diagnose before measuring H. No tuning on H.
+
+Frozen conditional H forecast: both tip, stock 232 ms, mesh 182 ms. `data/throw_jaw/held_out_v1.json` SHA256 `1755c877aa1ea29463f764af2f3ea33302b97f258de1cd427cf2521ef9ec2722`. Only the A/B-selected branch counts. Pass H if at least two of the three exit at the predicted edge and median time on readable in-tolerance trials agrees within 40 ms. A ball still on the jaw at 2 s counts as a categorical miss and a censored time ≥2000 ms. With three observations the median is still identifiable for scoring unless at least two are censored, which fails. Keep bracket catches and wrong-edge exits as outcomes. Reject a trial for setup/visibility only, before comparing times. Fewer than two readable in-tolerance trials or timing uncertainty over 20 ms is inconclusive. Report any decision that flips across the video frame brackets as borderline. The 40 ms allowance covers placement, pose and frame reading; it is a proposed engineering tolerance. Static success warrants a new prospective moving-release test before RL transfer.
+
 ## 2026-11-19 — Throw F3c RESULT: FAIL (median 19.5 cm vs 26.3; stopped after 4)
 
 Logs `data/throw_f3c/real/throw00-03.json`. **Correction (raw logs unchanged):** throws 2–4 were

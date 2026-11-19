@@ -226,3 +226,9 @@ THROW_F3_BALL_MIN_COUNT = 2374       # after closing: below this the jaws met no
 # Decision rule (pre-registered): median landing within 3 cm of the forecast, >= 8/10 land.
 THROW_F3_RULE_CM = 3.0
 THROW_F3_MIN_LANDED = 8
+
+# Passive fixed-jaw roll-off. Counts are hand-placement references only.
+THROW_JAW_POSE = {1: 1381, 2: 1168, 3: 2507, 4: 2800, 5: 2048, 6: 3100}
+# Wrist count and ball-centre depth (mm from the distal end along the finger).
+THROW_JAW_CONDITIONS = {"A": (2700, 30), "B": (2946, 30), "H": (2800, 20)}
+THROW_JAW_DIR = ROOT / "data" / "throw_jaw"
