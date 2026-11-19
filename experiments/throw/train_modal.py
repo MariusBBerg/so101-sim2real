@@ -1,8 +1,8 @@
 """Throw RL on Modal (cloud CPUs): the seeds of experiments/throw/train_throw.py in parallel.
 
 Run from the repo root (needs `modal` logged in; it uploads the code below to your Modal account):
-    modal run --detach experiments/throw/train_modal.py
-Smoke test first:  modal run experiments/throw/train_modal.py --steps 20000 --seeds 0
+    modal run --detach experiments/throw/train_modal.py::main
+Smoke test first:  modal run experiments/throw/train_modal.py::main --steps 20000 --seeds 0
 Progress:  modal volume get so101-throw <run>/train.log -  (or: modal app logs so101-throw)
 Fetch:     modal volume get so101-throw <run> policies/throw_cup/   (results.json, seed<N>.zip)
 
@@ -143,7 +143,7 @@ def benchmark(n_envs: int = MODAL_ENVS):
 
 @app.local_entrypoint()
 def main(steps: int = STEPS, seeds: str = ",".join(map(str, SEEDS))):
-    """Smoke test:  modal run experiments/throw/train_modal.py --steps 20000 --seeds 0"""
+    """Smoke test:  modal run experiments/throw/train_modal.py::main --steps 20000 --seeds 0"""
     seed_list = [int(s) for s in seeds.split(",")]
     run = time.strftime("run_%Y%m%d_%H%M%S") + ("_smoke" if steps < 1_000_000 else "")
     print(f"Run {run}: seeds {seed_list}, {steps:,} steps each, {MODAL_CPUS} CPUs per seed.")
