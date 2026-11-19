@@ -46,9 +46,12 @@ class GripperClearance:
     One rule for the real-arm safety checks and the reach env (exp 9 change 7). Vertices are
     collected once; lowest(data) needs the kinematics already computed (mj_kinematics is enough)."""
 
-    def __init__(self, model):
+    def __init__(self, model, *, exclude_geoms=()):
         self.geoms, self.points = [], []
+        excluded = frozenset(exclude_geoms)
         for g in _gripper_geoms(model):
+            if g in excluded:
+                continue
             if model.geom_type[g] == mujoco.mjtGeom.mjGEOM_MESH:
                 mesh = model.geom_dataid[g]
                 start, count = model.mesh_vertadr[mesh], model.mesh_vertnum[mesh]
@@ -86,6 +89,6 @@ def lowest_gripper_point(pose_counts, motor=None, delta_counts=0):
 
 
 @functools.cache
-def clearance_for(model):
+def clearance_for(model, *, exclude_geoms=()):
     """One GripperClearance per model (vertices collected once)."""
-    return GripperClearance(model)
+    return GripperClearance(model, exclude_geoms=exclude_geoms)

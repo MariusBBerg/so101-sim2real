@@ -2,6 +2,25 @@
 
 Prediction first, then result. Newest entry at the top.
 
+## 2026-11-19 — Fixed-jaw throw cup: sim fit and motion checks
+
+`config.THROW_CUP` drives the print and the opt-in `ThrowSim(cup=True, calibrated=True)` geometry.
+`python -m hardware.throw_cup.generate` reproduces the STL byte for byte at the checked settings.
+The sim uses that surface for rendering and convex sections of the same bowl and mounting plate
+for contact. Reproduce the checks with `python -m experiments.throw.check_cup`.
+
+- The hand-placed 40 mm ball settled at throw C's start pose and at ±10° wrist tilt with 0.6×
+  sliding friction. Simulated rest centres agreed within 1 mm.
+- The closing jaw touched the seated ball at about 2456 counts with 19.2 mm of clearance to the
+  cup. Cup contact began around 2129 counts. A limited close and lift held the ball through a
+  16.4 mm rise in sim. Pickup with the cup fitted needs a closing travel limit.
+- Throw C's original step failed to release cleanly. Three revised motions with left, centre,
+  and right aim released over the front rim to nine sampled tray locations in the offline sim.
+  Minimum clearance to the idealized tray walls was 14.6 mm. These were development checks.
+  The randomized RL go/no-go remains pending.
+- Open on hardware: jaw fit, zip-tie clearance and retention, and repeatable seating, pickup, and
+  release. The closing counts above are simulation measurements.
+
 ## 2026-11-19 — Throw jaw: passive fixed-finger prediction, before measurements
 
 A/B select the support geometry. A = wrist 2700, B = 2946, both 30 mm from tip. H = 2800, 20 mm, untouched until the fit choice is recorded. Other counts, placement tolerances and video definitions in `notes/jaw_contact.md`. Three repeats per condition. The mesh-only candidate was suggested by F3c; throw C is development data.

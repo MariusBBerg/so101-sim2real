@@ -41,10 +41,10 @@ CATAPULT_REST_SPEED = 0.01  # m/s: slower than this after settling = at rest
 
 class ThrowSim:
     def __init__(self, params=FITTED, jaw_friction_scale=1.0, bounce=False, calibrated=False,
-                 *, mesh_only_fixed_finger=False):
+                 *, mesh_only_fixed_finger=False, cup=False):
         self.params = params
         self.calibrated = calibrated  # counts -> angles: stage-3 calibrated mapping (see throw_model)
-        self.model = build_model(mesh_only_fixed_finger=mesh_only_fixed_finger)
+        self.model = build_model(mesh_only_fixed_finger=mesh_only_fixed_finger, cup=cup)
         self.data = mujoco.MjData(self.model)
         m = self.model
         self.ball_body, self.ball_q, self.ball_v = ball_ids(m)
@@ -53,11 +53,21 @@ class ThrowSim:
         gripper = m.body("gripper").id
         self.gripper_bodies = {gripper, m.body("moving_jaw_so101_v1").id, m.body("camera_mount").id}
         self.jaw_bodies = {gripper, m.body("moving_jaw_so101_v1").id}  # without the camera mount
+        self.cup_body = None
+        self.cup_geoms = ()
+        if cup:
+            from sim.throw_cup import CUP_BODY, CUP_COLLISION_BIT
+
+            self.cup_body = m.body(CUP_BODY).id
+            self.cup_geoms = tuple(np.flatnonzero(m.geom_contype == CUP_COLLISION_BIT).tolist())
+            self.gripper_bodies.add(self.cup_body)
+            self.jaw_bodies.add(self.cup_body)
         mount = m.body("camera_mount").id
         self.mount_geoms = [g for g in range(m.ngeom) if m.geom_bodyid[g] == mount]
         self.arm_bodies = {b for b in range(1, m.nbody) if b != self.ball_body}
         self.tips = (m.geom("fixed_jaw_sph_tip1").id, m.geom("moving_jaw_sph_tip1").id)
-        self.clearance = clearance_for(m)
+        # The exact print surface already covers the cup's convex pieces.
+        self.clearance = clearance_for(m, exclude_geoms=self.cup_geoms) if cup else clearance_for(m)
         # The gripper geoms have contact priority, so their friction is the one used.
         jaw = [g for g in range(m.ngeom) if m.geom_bodyid[g] in self.gripper_bodies]
         m.geom_friction[jaw, 0] *= jaw_friction_scale
@@ -92,6 +102,8 @@ class ThrowSim:
         """start: {motor 1..6: counts} (6 = ignored, jaws are set by the sequence).
         goal: {motor 1..4: counts}. place_shift: optional world-frame offset (m) of where the
         ball is placed before the jaws close (RL seat randomization). Returns a result dict."""
+        if self.cup_body is not None:
+            raise ValueError("Use run_cup for an open-jaw throw with the cup installed.")
         m, d = self.model, self.data
         dt = m.opt.timestep
         pose = dict(start)
@@ -170,6 +182,8 @@ class ThrowSim:
         for CATAPULT_SETTLE_S with the arm still (like a hand placing it and letting go). Then
         motors 1-4 step to goal at t = 0. Returns a result dict; ok = False if the ball does not
         come to rest on the jaws (why = the reason)."""
+        if self.cup_body is not None:
+            raise ValueError("Use run_cup to place the ball in the installed cup.")
         m, d = self.model, self.data
         dt = m.opt.timestep
         pose = {**start, 6: OPEN_GOAL_COUNT}
@@ -194,6 +208,75 @@ class ThrowSim:
             return {"ok": False, "why": f"ball rests on {sorted(m.body(b).name for b in touching)}"}
         if speed > CATAPULT_REST_SPEED:
             return {"ok": False, "why": f"ball still moving ({speed:.3f} m/s)"}
+        return self._open_throw(pose, goal, q, servos, duration, record)
+
+    def seat_cup(self, start, place_shift=None):
+        """Settle a hand-placed ball in the cup and leave the state in self.data.
+
+        Place the ball on the downhill seat for the given start pose. Optional
+        place_shift is a world-frame offset in metres, as in run().
+        """
+        if self.cup_body is None:
+            raise ValueError("seat_cup requires ThrowSim(cup=True).")
+        from hardware.throw_cup.geometry import resting_center
+
+        m, d = self.model, self.data
+        q = counts_to_angles({**start, 6: OPEN_GOAL_COUNT}, self.calibrated)
+        mujoco.mj_resetData(m, d)
+        d.qpos[:6] = q
+        mujoco.mj_forward(m, d)
+        cup = self.cup_body
+        rotation = d.xmat[cup].reshape(3, 3)
+        centre = resting_center(rotation.T @ m.opt.gravity, BALL_RADIUS * 1000)
+        if centre is None:
+            return {"ok": False, "why": "cup is tilted past the slope of the lip"}
+        centre[2] += 0.15  # mm above the seat for a gentle placement
+        d.qpos[self.ball_q:self.ball_q + 3] = d.xpos[cup] + rotation @ (centre / 1000)
+        if place_shift is not None:
+            d.qpos[self.ball_q:self.ball_q + 3] += place_shift
+        d.qpos[self.ball_q + 3] = 1
+        mujoco.mj_forward(m, d)
+
+        # Hold the calibrated pose while the ball settles. The contact can flicker
+        # at adjacent convex pieces, so check support and drift over the last 0.15 s.
+        supported = False
+        samples = []
+        steps = round(CATAPULT_SETTLE_S / m.opt.timestep)
+        final_window = round(0.15 / m.opt.timestep)
+        for tick in range(steps):
+            d.qpos[:6] = q
+            d.qvel[:6] = 0
+            mujoco.mj_step(m, d)
+            touching = self._ball_contacts()
+            if touching - {cup}:
+                return {"ok": False, "why": "ball touched another part or the table while seating"}
+            if tick >= steps - final_window:
+                supported |= cup in touching
+                samples.append(d.qpos[self.ball_q:self.ball_q + 3].copy())
+        if not supported or np.linalg.norm(np.ptp(samples, axis=0)) > 0.001:
+            return {"ok": False, "why": "ball did not settle in the cup"}
+
+        d.qpos[:6] = q
+        d.qvel[:6] = 0
+        mujoco.mj_forward(m, d)
+        hand = m.body("gripper").id
+        rest = d.xmat[hand].reshape(3, 3).T @ (d.xpos[self.ball_body] - d.xpos[hand])
+        return {"ok": True, "rest_in_gripper_m": rest}
+
+    def run_cup(self, start, goal, duration=2.0, record=False, place_shift=None):
+        """Seat the ball and swing with the moving jaw fully open throughout."""
+        seated = self.seat_cup(start, place_shift)
+        if not seated["ok"]:
+            return seated
+        pose = {**start, 6: OPEN_GOAL_COUNT}
+        q = self.data.qpos[:6].copy()
+        servos = ArmServos(self.model, range(6), P_GAIN, self.params)
+        servos.reset(q)
+        return self._open_throw(pose, goal, q, servos, duration, record)
+
+    def _open_throw(self, pose, goal, q, servos, duration, record):
+        m, d = self.model, self.data
+        dt = m.opt.timestep
         # where it rests, in the gripper's frame (to compare placements)
         g = m.body("gripper").id
         rest = d.xmat[g].reshape(3, 3).T @ (d.xpos[self.ball_body] - d.xpos[g])
@@ -216,6 +299,10 @@ class ThrowSim:
                 result["release_t"] = t
                 result["release_position"] = d.xpos[self.ball_body].copy()
                 result["release_velocity"] = d.qvel[self.ball_v:self.ball_v + 3].copy()
+            if self.cup_body in touching:
+                cup = self.cup_body
+                result["release_in_cup_m"] = d.xmat[cup].reshape(3, 3).T @ (
+                    d.xpos[self.ball_body] - d.xpos[cup])
             if record:
                 trace["t"].append(t)
                 trace["ball"].append(d.xpos[self.ball_body].copy())

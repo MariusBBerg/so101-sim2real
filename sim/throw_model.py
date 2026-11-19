@@ -63,7 +63,7 @@ def counts_to_angles(pose, calibrated=False):
     return angles
 
 
-def throw_spec(timestep=0.001, *, mesh_only_fixed_finger=False):
+def throw_spec(timestep=0.001, *, mesh_only_fixed_finger=False, cup=False):
     spec = mujoco.MjSpec.from_file(str(MODEL_PATH))
     if mesh_only_fixed_finger:
         # Retain the fixed-finger mesh and palm. Keep tip markers for placement.
@@ -81,11 +81,15 @@ def throw_spec(timestep=0.001, *, mesh_only_fixed_finger=False):
     ball.add_geom(name="ball", type=mujoco.mjtGeom.mjGEOM_SPHERE, size=[BALL_RADIUS, 0, 0],
                   mass=BALL_MASS, condim=6, friction=[BALL_FRICTION, 0.005, 0.0001],
                   rgba=[1, 1, 1, 1])
+    if cup:
+        from sim.throw_cup import add_cup
+
+        add_cup(spec)
     return spec
 
 
-def build_model(timestep=0.001, *, mesh_only_fixed_finger=False):
-    return throw_spec(timestep, mesh_only_fixed_finger=mesh_only_fixed_finger).compile()
+def build_model(timestep=0.001, *, mesh_only_fixed_finger=False, cup=False):
+    return throw_spec(timestep, mesh_only_fixed_finger=mesh_only_fixed_finger, cup=cup).compile()
 
 
 def ball_ids(model):

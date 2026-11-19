@@ -236,6 +236,28 @@ THROW_F3_BALL_MIN_COUNT = 2374       # after closing: below this the jaws met no
 THROW_F3_RULE_CM = 3.0
 THROW_F3_MIN_LANDED = 8
 
+# SO-101 fixed-jaw throw cup. Dimensions in mm. The print frame has +x toward the
+# fingertip and +z out of the cup. The mount origin is in the MuJoCo gripper frame.
+THROW_CUP = {
+    "opening_diameter_mm": 46.0,
+    "depth_mm": 9.0,
+    "wall_mm": 2.0,
+    "lip_slope_deg": 50.0,
+    "bowl_floor_mm": 7.25,
+    "plate_top_mm": 6.5,
+    "plate_length_limits_mm": (-22.0, 18.0),
+    "plate_width_mm": 24.0,
+    "jaw_steps_mm": (-10.7, 9.2),
+    "jaw_step_heights_mm": (0.0, 1.7, 3.4),
+    "tie_centres_mm": (-15.5, 13.4),
+    "tie_width_mm": 4.60,
+    "tie_height_mm": 1.55,
+    "tie_floor_mm": 0.75,
+    "mount_origin_mm": (-13.1, -0.218, -75.0),  # 0.20 mm clearance at the CAD steps
+    "pla_density_kg_m3": 1240.0,
+    "friction": 0.35,  # nominal sliding friction for the taped ball in simulation
+}
+
 # Passive fixed-jaw roll-off. Counts are hand-placement references only.
 THROW_JAW_POSE = {1: 1381, 2: 1168, 3: 2507, 4: 2800, 5: 2048, 6: 3100}
 # Wrist count and ball-centre depth (mm from the distal end along the finger).
