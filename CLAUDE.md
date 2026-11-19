@@ -59,6 +59,15 @@ Several Claude sessions may work here at the same time, on master. These rules a
   one standalone prompt to copy: goal, files it may create, files it must not touch, the
   pre-registration / held-out rules, and "never move the arm". Review its commits before
   anything depends on them.
+- **Second opinions: Gemini 4 Neon via `agy`** (skill `agy-neon`), not an Opus subagent. A
+  different model gives a fresher view and makes different mistakes. Claude may call it directly,
+  read-only, for: reviews of a plan, a model or a diff; reward/env audits before a costly GPU
+  run; rollout videos (Claude can't watch `.mp4`). Never for implementation. Never show it
+  held-out data. Agreement is not verification: check against code or data, and note
+  Neon-informed choices in the LAB_NOTES entry they affect.
+- **Budget:** the user has capped Google and Anthropic subscriptions and wants both used. Offload
+  read-heavy work to Neon (big input, short answer: videos, PDFs, many-file reviews); don't
+  offload small questions, where the prompt costs as much as the answer.
 
 ## Git with several sessions
 
