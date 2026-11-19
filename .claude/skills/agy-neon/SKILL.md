@@ -49,6 +49,8 @@ Always run `agy` in **read-only plan mode** (`--mode plan`) inside its sandbox (
 
 **Do not pass `--disable-slash-commands`.** It silently turns plan mode off (agy warns: "--mode plan has no effect while slash command expansion is disabled", tested 2026-11-19). Without it, prompts are open to slash expansion, so never start a prompt with `/`.
 
+**Read-only test (2026-11-19):** in plan mode an edit attempt was blocked, and with `--mode accept-edits` the same edit went through (control). The block came from headless auto-deny of `write_file`, so never pass `--dangerously-skip-permissions` and never add write allow-rules to agy's `settings.json`. An answer like "no output produced ... auto-denied" means Neon tried a blocked tool: re-ask for a text-only answer.
+
 ```bash
 agy \
   --model gemini-4-neon-high \
