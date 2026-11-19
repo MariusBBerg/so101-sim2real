@@ -58,7 +58,10 @@ def stop_on_signal(_signum, _frame):
     STOP_FILE.touch()
 
 
-def run(leader, follower):
+def run(leader, follower, max_speed=MAX_COUNTS_PER_SECOND, acceleration=8,
+        max_tracking_error=MAX_TRACKING_ERROR, log=None):
+    """Teleoperate until STOP_FILE exists. Defaults = normal teleop. so101/teleop_fast.py passes
+    higher caps for throwing. log: a dict to fill with 30 Hz samples (t, leader, follower, goal)."""
     leader_limits = load_limits(config.LEADER_CALIBRATION)
     follower_limits = load_limits(config.FOLLOWER_CALIBRATION)
     leader.verify_torque(0)
@@ -81,9 +84,9 @@ def run(leader, follower):
         leader_start[motor] = clamp(leader_start[motor], *leader_limits[motor])
     previous = follower_start.copy()
     try:
-        follower.sync_write(41, {motor: b"\x08" for motor in JOINTS})
+        follower.sync_write(41, {motor: bytes((acceleration,)) for motor in JOINTS})
         follower.sync_write(44, {
-            motor: word(0) + word(MAX_COUNTS_PER_SECOND) + (
+            motor: word(0) + word(max_speed) + (
                 word(min(config.GRIPPER_TORQUE_LIMIT, int.from_bytes(data[7:9], "little")))
                 if motor == GRIPPER else data[7:9]
             )
@@ -99,7 +102,7 @@ def run(leader, follower):
         voltage_error_since = None
         while not STOP_FILE.exists():
             tick = time.monotonic()
-            step = max(1.0, min(0.07, tick - previous_time) * MAX_COUNTS_PER_SECOND)
+            step = max(1.0, min(0.07, tick - previous_time) * max_speed)
             previous_time = tick
             try:
                 leader_positions = read_positions(leader)
@@ -127,13 +130,16 @@ def run(leader, follower):
                     follower_limits[motor],
                 )
                 current = follower_positions[motor]
-                goal = clamp(goal, current - MAX_TRACKING_ERROR, current + MAX_TRACKING_ERROR)
+                goal = clamp(goal, current - max_tracking_error, current + max_tracking_error)
                 previous[motor] = clamp(goal, previous[motor] - step, previous[motor] + step)
                 peak_motion[motor] = max(peak_motion[motor], abs(current - follower_start[motor]))
-            follower.goals({
-                motor: round(clamp(previous[motor], *follower_limits[motor]))
-                for motor in JOINTS
-            })
+            goals = {motor: round(clamp(previous[motor], *follower_limits[motor])) for motor in JOINTS}
+            follower.goals(goals)
+            if log is not None:
+                log["t"].append(tick)
+                log["leader"].append(leader_positions)
+                log["follower"].append(follower_positions)
+                log["goal"].append(goals)
             if tick - last_report >= 3:
                 print("Follower movement from start, max counts:", peak_motion, flush=True)
                 last_report = tick

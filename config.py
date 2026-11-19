@@ -19,6 +19,12 @@ MAX_COUNTS_PER_SECOND = 512    # follower speed cap (4096 counts = 1 turn)
 MAX_TRACKING_ERROR = 120       # max distance a goal may lead the follower, in counts
 GRIPPER_TORQUE_LIMIT = 500     # cap on gripper torque (register 48)
 LEADER_VOLTAGE_GRACE = 0.25    # seconds a leader voltage alert may last before stopping
+# Fast teleop for trying throws by hand (so101/teleop_fast.py). Deliberate exception to the caps
+# above: no speed profile, ~4x the speed. Human-controlled: nothing is screened for clearance.
+TELEOP_FAST_MAX_COUNTS_PER_SECOND = 2500   # ~220 deg/s, near the servos' measured top speed
+TELEOP_FAST_ACCELERATION = 0               # 0 = no acceleration limit (as the throw scripts)
+TELEOP_FAST_MAX_TRACKING_ERROR = 400       # counts a goal may lead the follower
+TELEOP_FAST_DIR = ROOT / "data" / "throw_teleop"
 
 # Expected supply voltage, in units of 0.1 V (register 62).
 LEADER_VOLTAGE_RANGE = (45, 60)      # 5 V supply
