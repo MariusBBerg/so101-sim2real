@@ -44,6 +44,10 @@
 | 11 | `stream_test_real.py` | `stream_test_commands.py`, `predict_exp11*.py`, `score_exp11*.py`, `v2_residuals.py` |
 | calibration | `log_kinematic_calibration.py` | `kinematic_protocol.py`, `fit_/simulate_kinematic_calibration.py` |
 | 9 | `reach_real.py` | `train_reach.py`, `reach_env_check.py`, `reference_gain.py`, `cross_sim.py`, `reach_forecast.py` |
+| throw F1 | `throw/f1_speed_real.py` | `throw/f1_plan.py`, `f1_forecast.py`, `f1_score.py` |
+| throw F2 | `throw/f2_gripper_real.py` | `throw/f2_analyze.py` |
+| throw F3 | `throw/f3_throw_real.py` | `throw/f3_design.py`, `f3_forecast.py`, `f3_plan.py`, `f3_score.py`; sim: `sim/throw_model.py`, `throw_sim.py` |
+| throw RL | — | `throw/train_throw.py`; env `sim/throw_env.py` |
 
 Known issue: `reach_real.py`'s return to the ready pose has no safe path from a goal right at the
 clearance limit (exp 9 session aborted once, safely). Fix before reusing it.

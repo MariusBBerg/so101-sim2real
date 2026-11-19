@@ -192,3 +192,26 @@ THROW_RL_ENVS = 9
 THROW_RL_EVAL_EPISODES = 100
 THROW_RL_EVAL_SEED = 50_000     # eval targets, disjoint from training seeds
 THROW_RL_DIR = POLICY_DIR / "throw"
+
+# Throw F3: does the sim predict a real scripted throw? (LAB_NOTES "Throw F3", pre-registered.)
+# Throw A and its sequence come from the frozen forecast; the script refuses any other file.
+# Sim world frame: x forward, y left, origin 3.9 cm behind the pan axis. The ruler is laid
+# against the base's front edge, at world x = THROW_F3_EDGE_X (base mesh; tests check it).
+THROW_F3_DIR = DATA_DIR / "throw_f3"
+THROW_F3_FORECAST_SHA256 = "d28ea210503b1c27aa316efb9662fd7e5a894bda75b1b880328a8474043ea5bc"
+THROW_F3_THROWS = 10
+THROW_F3_EDGE_X = 0.065
+# Flour tray, measured by the user 2026-11-19 from the base's front edge: near side 11.5 cm, far
+# side 34.5 cm, width 16.8 cm (centred), rim 6 cm. Stored in world x. The arm must stay
+# MIN_CLEARANCE_M above the rim wherever it is over the tray.
+THROW_F3_TRAY_X = (0.065 + 0.115, 0.065 + 0.345)
+THROW_F3_TRAY_HALF_WIDTH = 0.084
+THROW_F3_TRAY_RIM_M = 0.06
+THROW_F3_LOG_BEFORE_S = 0.3          # logging before the arm's step command (covers the open command)
+THROW_F3_LOG_AFTER_S = 1.5           # and after it (the ball lands at ~0.5 s in the sim)
+THROW_F3_ROLL_COUNTS_PER_S = 200     # slow wrist-roll ramp to throw A's roll (90 deg)
+THROW_F3_GRIPPER_COUNTS_PER_S = 300  # slow gripper moves (as F2)
+THROW_F3_BALL_MIN_COUNT = 2374       # after closing: below this the jaws met no ball (ball touches at 2379)
+# Decision rule (pre-registered): median landing within 3 cm of the forecast, >= 8/10 land.
+THROW_F3_RULE_CM = 3.0
+THROW_F3_MIN_LANDED = 8
