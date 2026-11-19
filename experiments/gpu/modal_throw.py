@@ -161,3 +161,61 @@ def equivalence():
     path = REPO / "outputs" / "gpu_throw_warp_float32.pkl"
     path.write_bytes(out)
     print(f"Wrote {path}; score with: .venv/bin/python -m experiments.gpu.throw_equivalence score")
+
+
+# ---- stage B2: cold-start check and training (A10G first, LAB_NOTES B2 pre-registration) ----
+
+GPU_B2 = ["A10G", "L4", "T4"]
+volume = modal.Volume.from_name("so101-gpu", create_if_missing=True)
+
+
+@app.function(gpu=GPU_B2, timeout=1800)
+def cold_remote(constants: bytes, rounds: int) -> dict:
+    _setup()
+    import jax
+    import config
+    from experiments.gpu import ppo_throw
+    from experiments.gpu.throw_gpu import make_env
+    env = make_env("warp", config.GPU_THROW_ENVS, pickle.loads(constants))
+    out = ppo_throw.cold_start(env, config.GPU_THROW_ENVS, config.GPU_THROW_ROLLOUT, rounds)
+    out["gpu"] = jax.devices()[0].device_kind
+    return out
+
+
+@app.local_entrypoint()
+def cold(rounds: int = 2):
+    result = cold_remote.remote(_constants(), rounds)
+    print(json.dumps(result, indent=2, default=float))
+    (REPO / "outputs" / "gpu_throw_cold_start.json").write_text(json.dumps(result, indent=2, default=float))
+
+
+@app.function(gpu=GPU_B2, timeout=4 * 3600, volumes={"/vol": volume})
+def train_remote(seed: int, run: str, steps: int, constants: bytes, params0: bytes = b"") -> dict:
+    _setup()
+    import time
+    import jax
+    from experiments.gpu.train_throw_gpu import train_and_save
+    out = pathlib.Path("/vol") / run
+    out.mkdir(parents=True, exist_ok=True)
+
+    def log(message):
+        with open(out / f"train_seed{seed}.log", "a") as f:
+            f.write(time.strftime("%H:%M:%S ") + f"seed {seed} [{jax.devices()[0].device_kind}]: {message}\n")
+        volume.commit()
+
+    warm = pickle.loads(params0) if params0 else None
+    result = train_and_save(seed, steps, "warp", pickle.loads(constants), out, log, params0=warm)
+    volume.commit()
+    return result
+
+
+@app.local_entrypoint()
+def train(steps: int = 30_000_000, seeds: str = "0,1,2", warm: str = ""):
+    """warm: optional path to pickled warm-start params (behaviour cloning), else cold."""
+    import time
+    seed_list = [int(s) for s in seeds.split(",")]
+    run = time.strftime("throw_%Y%m%d_%H%M%S") + ("_smoke" if steps < 1_000_000 else "")
+    params0 = (REPO / warm).read_bytes() if warm else b""
+    print(f"Run {run}: seeds {seed_list}, {steps:,} steps each, GPU {GPU_B2}, warm start {bool(warm)}")
+    kwargs = {"run": run, "steps": steps, "constants": _constants(), "params0": params0}
+    print(json.dumps(dict(zip(seed_list, train_remote.map(seed_list, kwargs=kwargs))), indent=2, default=float))
