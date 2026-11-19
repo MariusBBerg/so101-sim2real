@@ -70,3 +70,23 @@ JAX_PLATFORMS=cpu .venv/bin/python -m pytest -qs tests/test_servo_v2_jax.py
 ```
 
 To run the shorter controller checks and MJX gravity check, add pytest's `-k 'not closed_loop_mjx_report'` selection. The full report takes several minutes on CPU. Tests enable JAX float64 within the module. The JAX tests skip without JAX and the MJX cases additionally require `mujoco-mjx`.
+
+## Stage A: the reach env on MJX (Claude session, 2026-11-19)
+
+This section was added by the stage-A session. Results and pre-registration are in LAB_NOTES ("GPU port stage A").
+
+- `sim/reach_env_mjx.py` is `ReachEnv` fitted_delta on MJX, written as a single env and batched with `jax.vmap`.
+  It differs from the CPU env as follows:
+  - Newton solver.
+  - Only the self-contacts this task has: shoulder vs lower arm, wrist, gripper and jaw (52 pairs), with `max_contact_points` 8.
+  - The table check is geometric.
+  - Gravity load is computed from kinematics instead of `mjx.rne`, which exists only for impl="jax".
+- What was needed for Warp:
+  - `make_data(MjModel, impl="warp", naconmax=64 x envs, njmax=128)`.
+  - The reset merge must skip Warp's shared contact and constraint buffers, which have no world dimension.
+  - Per-env `dof_frictionloss` through `model.replace` inside `vmap` works.
+- MJX-JAX 4.0.1 crashes with an elliptic cone and zero possible contacts (float index array in `solver._update_constraint`).
+  Contacts made MJX-JAX slow on the Mac: 602 candidate pairs gave ~1 env step/s, and 52 pairs gave 8. Most of the cost is constraint rows, not collision.
+  The solver cap helps (6.3 to 1.0 ms per tick).
+- Modal: `gpu="L4"` alone queued for more than 20 min. The fallback list `["T4", "L4", "A10G"]` started at once on a T4.
+  The image uses `jax[cuda12]==0.12.1`, `mujoco-mjx[warp]==4.0.1` and warp-lang 1.18.0. The driver supports CUDA 13.3.

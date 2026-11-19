@@ -4,8 +4,8 @@ App "so101-gpu", volume "so101-gpu" (separate from the throw run's "so101-throw"
 Run from the repo root:
     modal run experiments/gpu/modal_reach.py::smoke            # Warp works? speed per batch size
     modal run --detach experiments/gpu/modal_reach.py::main    # train config.GPU_REACH_SEEDS
-Fetch:  modal volume get so101-gpu <run> policies/gpu_reach/
-Then the key test (CPU env, local):  .venv/bin/python -m experiments.gpu.eval_reach_cpu <run dir>
+Fetch:  modal volume get so101-gpu <run>/seed<N>.npz policies/gpu_reach/  (and seed<N>.json)
+Then the key test (CPU env, local):  .venv/bin/python -m experiments.gpu.eval_reach_cpu
 
 Each seed runs in its own container (GPU type GPU below).
 Warp equivalence check: see experiments/gpu/warp_equivalence.py.
@@ -59,7 +59,7 @@ def train_seed(seed: int, run: str, steps: int, impl: str) -> dict:
     out.mkdir(parents=True, exist_ok=True)
 
     def log(message):
-        with open(out / "train.log", "a") as f:
+        with open(out / f"train_seed{seed}.log", "a") as f:   # one file per container
             f.write(time.strftime("%H:%M:%S ") + f"seed {seed}: {message}\n")
         volume.commit()
 

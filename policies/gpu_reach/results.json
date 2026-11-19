@@ -1,0 +1,87 @@
+{
+  "variant": "fitted_delta",
+  "seeds": {
+    "0": {
+      "cpu_env": {
+        "mean_window_distance_m": 0.007738167676975237,
+        "success_1cm": 0.74,
+        "success_2cm": 0.94,
+        "safety_stops": 0,
+        "chatter_deg": 0.371746122850284,
+        "episodes": 200
+      },
+      "gpu_env": {
+        "mean_window_distance_m": 0.008718345905654132,
+        "success_1cm": 0.695,
+        "success_2cm": 0.9,
+        "safety_stops": 0,
+        "chatter_deg": 0.30277234359644356,
+        "episodes": 200
+      },
+      "timing": {
+        "iterations": 184,
+        "steps": 3014656,
+        "compile_and_first_iter_s": 123.7,
+        "wall_s": 435.1,
+        "steps_per_s_after_compile": 9629.50423821486,
+        "own_sim_eval_s": 9.9
+      },
+      "pass": false
+    },
+    "1": {
+      "cpu_env": {
+        "mean_window_distance_m": 0.013917810556706536,
+        "success_1cm": 0.965,
+        "success_2cm": 0.99,
+        "safety_stops": 2,
+        "chatter_deg": 0.18905004457945307,
+        "episodes": 200
+      },
+      "gpu_env": {
+        "mean_window_distance_m": 0.003619595853087958,
+        "success_1cm": 1.0,
+        "success_2cm": 1.0,
+        "safety_stops": 0,
+        "chatter_deg": 0.1345216449536383,
+        "episodes": 200
+      },
+      "timing": {
+        "iterations": 184,
+        "steps": 3014656,
+        "compile_and_first_iter_s": 130.3,
+        "wall_s": 433.7,
+        "steps_per_s_after_compile": 9880.409831397854,
+        "own_sim_eval_s": 8.9
+      },
+      "pass": true
+    },
+    "2": {
+      "cpu_env": {
+        "mean_window_distance_m": 0.007870511646679255,
+        "success_1cm": 0.995,
+        "success_2cm": 0.995,
+        "safety_stops": 1,
+        "chatter_deg": 0.2708260291535391,
+        "episodes": 200
+      },
+      "gpu_env": {
+        "mean_window_distance_m": 0.0026974514417815953,
+        "success_1cm": 1.0,
+        "success_2cm": 1.0,
+        "safety_stops": 0,
+        "chatter_deg": 0.24843414424918592,
+        "episodes": 200
+      },
+      "timing": {
+        "iterations": 184,
+        "steps": 3014656,
+        "compile_and_first_iter_s": 130.2,
+        "wall_s": 431.7,
+        "steps_per_s_after_compile": 9947.27292241292,
+        "own_sim_eval_s": 10.9
+      },
+      "pass": true
+    }
+  },
+  "key_test_pass": true
+}

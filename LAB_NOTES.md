@@ -22,7 +22,7 @@ What it does show: the cup makes consistent real throws in the sim (spread 0.2 c
 Next (decided): wait for the GPU pipeline (stage A, reach, in progress), then rerun with targets
 from a correct sweep (likely ~28–38 cm from the edge: the tray moves out) on the coarse cup.
 
-## 2026-11-19 — GPU port stage A: reach env on MJX (PRE-REGISTRATION)
+## 2026-11-19 — GPU port stage A: reach env on MJX (pre-registration + result)
 
 **Question:** does a reach policy trained in the GPU sim (`sim/reach_env_mjx.py`, MJX, Newton,
 Warp on Modal) work in the ORIGINAL CPU env (`sim/reach_env.py`, PGS), which is the
@@ -64,6 +64,59 @@ range as a reference. Also reported, no gate: the same metrics in the GPU sim, a
 Prediction: all 3 seeds pass; success_1cm in the CPU env within 0.05 of the GPU-sim score.
 If it fails: GPU-sim and CPU-sim scores far apart = the sims differ (look at the equivalence);
 both low = my PPO port or the batch layout, not the sim.
+
+**Result. KEY TEST PASSED (2 of 3 seeds). Equivalence passed on all three backends.**
+
+*My own error, found while doing the equivalence work (it changed the env):* the "zero contacts"
+census above was wrong in general. In dev random episode 29 the shoulder hit the lower
+arm/gripper (arm folded back, lift near −100°). MJX had no contacts, so it diverged by 70
+counts (15 mm). A wider census found contacts in 73 of 2,400 drifting random-action episodes,
+all of them shoulder vs lower arm / gripper. So the MJX plant now keeps exactly that class
+(the shoulder against every geom of lower arm, wrist, gripper, mount, jaw: 52 pairs), with
+MJX's solver cap of 8 contacts per condim (the CPU never had more than 4 at once). The table rule
+stays geometric. After that I added a `contact` action set (6 fold-the-arm constant actions)
+and a held-out seed set (800000+). Neither is in the pre-registration. The dev set (700000+)
+is validation, because it steered the design. A tip-recording bug of mine was also fixed
+(CPU `_tip()` is after `mj_kinematics`). It showed 0.5 mm with 1e-5 counts of joint difference.
+
+| Backend vs CPU (PGS) | Set | max \|dq\| counts | max tip mm | bound (counts / mm) | stops | contact set (counts / mm) |
+| --- | --- | ---: | ---: | ---: | --- | ---: |
+| MJX-JAX float64 | held-out | 0.32 | 0.17 | 3.49 / 1.22 | 26/26 same | 4.14 / 0.83 |
+| MJX-JAX float32 | held-out | 0.34 | 0.18 | 3.49 / 1.22 | 26/26 same | 3.91 / 0.83 |
+| Warp float32 (T4) | held-out | 0.32 | 0.17 | 3.49 / 1.22 | 26/26 same | 0.85 / 0.20 |
+| all three | dev | ≤ 0.06 | ≤ 0.02 | 3.30 / 1.23 | 25/25 same | ≤ 4.1 / 0.71 |
+
+Bounds = half the median randomization effect (6.6–7.0 counts, 2.4 mm per episode). No success
+flag mismatches and 0 CPU contacts outside the MJX pairs. 4–5 stops per set were borderline
+(within 0.5 mm of 5 cm), and they matched anyway. Prediction float64 < 1 count: right. Prediction float32 < 3 counts:
+right. Under sustained self-contact, MJX-JAX (Newton, capped) is 4 counts off. That is just
+over the joint bound and still under that episode's randomization effect. Warp is 0.85 counts
+off. Warp prints "line search / solver iterations limit reached" warnings (10 iterations,
+ls 20, the model's settings), and the trajectories still pass.
+
+**Training** (Modal, Warp, T4: the L4 queue had no capacity for > 20 min). 3 seeds in parallel, 3.01M
+steps each, 7.2 min wall per seed (2.1 min compile + 5.1 min at ~9,700 steps/s). For comparison,
+CPU SB3 took 30 min per seed. The sim alone does 10.8k steps/s at 256 envs and 37k at 1,024. With
+SB3's minibatch 64 (2,560 sequential Adam steps per update) the update, not the sim, sets the
+pace. Cost: about 25 T4-minutes for training plus ~20 for smoke, benchmark and equivalence
+≈ **$0.5 in total** (T4 $0.59/h; estimated from wall times, no billing CLI).
+
+**KEY TEST** (`experiments.gpu.eval_reach_cpu`, CPU env, 200 episodes, seeds 100000+):
+
+| Seed | CPU env success 1 cm / 2 cm | stops | chatter ° | GPU env success 1 cm | pass |
+| --- | --- | ---: | ---: | ---: | --- |
+| 0 | 0.740 / 0.940 | 0 | 0.37 | 0.695 | no |
+| 1 | 0.965 / 0.990 | 2 | 0.19 | 1.000 | yes |
+| 2 | 0.995 / 0.995 | 1 | 0.27 | 1.000 | yes |
+
+CPU-trained, for reference: 0.985 / 0.93 / 0.845, stops 3 / 1 / 1. Prediction "all 3 seeds
+pass": **wrong** (seed 0). Prediction "CPU within 0.05 of the GPU-sim score": right for all
+three (+0.045, −0.035, −0.005). Seed 0 is weak in its own sim too, so this is PPO seed variance,
+not transfer. The CPU env had 1–2 stops where the GPU env had 0. The two evaluations use
+different episodes (JAX vs numpy draws), so this is not a paired difference. At these counts
+it is not distinguishable from chance.
+**Decision:** the GPU sim is fit for mass training of the reach task. The CPU env stays the
+reference and the final check. Policies: `policies/gpu_reach/` (npz + training history).
 
 ## 2026-11-19 — CPU solver comparison for servo v2
 

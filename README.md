@@ -11,6 +11,7 @@
 | 11 | Does v2 hold for 30 Hz goal streams (what a policy sends)? | 16/16 streams, ~3 counts RMSE, no pure delay. |
 | calib. | Where is the gripper really? | Six-joint calibration, 4.2 mm on held-out touches; old pan zero off 12–17°. |
 | 9 | **Does a policy trained only in the measured sim work on the real arm?** | **Yes: 16/20 at 1 cm vs 1/20 for the stock sim (p = 6e-5). Sim predicted 76/80 real outcomes.** |
+| GPU A | Does a reach policy trained in the GPU sim (MJX/Warp) work in the CPU reference sim? | Yes: 2/3 seeds pass (0.965, 0.995 at 1 cm); MJX vs CPU ≤ 0.34 counts; 7 min per seed, ~$0.5 total. |
 
 ## Layout
 
@@ -26,6 +27,7 @@
 | `sim/robotstudio_so101/` | MuJoCo Menagerie SO-101 model (pinned commit, hashes in `manifest.json`). |
 | `sim/servo_v2.py`, `servo_model_v2.py`, `servo_v2_stream.py` | **Current servo model (v2)**, MuJoCo controller for all 6 joints. Notes: `notes/servo_model_v2.md`. |
 | `sim/reach_env.py`, `reach_reference.py` | Stage 3 reaching env (stock or v2 actuators) and the non-learned reference controller. |
+| `sim/reach_env_mjx.py` | The reach env (fitted_delta) on MJX, batched with vmap; impl "jax" (Mac) or "warp" (GPU). |
 | `sim/clearance.py` | Lowest gripper point (mesh vertices): the 5 cm safety rule for every real-arm script. |
 | `sim/kinematic_mapping.py` | Calibrated counts → angles (opt-in; most code still uses `experiments/pan_step_sim.counts_to_sim_angles`). |
 | `sim/fitted_servo.py`, `servo_params.json` | Servo model **v1** (historical; still used by the old exp 3–8 analyses). |
@@ -48,6 +50,7 @@
 | throw F2 | `throw/f2_gripper_real.py` | `throw/f2_analyze.py` |
 | throw F3 | `throw/f3_throw_real.py` | `throw/f3_design.py`, `f3_forecast.py`, `f3_plan.py`, `f3_score.py`; sim: `sim/throw_model.py`, `throw_sim.py` |
 | throw RL | — | `throw/train_throw.py`; env `sim/throw_env.py` |
+| GPU A (reach) | — | `gpu/reach_equivalence.py`, `gpu/warp_equivalence.py`, `gpu/modal_reach.py` (train on Modal), `gpu/eval_reach_cpu.py` (key test); PPO `gpu/ppo.py` |
 
 Known issue: `reach_real.py`'s return to the ready pose has no safe path from a goal right at the
 clearance limit (exp 9 session aborted once, safely). Fix before reusing it.
@@ -56,7 +59,8 @@ clearance limit (exp 9 session aborted once, safely). Fix before reusing it.
 
 ```bash
 uv venv --python 3.12 && uv pip install -r pyproject.toml pytest   # first time only
-.venv/bin/python -m pytest -q
+.venv/bin/python -m pytest -q            # skips the slow MJX tests
+.venv/bin/python -m pytest -q -m slow    # MJX replays and GPU-env equivalence (~6 min)
 ```
 
 ## Start teleop
