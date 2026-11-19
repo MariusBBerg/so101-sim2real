@@ -28,13 +28,15 @@ def test_edge_offset_matches_the_base_mesh():
     assert front == pytest.approx(config.THROW_F3_EDGE_X, abs=0.002)
 
 
-def test_screen_passes_when_held_high_and_refuses_the_ready_pose():
+def test_screen_passes_when_held_high_and_refuses_a_pose_low_over_the_tray():
     forecast = load_forecast("throw_f3")
     high = {**forecast["start"], 5: 2048, 6: 2100}
     table, tray, problems = screen_session(high, forecast)
     assert problems == [] and table > 0.2
-    ready = sim_angles_to_counts(np.radians([0, -65, 55, 60, 0, -10]))
-    _, tray, problems = screen_session(ready, forecast)
+    # Calibrated mapping (since F3b): the old ready pose clears the tray by 11.9 cm, so test a
+    # lower one: 9.3 cm above the table, over the tray.
+    low = sim_angles_to_counts(np.radians([0, -55, 55, 60, 0, -10]))
+    _, tray, problems = screen_session(low, forecast)
     assert tray < config.THROW_F3_TRAY_RIM_M + config.MIN_CLEARANCE_M
     assert any("over the tray" in p for p in problems)
 
@@ -98,3 +100,13 @@ def test_throw_b_is_frozen_and_touches_only_the_jaws():
     assert x == pytest.approx(26.6, abs=0.05) and y == pytest.approx(-0.9, abs=0.05)
     assert set(f["forecast"]["touched"]) <= {"gripper", "moving_jaw_so101_v1"}
     assert f["forecast"]["min_mount_distance_m"] >= 0.02
+
+
+def test_calibrated_mapping_explains_throw_b_distance():
+    """Post hoc (LAB_NOTES Throw F3b result): with the stage-3 calibrated mapping the sim puts
+    throw B at x 22.1 cm from the base edge; the real arm threw 21.5 twice."""
+    from sim.throw_sim import ThrowSim
+    f = load_forecast("throw_f3b")
+    goal = {int(k): v for k, v in f["throw"]["goal"].items()}
+    r = ThrowSim(calibrated=True).run(f["start"], goal, f["throw"]["t_open"])
+    assert (r["landing"][0] - config.THROW_F3_EDGE_X) * 100 == pytest.approx(22.1, abs=0.1)

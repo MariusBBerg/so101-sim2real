@@ -37,8 +37,9 @@ MOUNT_CHECK_EVERY = 2      # physics steps between ball-mount distance checks
 
 
 class ThrowSim:
-    def __init__(self, params=FITTED, jaw_friction_scale=1.0, bounce=False):
+    def __init__(self, params=FITTED, jaw_friction_scale=1.0, bounce=False, calibrated=False):
         self.params = params
+        self.calibrated = calibrated  # counts -> angles: stage-3 calibrated mapping (see throw_model)
         self.model = build_model()
         self.data = mujoco.MjData(self.model)
         m = self.model
@@ -90,7 +91,7 @@ class ThrowSim:
         dt = m.opt.timestep
         pose = dict(start)
         pose[6] = GRIP_OPEN_COUNT
-        q_open_jaw = counts_to_angles(pose)
+        q_open_jaw = counts_to_angles(pose, self.calibrated)
         mujoco.mj_resetData(m, d)
         d.qpos[:6] = q_open_jaw
         mujoco.mj_forward(m, d)
@@ -101,7 +102,7 @@ class ThrowSim:
         d.qpos[self.ball_q + 3:self.ball_q + 7] = [1, 0, 0, 0]
         servos = ArmServos(m, range(6), P_GAIN, self.params)
         servos.reset(q_open_jaw)
-        hold = counts_to_angles({**pose, 6: SQUEEZE_COUNT})
+        hold = counts_to_angles({**pose, 6: SQUEEZE_COUNT}, self.calibrated)
         placed = d.qpos[self.ball_q:self.ball_q + 7].copy()
         for k in range(round(SETTLE_S / dt)):
             if k * dt < PIN_S:  # like a hand holding the ball while the jaws close
@@ -112,9 +113,9 @@ class ThrowSim:
             return {"ok": False, "why": "ball not held after settling"}
 
         throw = hold.copy()
-        throw[:4] = counts_to_angles({**pose, **goal, 6: SQUEEZE_COUNT})[:4]
+        throw[:4] = counts_to_angles({**pose, **goal, 6: SQUEEZE_COUNT}, self.calibrated)[:4]
         opened = throw.copy()
-        opened[5] = counts_to_angles({**pose, 6: OPEN_GOAL_COUNT})[5]
+        opened[5] = counts_to_angles({**pose, 6: OPEN_GOAL_COUNT}, self.calibrated)[5]
         t0 = min(0.0, t_open)
         hold_open = hold.copy()  # arm still at start, jaw commanded open
         hold_open[5] = opened[5]

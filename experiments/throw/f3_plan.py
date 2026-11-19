@@ -5,6 +5,8 @@ Screen = for every motion of the session: calibrated ranges (motors 1-5, gripper
 stop), the usual table clearance of the gripper (sim/clearance.py, >= 5 cm), and the flour
 tray: any arm part above the tray's footprint must be >= MIN_CLEARANCE_M above its rim.
 The tray check uses all arm meshes and the measured gripper mapping (sim/throw_model.py).
+Both checks use the stage-3 CALIBRATED mapping for motors 1-5 (since 2026-11-19, after F3b;
+F3 and F3b were screened with the original one, which was up to ~10 deg off; margins were >= 15 cm).
 """
 
 import functools
@@ -17,7 +19,7 @@ import numpy as np
 
 import config
 from sim.arm import MODEL_PATH, load_limits
-from sim.clearance import lowest_gripper_point
+from sim.clearance import clearance_for
 from sim.throw_model import counts_to_angles
 
 LIMIT_MARGIN = 50     # counts from the calibrated range ends (as so101/session.py)
@@ -69,13 +71,25 @@ def _arm_points():
     return model, data, points
 
 
+def _set_pose(pose):
+    """Model and data at pose ({motor 1..6: counts}, calibrated mapping), kinematics done."""
+    model, data, points = _arm_points()
+    angles = np.clip(counts_to_angles(pose, calibrated=True), model.jnt_range[:6, 0], model.jnt_range[:6, 1])
+    data.qpos[:6] = angles
+    mujoco.mj_kinematics(model, data)
+    return model, data, points
+
+
+def table_clearance(pose):
+    """Lowest point (m) of the gripper's geometry (sim/clearance.py rule), calibrated mapping."""
+    model, data, _ = _set_pose(pose)
+    return clearance_for(model).lowest(data)
+
+
 def tray_clearance(pose):
     """Lowest point (m, above the table) of any arm part above the tray's footprint, or inf.
     pose: {motor 1..6: counts}."""
-    model, data, points = _arm_points()
-    angles = np.clip(counts_to_angles(pose), model.jnt_range[:6, 0], model.jnt_range[:6, 1])
-    data.qpos[:6] = angles
-    mujoco.mj_kinematics(model, data)
+    model, data, points = _set_pose(pose)
     x0, x1 = config.THROW_F3_TRAY_X
     lowest = math.inf
     for g, p in points.items():
@@ -104,7 +118,7 @@ def screen_path(a, b, label):
                 problems.append(f"{label}: motor {motor} = {point[motor]} outside calibrated range")
         if point[6] > config.THROW_GRIPPER_MAX_GOAL:
             problems.append(f"{label}: gripper = {point[6]} past the strip stop")
-        table = min(table, lowest_gripper_point(point)[0])
+        table = min(table, table_clearance(point))
         tray = min(tray, tray_clearance(point))
     if table < config.MIN_CLEARANCE_M:
         problems.append(f"{label}: gripper comes to {table * 100:.1f} cm of the table "
