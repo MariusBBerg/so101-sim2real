@@ -88,9 +88,10 @@ class ThrowSim:
         apply_drag(m, d)
         mujoco.mj_step(m, d)
 
-    def run(self, start, goal, t_open, duration=2.0, record=False):
+    def run(self, start, goal, t_open, duration=2.0, record=False, place_shift=None):
         """start: {motor 1..6: counts} (6 = ignored, jaws are set by the sequence).
-        goal: {motor 1..4: counts}. Returns a result dict."""
+        goal: {motor 1..4: counts}. place_shift: optional world-frame offset (m) of where the
+        ball is placed before the jaws close (RL seat randomization). Returns a result dict."""
         m, d = self.model, self.data
         dt = m.opt.timestep
         pose = dict(start)
@@ -103,6 +104,8 @@ class ThrowSim:
         base = d.xpos[m.body("gripper").id]
         axis = (mid - base) / np.linalg.norm(mid - base)
         d.qpos[self.ball_q:self.ball_q + 3] = mid - 0.025 * axis
+        if place_shift is not None:
+            d.qpos[self.ball_q:self.ball_q + 3] += place_shift
         d.qpos[self.ball_q + 3:self.ball_q + 7] = [1, 0, 0, 0]
         servos = ArmServos(m, range(6), P_GAIN, self.params)
         servos.reset(q_open_jaw)

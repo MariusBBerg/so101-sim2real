@@ -48,7 +48,7 @@ def test_env_scripted_throw_lands_and_a_drop_is_not_rewarded():
     obs, _ = env.reset(seed=1)
     assert obs.shape == env.observation_space.shape
     done = False
-    while not done:  # constant goal speed along throw A's direction, open at once: a real throw
+    while not done:  # constant goal speed, open at once: a real throw (env v2: from throw C's start)
         obs, reward, done, _, info = env.step(np.array([0.8, -0.8, -0.8, 1.0]))
     assert info["outcome"] == "landed" and info["flight_m"] >= 0.15 and reward > 0
     env.reset(seed=2)
@@ -56,3 +56,19 @@ def test_env_scripted_throw_lands_and_a_drop_is_not_rewarded():
     while not done:  # do nothing, open at once: the ball drops out
         obs, reward, done, _, info = env.step(np.array([0.0, 0.0, 0.0, 1.0]))
     assert info["outcome"] != "landed" and reward < 0
+
+
+def test_env_v2_fails_any_throw_that_uses_the_camera_mount():
+    """Env v2: from throw A's start (whose sim throw rode the camera mount, LAB_NOTES F3), every
+    attempt must end as a failure; RL run 1's policies exploited exactly this."""
+    import json
+    import numpy as np
+    import config
+    from sim.throw_env import ThrowEnv
+    throw_a = json.loads((config.DATA_DIR / "throw_f3" / "forecast.json").read_text())["throw"]
+    env = ThrowEnv(start={int(k): v for k, v in throw_a["start"].items()}, randomize=False)
+    env.reset(seed=0)
+    done = False
+    while not done:
+        _, reward, done, _, info = env.step(np.array([1.0, -1.0, -1.0, 1.0]))
+    assert info["outcome"] in ("near_mount", "touched_arm") and reward < 0

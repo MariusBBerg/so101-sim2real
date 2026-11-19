@@ -198,6 +198,9 @@ THROW_RL_ENVS = 9
 THROW_RL_EVAL_EPISODES = 100
 THROW_RL_EVAL_SEED = 50_000     # eval targets, disjoint from training seeds
 THROW_RL_DIR = POLICY_DIR / "throw"
+# Env v2 (sim/throw_env.py): target x in the ruler frame (sim origin; minus THROW_F3_EDGE_X = from the
+# base edge). PROVISIONAL = the tray's middle; to be set from experiments/throw/rl_reach_sweep.py.
+THROW_RL_TARGET_X = (0.24, 0.35)
 
 # Throw F3: does the sim predict a real scripted throw? (LAB_NOTES "Throw F3", pre-registered.)
 # Throw A and its sequence come from the frozen forecast; the script refuses any other file.
