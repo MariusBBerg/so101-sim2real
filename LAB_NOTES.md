@@ -2,6 +2,26 @@
 
 Prediction first, then result. Newest entry at the top.
 
+## 2026-11-19 — Throw F3 RESULT: FAIL (0/3 land; stopped after 3 of 10)
+
+`experiments/throw/f3_throw_real.py`, logs `data/throw_f3/real/throw00-02.json`, scored by
+`experiments/throw/f3_score.py`. All three throws: the ball slipped out of the jaws early, first hit
+the tray's near rim (~11.5 cm from the base's front edge, y ≈ 0), and rolled. No crater.
+Forecast: 25.6 cm. **The sim fails F3 by the pre-registered rule.**
+**Deviation from protocol: stopped after 3 throws, not 10.** With 0/3 landed, at most 7/10 could
+land, so the rule (≥ 8/10) fails whatever the other 7 do. It was the user's call; the outcome was
+already fixed.
+
+What held: gripper free (≥ 2550) 300–301 ms after the open command in all three (F2: 288 ms at the
+F2 pose; sim 299 ms here). Motors 2–4 and the gripper track the sim within ~10 counts through
+400 ms (throw 1). Servo model v2 is validated for this motion (description; not the test's question).
+What failed: the ball's contact with the gripper. The sim's ball leaves the jaws at 80 ms and is
+caught by the model's camera_mount (interim note below); the real ball falls free. One slow-motion
+video was recorded (not yet analysed).
+Consequence (per the rule): no RL policy on the real arm until the release is modelled right.
+Next: a throw whose ball rests ON a jaw (no catch), and the real camera mount in the model, or a
+check that the ball cannot touch it.
+
 ## 2026-11-19 — Throw RL run 1 (exploratory, no decision rule): policies ignore the target
 
 `experiments/throw/train_throw.py`, PPO, 3 seeds × 10M steps, ~140 min each, env `sim/throw_env.py`
