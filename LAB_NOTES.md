@@ -2,6 +2,58 @@
 
 Prediction first, then result. Newest entry at the top.
 
+## 2026-11-19 — CPU solver comparison for servo v2
+
+**Prediction and decision rule, before this replay.** With the frozen v2 parameters, I expect
+Newton to track the arm steps within one count of PGS in real-data RMSE. I expect a larger
+solver effect in the gripper at a joint limit or against the ball. This is a retrospective
+solver comparison. The eight prospective base/elbow runs and four frozen shoulder transfers
+were outside the original servo fit. This comparison uses all 38 runs for solver selection.
+
+Replay all 38 step logs continuously and compare the moved joint to the recorded positions
+over the first 1.2 s and first 0.6 s of both edges. Use the same initial pose, commands,
+1 ms timestep, XML solver limits and fitted servo parameters. Allow Newton at most one count
+more RMSE in each window on each run, the existing scale for integration parity and one
+encoder increment. Require it to reproduce both F2 mean jaw-gap crossing times to within
+the existing 5 ms test tolerance. Check F3c, the calibrated throw with ball contact, against
+the archived four throws. Keep PGS if Newton fails to seat and release the ball, worsens
+the measured squeeze or jaw-trajectory error by over 5 counts, or increases the median
+landing miss by over 3 cm. Use the logged landing correction for throws 2–4. F3c had a known
+absolute landing miss with PGS, so this is a regression check against the existing reference.
+
+**Result on MuJoCo 4.0.1. Keep PGS as the CPU reference.** Newton passed the arm step and
+unloaded gripper gates. It lost the ball while seating the loaded F3c gripper.
+
+| Real-data step set | Runs | Mean 1.2 s RMSE, PGS / Newton | Mean 0.6 s RMSE, PGS / Newton |
+| --- | ---: | ---: | ---: |
+| Development | 26 | 1.54 / 1.75 | 1.91 / 2.09 |
+| Prospective base and elbow | 8 | 1.53 / 1.78 | 1.93 / 2.10 |
+| Frozen shoulder transfer | 4 | 2.16 / 2.51 | 2.52 / 2.80 |
+| All | 38 | 1.60 / 1.83 | 1.98 / 2.17 |
+
+Each run contributes equally to the mean, in encoder counts. The largest Newton regression
+was +0.96 counts in the full window and +0.70 in the motion window. The worst increase in
+absolute settled error was +3.10 counts on the P=16, 50-count shoulder run. F2's real mean
+gap crossing was 288.10 ms to goal 3200 and 309.74 ms to goal 2600. Both solvers gave
+287.13 and 310.92 ms, respectively, in the nominal unloaded replay.
+
+In F3c, PGS retained the ball through the 2.50 s setup, with last jaw contact 200 ms after
+the swing started. Newton's last jaw contact occurred at 1.112 s into setup, 512 ms after
+the simulated hand stopped pinning the ball. The ball hit the table at 1.280 s, before the
+open command. Settled jaw positions were 2372.95 counts with PGS and 2371.70 with Newton.
+The real median was 2382.5. A 1.25-count change in the settled jaw accompanied a change
+from retention to a drop. PGS missed the corrected real median landing by 6.94 cm.
+This test used F3c's nominal jaw placement. The printed cup has different contact geometry
+and needs its own seating and release comparison.
+
+The previously reported 28.95-count difference came from the gripper in the initial hold
+of the unladen shoulder step replay, with zero geom contacts. This measures the transient at
+the joint limit. The loaded result measures whether the ball stays in the jaws.
+
+Reproduce with `.venv/bin/python -m experiments.servo_solver.compare`. The script reads the
+archived data, changes only the solver on the temporary simulated plants, and reports every
+step pair plus both gripper checks.
+
 ## 2026-11-19 — Throw cup collision speed
 
 Predict that 50–150 convex colliders derived from the printed bowl, with ball-only contact,

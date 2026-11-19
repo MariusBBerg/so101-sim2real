@@ -49,7 +49,11 @@ class Replay:
     def interval(self, p, before, after, duration):
         times, reference, v = simulate_hold(self.load, p, before, after, *self.state, duration)
         self.state = (reference[-1], v)
-        self.goal[self.joint] = self.zero + after * COUNTS_TO_RAD
+        return times, self.plant_interval(p, after, times) - reference
+
+    def plant_interval(self, p, goal_count, times):
+        """Advance only the MuJoCo plant on the 1 ms grid and return absolute counts."""
+        self.goal[self.joint] = self.zero + goal_count * COUNTS_TO_RAD
         self.servos.p_gain[self.joint] = p
         angles = np.empty_like(times)
         angles[0] = self.data.qpos[self.joint]
@@ -59,7 +63,7 @@ class Replay:
                 self.goal, self.data.qpos, self.data.qvel)
             mujoco.mj_step(self.model, self.data)
             angles[i] = self.data.qpos[self.joint]
-        return times, (angles - self.zero) / COUNTS_TO_RAD - reference
+        return (angles - self.zero) / COUNTS_TO_RAD
 
 
 def validate(data_root):
