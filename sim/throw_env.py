@@ -45,6 +45,7 @@ CONTROL_HZ = 30
 PHYSICS_PER_CONTROL = 33           # 1 ms steps: 30.3 Hz
 CONTROL_S = 1.2
 FLIGHT_S = 1.5
+FLIGHT_STEPS = math.ceil(FLIGHT_S * 1000 / 33)  # flight phase in ordinary control steps (see step())
 MAX_DELTA_COUNTS = 114             # 10 deg per step = ~300 deg/s, above the measured ~230
 TARGET_X = config.THROW_RL_TARGET_X  # ruler frame, sim origin (from experiments/throw/rl_reach_sweep.py)
 RAND_JAW_FRICTION = (0.6, 1.5)
@@ -166,19 +167,25 @@ class ThrowEnv(gym.Env):
         return None
 
     def step(self, action):
+        """Control phase (step_count < steps): the action moves the goals. Flight phase: the last
+        goals are held and the action is ignored, in ordinary-sized steps until the ball lands or
+        FLIGHT_STEPS pass. (Until 2026-11-19 the flight ran inside ONE step: with many envs in
+        lockstep every env waited for that long step; 30 envs ran at ~6x one env.)"""
         action = np.clip(np.asarray(action, float), -1, 1)
-        self.goal_counts = np.clip(self.goal_counts + action[:3] * MAX_DELTA_COUNTS, self.low, self.high)
-        if action[3] > 0 and self.seat == "grip":
-            self.opened = True
-        pose = {**self.start, **{k: int(round(c)) for k, c in zip(ARM, self.goal_counts)}}
-        pose[6] = OPEN_GOAL_COUNT if self.opened else self.gripper_count
-        self.command = counts_to_angles(pose, calibrated=True)
+        reward = 0.0
+        if self.step_count < self.steps:
+            self.goal_counts = np.clip(self.goal_counts + action[:3] * MAX_DELTA_COUNTS, self.low, self.high)
+            if action[3] > 0 and self.seat == "grip":
+                self.opened = True
+            pose = {**self.start, **{k: int(round(c)) for k, c in zip(ARM, self.goal_counts)}}
+            pose[6] = OPEN_GOAL_COUNT if self.opened else self.gripper_count
+            self.command = counts_to_angles(pose, calibrated=True)
+            reward = -ACTION_RATE_PENALTY * float(np.mean((action - self.prev_action) ** 2))
+            self.prev_action = action
         self.step_count += 1
-        reward = -ACTION_RATE_PENALTY * float(np.mean((action - self.prev_action) ** 2))
-        self.prev_action = action
         outcome = self._physics(PHYSICS_PER_CONTROL)
-        if outcome is None and self.step_count >= self.steps:
-            outcome = self._physics(round(FLIGHT_S * 1000)) or "no_landing"
+        if outcome is None and self.step_count >= self.steps + FLIGHT_STEPS:
+            outcome = "no_landing"
         info = {"outcome": outcome}
         if outcome is None:
             return self._observation(), reward, False, False, info

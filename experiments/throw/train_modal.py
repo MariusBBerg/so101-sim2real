@@ -32,6 +32,9 @@ image = (
     .pip_install("torch==2.15.0", index_url="https://download.pytorch.org/whl/cpu")
     .pip_install("mujoco==4.0.1", "stable-baselines3==2.9.2", "gymnasium==1.4.0", "numpy==2.2.6",
                  "scipy==1.18.1")
+    # One math-library thread per process: 30 env processes each starting a thread per core
+    # oversubscribed the CPUs (benchmark: 283 env steps/s with 30 envs vs 52 with one).
+    .env({"OMP_NUM_THREADS": "1", "OPENBLAS_NUM_THREADS": "1", "MKL_NUM_THREADS": "1"})
     .add_local_file(REPO / "config.py", f"{REMOTE}/config.py")
     .add_local_dir(REPO / "sim", f"{REMOTE}/sim", ignore=["**/__pycache__"])
     .add_local_dir(REPO / "so101", f"{REMOTE}/so101", ignore=["**/__pycache__"])
@@ -94,6 +97,48 @@ def train_seed(seed: int, run: str, steps: int) -> dict:
     (out / f"results_seed{seed}.json").write_text(json.dumps(scores, indent=2))
     log(json.dumps(scores))
     return scores
+
+
+@app.function(cpu=MODAL_CPUS, timeout=900)
+def bench(n_envs: int) -> dict:
+    """Env steps per second in the container: 1 env, then n_envs in subprocesses."""
+    import os
+    import sys
+
+    os.chdir(REMOTE)
+    sys.path.insert(0, REMOTE)
+    import numpy as np
+    from stable_baselines3.common.env_util import make_vec_env
+    from stable_baselines3.common.vec_env import SubprocVecEnv
+
+    import config
+    from sim.throw_env import ThrowEnv
+
+    out = {"cpu_count": os.cpu_count()}
+    env = ThrowEnv(seat=config.THROW_RL_SEAT)
+    env.reset(seed=0)
+    t0, steps = time.time(), 0
+    while time.time() - t0 < 20:
+        _, _, done, _, _ = env.step(env.action_space.sample())
+        steps += 1
+        if done:
+            env.reset()
+    out["single_env_steps_per_s"] = steps / (time.time() - t0)
+    envs = make_vec_env(ThrowEnv, n_envs=n_envs, seed=0, vec_env_cls=SubprocVecEnv,
+                        env_kwargs={"seat": config.THROW_RL_SEAT})
+    envs.reset()
+    t0, steps = time.time(), 0
+    while time.time() - t0 < 30:
+        envs.step(np.array([envs.action_space.sample() for _ in range(n_envs)]))
+        steps += n_envs
+    out[f"{n_envs}_envs_steps_per_s"] = steps / (time.time() - t0)
+    envs.close()
+    return out
+
+
+@app.local_entrypoint()
+def benchmark(n_envs: int = MODAL_ENVS):
+    print(bench.remote(n_envs))
 
 
 @app.local_entrypoint()
