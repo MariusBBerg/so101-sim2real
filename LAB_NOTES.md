@@ -46,6 +46,10 @@ Evaluation: 100 fixed held-out targets (seeds 50000+), deterministic policy, ran
 randomized evaluation: ≥ 80 % of episodes land within 3 cm AND the landing-vs-target slope is
 0.8–1.2 (the policy follows the target; RL run 1 had ~0). Otherwise NO-GO for "throwing with the
 cup" (pours stay a fallback). A GO is a sim result only: the real arm still has to confirm it.
+**Added after the 1M-step log line (ep_rew_mean −0.574), before the 4M one (cost control, user's
+call):** stop seed 0 at 4M steps if its ep_rew_mean is still clearly negative (< −0.3, i.e. still
+mostly drops and failures); that counts as NO-GO for this setup. Only seed 0 runs first; seeds 1–2
+only after a promising seed 0.
 
 ## 2026-11-19 — Fixed-jaw throw cup: sim fit and motion checks
 
