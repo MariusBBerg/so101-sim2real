@@ -61,6 +61,15 @@ Tray (16.8 × 26 cm, rim 6 cm): long side along x, front rim at world 18 cm (11.
 The arm stays at world x ≤ 15.7 cm during throw A, so it never passes over the tray. The usual
 ready pose would (tip ~10 cm up at world x 22): F3 returns to throw A's start pose instead.
 
+**Interim note 2026-11-19, after throw 1 of 10 (protocol unchanged, all 10 still run):** throw 1
+slipped out early, hit the near rim, no crater. Its servo log matches the sim to ~10 counts on
+motors 2, 3, 4 and the gripper through 400 ms, so the servo model is not the problem. Re-reading the
+sim throw: the ball leaves the jaws at **80 ms**, falls 3.2 cm, is **caught by the camera_mount**
+at 155 ms, rides on it, and is flicked off at 235 ms. The "release" in the forecast is that flick.
+I described this in the design as "the gripper acts like a scoop" and did not look at which part
+does the scooping (own error). The real camera mount is a different part, strapped on, and was never
+measured into the model. So throw A's forecast depends on unmodelled geometry.
+
 ## 2026-11-18 — Throw F2 (calibration, not a test): gripper release delay, no ball
 
 `experiments/throw/f2_gripper_real.py`, logs in `data/throw_f2/real/` (10 runs), analysis
