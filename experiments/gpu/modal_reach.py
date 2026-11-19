@@ -7,7 +7,8 @@ Run from the repo root:
 Fetch:  modal volume get so101-gpu <run> policies/gpu_reach/
 Then the key test (CPU env, local):  .venv/bin/python -m experiments.gpu.eval_reach_cpu <run dir>
 
-Each seed runs in its own container (GPU type config.GPU_MODAL_GPU).
+Each seed runs in its own container (GPU type GPU below).
+Warp equivalence check: see experiments/gpu/warp_equivalence.py.
 """
 
 import json
@@ -18,7 +19,7 @@ import modal
 
 REMOTE = "/root/robotics"
 REPO = pathlib.Path(__file__).resolve().parents[2] if modal.is_local() else pathlib.Path(REMOTE)
-GPU = "L4"            # keep equal to config.GPU_MODAL_GPU (Modal needs it at import time)
+GPU = ["T4", "L4", "A10G"]   # first available; the run logs which one (L4 alone queued > 20 min)
 TIMEOUT_S = 2 * 3600
 
 image = (
@@ -65,6 +66,22 @@ def train_seed(seed: int, run: str, steps: int, impl: str) -> dict:
     result = train_and_save(seed, steps, impl, out, log)
     volume.commit()
     return result
+
+
+@app.function(gpu=GPU, timeout=1800)
+def replay_warp(reference: bytes) -> bytes:
+    _setup()
+    from experiments.gpu.warp_equivalence import replay
+    return replay(reference, "warp")
+
+
+@app.local_entrypoint()
+def equivalence():
+    """CPU reference from `python -m experiments.gpu.warp_equivalence prepare` -> Warp replay."""
+    reference = (REPO / "outputs" / "gpu_eq_reference.pkl").read_bytes()
+    (REPO / "outputs" / "gpu_eq_warp_rollouts.pkl").write_bytes(replay_warp.remote(reference))
+    print("Wrote outputs/gpu_eq_warp_rollouts.pkl; score with: "
+          ".venv/bin/python -m experiments.gpu.warp_equivalence score")
 
 
 @app.local_entrypoint()
