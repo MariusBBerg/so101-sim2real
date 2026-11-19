@@ -44,7 +44,7 @@ def test_constants_match_cpu_env(cpu):
                  "RAND_JAW_FRICTION", "RAND_ACCELERATION", "RAND_JOINT_FRICTION", "RAND_BOUNCE_P",
                  "OBS_NOISE_COUNTS", "ACTION_RATE_PENALTY", "RELEASE_MS", "MIN_RELEASE_ANGLE_DEG",
                  "MIN_FLIGHT_M", "DROP_REWARD", "MOUNT_MARGIN_M", "MOUNT_MARGIN_IN_CUP_M",
-                 "SEATED_RADIUS_M", "CHECK_EVERY"):
+                 "SEATED_RADIUS_M", "CHECK_EVERY", "FAILURE_REWARD", "HIT_TRAY_REWARD", "LEFT_SEAT_MAX_MS"):
         assert getattr(g, name) == getattr(t, name), name
     from sim.throw_sim import BOUNCE_DAMPRATIO, OPEN_GOAL_COUNT, P_GAIN
     assert (g.BOUNCE_DAMPRATIO, g.OPEN_GOAL_COUNT, g.P_GAIN) == (BOUNCE_DAMPRATIO, OPEN_GOAL_COUNT, P_GAIN)
@@ -121,3 +121,20 @@ def test_short_episodes_match_cpu(env, cpu):
         n = ref["steps"] - 1
         assert np.abs(got["qpos"][:n, :6] - ref["qpos"][:n, :6]).max() < 0.1 * 2 * np.pi / 4096
         assert np.linalg.norm(got["qpos"][:n, 6:9] - ref["qpos"][:n, 6:9], axis=1).max() < 1e-3
+
+
+def test_gae_credits_flight_reward_to_last_control_step():
+    """experiments/gpu/ppo_throw.gae: control steps c0 c1, flight f0 f1 (terminal reward 2 at f1),
+    then a new episode c0' (bootstrap). Flight steps get 0; c1 gets the undiscounted terminal reward."""
+    from experiments.gpu import ppo_throw as p
+    rewards = jnp.array([[0.1], [0.2], [0.0], [2.0], [0.3]])
+    values = jnp.array([[1.0], [2.0], [9.0], [9.0], [0.5]])
+    dones = jnp.array([[False], [False], [False], [True], [False]])
+    control = jnp.array([[True], [True], [False], [False], [True]])
+    last = jnp.array([4.0])
+    adv, _ = p.gae(rewards, values, dones, control, last)
+    g, lam = p.GAMMA, p.GAE_LAMBDA
+    a4 = 0.3 + g * 4.0 - 0.5
+    a1 = (0.2 + 0.0 + 2.0) - 2.0                      # terminal: no bootstrap
+    a0 = 0.1 + g * 2.0 - 1.0 + g * lam * a1
+    np.testing.assert_allclose(np.asarray(adv)[:, 0], [a0, a1, 0.0, 0.0, a4], rtol=1e-6)

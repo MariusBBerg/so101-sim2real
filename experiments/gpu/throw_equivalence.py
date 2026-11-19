@@ -41,7 +41,7 @@ warnings.filterwarnings("ignore", message=".*coplanar face.*")
 OUTPUTS = config.ROOT / "outputs"
 REFERENCE = OUTPUTS / "gpu_throw_reference.pkl"
 N_RANDOM = 200
-N_STEPS = 82                       # control + flight steps (CONTROL_STEPS + FLIGHT_STEPS)
+N_STEPS = 36 + 25                  # control + flight steps (env v4: CONTROL_STEPS + FLIGHT_STEPS)
 WITNESS_SEEDS = (50_000,) + tuple(range(950_000, 950_004))   # audit's nominal seed + 4 randomized
 SAFETY_RULES = ("clearance", "tray_clearance", "near_mount", "recaught", "hit_tray", "backward",
                 "touched_arm", "drop", "no_landing")
@@ -145,7 +145,7 @@ def witness_actions(env, name, seed, draw=None):
         delta = np.clip((np.asarray(target, float) - goal) / MAX_DELTA_COUNTS, -1, 1)
         acts.append(np.r_[delta, 0.0])
         goal = np.clip(goal + delta * MAX_DELTA_COUNTS, env.low, env.high)
-    return np.array(acts + [np.zeros(4)] * 46)
+    return np.array(acts + [np.zeros(4)] * (N_STEPS - env.steps))
 
 
 def nominal_draw():
@@ -247,7 +247,7 @@ def _yardstick_part(items):
 def summary(record):
     """The per-episode numbers that the comparisons use."""
     out = {"outcome": record["outcome"], "steps": record["steps"], "outcome_tick": record["outcome_tick"],
-           "qpos": record["qpos"]}
+           "qpos": record["qpos"], "rewards": record["rewards"]}
     for key in ("landing", "release_angle_deg", "flight_m", "release_velocity"):
         if key in record:
             out[key] = record[key]
@@ -464,6 +464,8 @@ def compare(ref, other):
            "same_throw_verdict": (ref["outcome"] == "landed") == (other["outcome"] == "landed"),
            "step_diff": int(other["steps"] - ref["steps"]),
            "tick_diff": int(other["outcome_tick"] - ref["outcome_tick"]),
+           "episode_reward_diff": float(np.sum(other["rewards"]) - np.sum(ref["rewards"])),
+           "terminal_reward_diff": float(other["rewards"][-1] - ref["rewards"][-1]),
            "max_dq_counts": float(np.abs(other["qpos"][:n, :6] - ref["qpos"][:n, :6]).max() / COUNT) if n > 0 else 0.0,
            "max_dball_mm": float(1000 * np.linalg.norm(other["qpos"][:n, 6:9] - ref["qpos"][:n, 6:9], axis=1).max())
            if n > 0 else 0.0}
@@ -523,6 +525,12 @@ def summarize(per):
             values = np.abs([p[key] for p in g if key in p])
             if len(values):
                 s[key] = {"n": len(values), "median": float(np.median(values)), "max": float(values.max())}
+        same = [p for p in g if p["same_outcome"]]
+        if same:
+            t = np.abs([p["terminal_reward_diff"] for p in same])
+            s["terminal_reward_same_outcome"] = {"n": len(same), "median": float(np.median(t)), "max": float(t.max())}
+        e = np.abs([p["episode_reward_diff"] for p in g])
+        s["episode_reward_abs_diff"] = {"median": float(np.median(e)), "mean": float(e.mean()), "max": float(e.max())}
         thr = [p for p in g if p["outcome"] == "landed" and p["other_outcome"] == "landed"]
         if thr:
             s["real_throws_landing_mm"] = {"n": len(thr), "median": float(np.median([p["landing_mm"] for p in thr])),

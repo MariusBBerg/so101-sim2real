@@ -1,7 +1,8 @@
-"""GPU port, stage B1: the throw env (sim/throw_env.py v3, seat "cup") on MJX, one env per call,
-batched with jax.vmap (notes/gpu_port.md, "Stage B1"). Not used for training yet (stage B2).
+"""GPU port, stage B1/B2: the throw env (sim/throw_env.py v4, seat "cup") on MJX, one env per call,
+batched with jax.vmap (notes/gpu_port.md, "Stage B1"). v4 (stage B2): launch-state reset on
+resettling + LEFT_SEAT_MAX_MS, flight 0.8 s, v4 rewards, 18-value observation, targets 27-39 cm.
 
-Same observation (15), action (4, the 4th ignored), reward, outcomes, rules and randomization as
+Same observation (18), action (4, the 4th ignored), reward, outcomes, rules and randomization as
 ThrowEnv(seat="cup", randomize=True, cup_collision="coarse"). The CPU env stays the reference, and
 final policies are always evaluated in the CPU env with the FINE cup.
 Read sim/throw_env.py's docstring for the task; only the differences are listed here:
@@ -59,7 +60,7 @@ from sim.throw_model import AIR_DENSITY, BALL_RADIUS, DRAG_CD, gripper_count_to_
 CONTROL_HZ = 30
 PHYSICS_PER_CONTROL = 33
 CONTROL_STEPS = 36                 # round(CONTROL_S * CONTROL_HZ)
-FLIGHT_STEPS = 46                  # ceil(1.5 s * 1000 / 33)
+FLIGHT_STEPS = 25                  # ceil(0.8 s * 1000 / 33) (env v4: FLIGHT_S 0.8)
 MAX_DELTA_COUNTS = 114
 TARGET_X = config.THROW_RL_TARGET_X
 RAND_JAW_FRICTION = (0.6, 1.5)
@@ -68,11 +69,15 @@ RAND_JOINT_FRICTION = config.REACH_RAND_FRICTION
 RAND_BOUNCE_P = 0.5
 BOUNCE_DAMPRATIO = 0.2
 OBS_NOISE_COUNTS = config.REACH_RAND_OBS_NOISE_COUNTS
-ACTION_RATE_PENALTY = 0.02
+ACTION_RATE_PENALTY = 0.005
 RELEASE_MS = 20
 MIN_RELEASE_ANGLE_DEG = 10
 MIN_FLIGHT_M = 0.10
-DROP_REWARD = -0.5
+DROP_REWARD = -0.35
+FAILURE_REWARD = -0.5
+HIT_TRAY_REWARD = -0.5
+TARGET_CENTRE, TARGET_HALF = (TARGET_X[0] + TARGET_X[1]) / 2, (TARGET_X[1] - TARGET_X[0]) / 2
+LEFT_SEAT_MAX_MS = 100
 MOUNT_MARGIN_M = 0.02
 MOUNT_MARGIN_IN_CUP_M = 0.01
 SEATED_RADIUS_M = 0.015
@@ -310,6 +315,8 @@ class Book(NamedTuple):
     left_seat: jax.Array        # () bool
     left_pos: jax.Array         # (3,)
     left_vel: jax.Array         # (3,)
+    left_tick: jax.Array        # () int, tick the ball left its seat (env v4)
+    support_tick: jax.Array     # () int, last tick on support before the release (env v4)
     end_pos: jax.Array          # (3,) ball position at the outcome tick (landing for "landed")
     min_mount: jax.Array        # () diagnostics: closest ball-mount distance so far
 
@@ -542,10 +549,15 @@ class ThrowMJX:
         new = jnp.where((new == 0) & (mount < margin), CODE["near_mount"], new)
         go = running & (new == 0)          # the CPU returned before the rest of the tick otherwise
 
-        leave = go & ~book.left_seat & (dev > SEATED_RADIUS_M)
+        # env v4: back in the seat (before the release) resets the launch state; else the first
+        # tick more than SEATED_RADIUS_M from rest sets it.
+        active = go & ~book.released
+        resettle = active & seated
+        leave = active & ~seated & ~book.left_seat & (dev > SEATED_RADIUS_M)
         left_pos = jnp.where(leave, ball, book.left_pos)
         left_vel = jnp.where(leave, v, book.left_vel)
-        left_seat = book.left_seat | leave
+        left_tick = jnp.where(leave, tick, book.left_tick)
+        left_seat = (book.left_seat & ~resettle) | leave
 
         recaught = go & support & book.released
         new = jnp.where(recaught, CODE["recaught"], new)
@@ -554,6 +566,7 @@ class ThrowMJX:
         off = jnp.where(hold, 0, jnp.where(go & ~support & book.supported_once,
                                            book.off_support_ms + 1, book.off_support_ms))
         release_pos = jnp.where(hold, ball, book.release_pos)
+        support_tick = jnp.where(hold, tick, book.support_tick)
         confirm = go & ~support & book.supported_once & ~book.released & (off >= RELEASE_MS)
         g = jnp.array([0.0, 0.0, GRAVITY_Z], dtype=v.dtype)
         release_vel = jnp.where(confirm, v - g * (off * 1e-3), book.release_vel)
@@ -574,6 +587,7 @@ class ThrowMJX:
             off_support_ms=jnp.where(running, off, book.off_support_ms).astype(jnp.int32),
             release_pos=release_pos, release_vel=release_vel,
             left_seat=left_seat, left_pos=left_pos, left_vel=left_vel,
+            left_tick=left_tick.astype(jnp.int32), support_tick=support_tick.astype(jnp.int32),
             end_pos=jnp.where(ended, ball, book.end_pos),
             min_mount=jnp.where(running, jnp.minimum(book.min_mount, mount), book.min_mount))
         return book
@@ -602,7 +616,8 @@ class ThrowMJX:
         book = Book(outcome=jnp.array(0, jnp.int32), outcome_tick=jnp.array(-1, jnp.int32),
                     supported_once=jnp.array(False), released=jnp.array(False),
                     off_support_ms=jnp.array(0, jnp.int32), release_pos=z3, release_vel=z3,
-                    left_seat=jnp.array(False), left_pos=z3, left_vel=z3, end_pos=z3,
+                    left_seat=jnp.array(False), left_pos=z3, left_vel=z3,
+                    left_tick=jnp.array(-1, jnp.int32), support_tick=jnp.array(-1, jnp.int32), end_pos=z3,
                     min_mount=jnp.array(jnp.inf, dtype=z3.dtype))
         state = State(data=data, servo=servo.reset(self.held), episode=episode, book=book,
                       goal_counts=self.start_arm.astype(z3.dtype), command=self.held,
@@ -622,7 +637,8 @@ class ThrowMJX:
         d = state.data
         return jnp.concatenate([
             d.qpos[:6] + noise, d.qvel[1:4] * 0.1, (state.goal_counts - 2048) / 1000,
-            jnp.array([1.0, state.step_count / self.steps, (state.episode.target_x - 0.3) * 10]),
+            jnp.array([1.0, state.step_count / self.steps, (state.episode.target_x - TARGET_CENTRE) / TARGET_HALF]),
+            state.prev_action[:3],       # env v4: the last arm action (0 before the first step)
         ]).astype(jnp.float32)
 
     def step(self, state, action, key):
@@ -670,8 +686,10 @@ class ThrowMJX:
     def terminal(self, book, episode, reward):
         """The end-of-episode scoring of ThrowEnv.step: (reward, final outcome code, numbers)."""
         landed = book.outcome == CODE["landed"]
-        launch_pos = jnp.where(book.left_seat, book.left_pos, book.release_pos)
-        v = jnp.where(book.left_seat, book.left_vel, book.release_vel)
+        # env v4: the seat-leaving state counts only if the ball separated within LEFT_SEAT_MAX_MS.
+        launch_ok = book.left_seat & book.supported_once & (book.support_tick - book.left_tick <= LEFT_SEAT_MAX_MS)
+        launch_pos = jnp.where(launch_ok, book.left_pos, book.release_pos)
+        v = jnp.where(launch_ok, book.left_vel, book.release_vel)
         landing = self.to_ruler(book.end_pos[:2])
         release = self.to_ruler(launch_pos[:2])
         distance = jnp.linalg.norm(landing - jnp.array([episode.target_x, 0.0]))
@@ -684,9 +702,16 @@ class ThrowMJX:
         throw = landed & ~no_release & ~backward & ~drop
         outcome = jnp.where(no_release, CODE["no_release"], jnp.where(backward, CODE["backward"],
                             jnp.where(drop, CODE["drop"], book.outcome)))
-        shaping = 0.3 * jnp.minimum(flight / MIN_FLIGHT_M, 1.0) * (angle > 0)
-        hit = jnp.exp(-distance / 0.03) + 0.5 * jnp.exp(-distance / 0.10)
-        terminal_reward = jnp.where(throw, hit, jnp.where(drop, DROP_REWARD + shaping, -1.0))
+        shaping = 0.15 * jnp.clip(angle / MIN_RELEASE_ANGLE_DEG, 0.0, 1.0) * (1 + jnp.minimum(flight / MIN_FLIGHT_M, 1.0))
+        hit = 2.0 * jnp.exp(-distance / 0.03) + 0.5 * jnp.maximum(0.0, 1.0 - distance / 0.15)
+        # hit_tray: launch shaping from the seat-leaving state if set, else the release (v4).
+        tv = jnp.where(book.left_seat, book.left_vel, book.release_vel)
+        t_angle = jnp.degrees(jnp.arctan2(tv[2], jnp.hypot(tv[0], tv[1])))
+        launch_shaping = jnp.where((self.ruler_rot @ tv[:2])[0] > 0,
+                                   0.1 * jnp.clip(t_angle / MIN_RELEASE_ANGLE_DEG, 0.0, 1.0), 0.0)
+        tray = book.outcome == CODE["hit_tray"]
+        terminal_reward = jnp.where(throw, hit, jnp.where(drop, DROP_REWARD + shaping,
+                                    jnp.where(tray, HIT_TRAY_REWARD + launch_shaping, FAILURE_REWARD)))
         reward = jnp.where(book.outcome != 0, reward + terminal_reward, reward)
         return reward, outcome, {"landing": landing, "distance": distance, "release_angle_deg": angle,
                                  "flight_m": flight, "release_velocity": v, "outcome_tick": book.outcome_tick,
