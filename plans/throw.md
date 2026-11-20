@@ -51,9 +51,17 @@ Steps, each a gate for the next:
    at the start pose and saves one frame per bowl place: empty, band edges at 0 / ±35°, and 22 / 45 cm out of band).
    Check: all fit in frame; resolution; the camera's rough pose (ruler) → the camera-pose randomization (±15–20 cm,
    ±15–20° around it) and the field-of-view range for the renderer.
+   **Done 2026-11-20** (`data/throw_4b_snapshots/20261120_215441/`): the camera sits in FRONT of the robot looking
+   back (the robot's left = the image's right; not mirrored). Lens ~59 cm out, 50 cm up, ~49° down (solved from the
+   frames, consistent with the datasheet 78° field of view to ~0.3°): `config.THROW_4B_CAMERA_NOMINAL`. The frame
+   ends ~41–44 cm out on the centre line (the 45 cm bowl is cut): the renderer must include partly visible bowls
+   with their true position. Strong one-sided light and hard shadows; the user, chair, laptop, cables and a wood
+   floor in view. In this run the user placed the left/right bowls on swapped sides (file names wrong for
+   near/far_left/right; data kept as is).
 2. **Ground truth that beats the gate:** 8 tape marks on the table, each measured once to ~±2 mm, and a paper
    template with a crosshair so the bowl centre lands on a mark repeatably. (Free ruler placement, ±0.5–1 cm, is as
-   large as the gate.) Marks stay valid when the camera moves.
+   large as the gate.) Marks stay valid when the camera moves. Positions: `config.THROW_4B_MARKS_CM` (6 in the band
+   at 0 / ±15 / ±30°, 2 out of it).
 3. **Sim-trained model** (Neon's catches included):
    - Renders: table + arm at the start pose (±2° jitter) **with the printed cup on the jaw** + red bowl with a
      **beige rice plane 3.5 cm below the rim** (random yaw). Bowl places over a **wider range than the band**

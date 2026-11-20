@@ -399,3 +399,14 @@ THROW_BOWL_SESSION = {"dir": DATA_DIR / "throw_bowl_4a", "policy": GPU_THROW_V7A
 # Step 4b (plans/throw.md): one C920 frame -> bowl (X, Y). Snapshots are for framing only, never training data.
 THROW_4B_CAMERA_INDEX = 1            # the C920 (user, from experiments/throw/vision_cameras.py, 2026-11-20)
 THROW_4B_SNAPSHOT_DIR = DATA_DIR / "throw_4b_snapshots"
+# C920 pose, nominal (user's rough measurement 2026-11-20 + the snapshots): lens 59 cm out from the base's front
+# edge on the centre line, 50 cm above the table, looking back at the robot, tilted ~49 deg down (solved from the
+# base edge in the frame; with the datasheet 78 deg diagonal field of view it puts the 33 cm ball and the 45 cm
+# rim within ~0.3 deg of where they appear), yaw ~0, roll ~0. The frame ends ~41-44 cm out on the centre line.
+# The renderer randomizes around this. Ruler frame: x cm from the base edge, y cm (+ = robot's left), z cm.
+THROW_4B_CAMERA_NOMINAL = {"x_cm": 59.0, "y_cm": 0.0, "z_cm": 50.0, "pitch_down_deg": 49.0, "yaw_deg": 0.0,
+                           "roll_deg": 0.0, "fov_diag_deg": 78.0, "size": (1920, 1080)}
+# The torque-off vision gate's tape marks (bowl centres, cm; plans/throw.md Step 4b step 2). In the band
+# (30-37 cm along the aimed line): G1-G6; out of band (must be refused): G7 (25 cm), G8 (39 cm).
+THROW_4B_MARKS_CM = {"G1": (30.0, 0.0), "G2": (36.5, 0.0), "G3": (26.5, 17.0), "G4": (30.0, -19.0),
+                     "G5": (33.0, 9.5), "G6": (31.0, -9.0), "G7": (23.5, -9.5), "G8": (36.5, 14.0)}
