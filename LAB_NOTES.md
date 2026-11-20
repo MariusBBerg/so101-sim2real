@@ -2,6 +2,27 @@
 
 Prediction first, then result. Newest entry at the top.
 
+## 2026-11-20 — Real session 2 RESULT: 8/10 hits, forecast 6.2 — the ball-noise model holds
+
+| target | real landings (cm) | sim median, hit chance |
+| --- | --- | --- |
+| 33 | 33.0, 33.2 (hits) | 32.1, 80 % |
+| 28 | **31.5, 32.0 (misses, long)** | **30.6, 25 %** |
+| 38 | 37.0, 37.3 (hits) | 37.2, 60 % |
+| 31 | 31.0, 32.0 (hits) | 31.8, 85 % |
+| 35 | 34.0, 33.9 (hits) | 34.2, 62 % |
+
+y within 0.2 cm on every throw. **Reading (fixed in the pre-registration): 8 is inside 4–9, consistent with
+the noise model.** The detail fits better than the count: every landing is within ~1.5 cm of the sim's
+median for its target, and both misses are where the sim put them (28 cm, long). The user filmed both
+misses: clean throws, wrong distance (no spill). Early roll-outs: 0/10 (session 1: 4/8; the model
+expects ~2/10 at 0.125 g, P(0) ≈ 11 %), so the real disturbance may be somewhat milder than 0.125 g.
+No ball stuck in the cup. Not a GO: the session was descriptive and the policy failed its sim gate.
+Read → write latency: mean 17 ms, max 35 ms, 21/298 steps over 20 ms (session 1: mean 11 ms). Cause
+not known yet; landings unaffected.
+Next: Option B, retrain on the same cup with narrower noise and the near_mount rule fixed (the
+remaining weakness, too long at 28 cm and seeds 0/1 not aiming, is in the sim too).
+
 ## 2026-11-20 — Real session 2 PRE-REGISTRATION (descriptive): does the ball-noise model predict v5 seed 2?
 
 **Why:** everything next (retrain with narrower noise, Option B) leans on the ball-noise model, which
