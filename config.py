@@ -373,3 +373,26 @@ THROW_RL_REAL_SESSIONS[3] = {"dir": DATA_DIR / "throw_rl_real_v7a", "policy": GP
                              "start": "v7", "targets_cm": THROW_RL_REAL_TARGETS_CM,
                              "forecast_sha256": "a7439bda99b36c176cbde7b8dba888430ec64a5ac7d0d781af51f2bdb57e6861",
                              "max_misses": None, "landing_fix": {}}
+
+# Throw Step 4a (plans/throw.md): v7a seed 2, unchanged, throws into a rice-filled bowl aimed by pan.
+# Bowl geometry, measured by the user 2026-11-20: inner opening 11.5 cm across the middle (rounded corners,
+# ~13 cm corner to corner), wall ~1 mm, rim 6.7 cm, rice ~3.5 cm deep. Placed with one side facing the arm.
+THROW_BOWL_INNER_M = 0.115           # inner opening, side of the rounded square
+THROW_BOWL_WALL_M = 0.001            # wall thickness at the rim
+THROW_BOWL_RIM_M = 0.067             # rim height above the table
+THROW_BOWL_RICE_M = 0.035            # rice depth (not modelled in the sim; logged in the forecast)
+# Equivalent distance along the aimed line (cm from the base edge) -> policy target (cm), frozen from
+# experiments/throw/bowl_check.py (LAB_NOTES "Step 4a bowl check"): per 0.5 cm, the tested integer
+# target with the highest in-bowl share, randomized (real bias -1..+2 cm) + under 0.125 g. Nearest row,
+# no interpolation; outside 30-37 cm refused (under 0.125 g < 70 % beyond 37 cm).
+THROW_BOWL_AIM_TABLE = ((30.0, 32), (30.5, 32), (31.0, 32), (31.5, 32), (32.0, 33), (32.5, 33), (33.0, 33),
+                        (33.5, 33), (34.0, 33), (34.5, 34), (35.0, 36), (35.5, 38), (36.0, 38), (36.5, 38),
+                        (37.0, 38))
+# Step 4a session (pre-registered in LAB_NOTES before any throw): 5 bowl places x 2 = 10 throws, the straight
+# one first. Bowl centres in cm from the base's front edge (x out, y + = LEFT seen from behind), rounded to
+# 0.5 cm for placing: P1 (33, 0) line 33.0 cm; P2/P5 (28, +-14) line 31.0 at +-24.6 deg; P3/P4 (32.5, -+16.5)
+# line 36.2 at -+25.2 deg. Hit = the ball ends up in the bowl and stays. Rule: >= 7/10; the 4th miss settles FAIL.
+_P1, _P2, _P3, _P4, _P5 = (33.0, 0.0), (28.0, 14.0), (32.5, -16.5), (32.5, 16.5), (28.0, -14.0)
+THROW_BOWL_SESSION = {"dir": DATA_DIR / "throw_bowl_4a", "policy": GPU_THROW_V7A_POLICY_DIR / "seed2.npz",
+                      "bowls_cm": (_P1, _P1, _P2, _P3, _P4, _P5, _P3, _P2, _P5, _P4),
+                      "forecast_sha256": "9f8d46a6b3b2ff1a9542e8735b85fcaf1c374feda2c71d22a5bcadd1282d1989", "max_misses": 3}

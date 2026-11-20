@@ -2,6 +2,60 @@
 
 Prediction first, then result. Newest entry at the top.
 
+## 2026-11-20 — Step 4a PRE-REGISTRATION: v7a seed 2 aimed by pan into the rice bowl (10 throws, ≥ 7 in)
+
+**Question:** does the unchanged 1D policy, aimed by pan, throw into the bowl at side targets on the real arm?
+**Setup:** `experiments/throw/bowl_real.py` (session 3's 30 Hz loop, `rl_throw_real.run_throw`, unchanged), policy
+`policies/gpu_throw_v7a/seed2.npz`, start wrist 2800. Bowl measured: inner 11.5 cm across (rounded corners, ~13 cm
+diagonal), wall ~1 mm, rim 6.7 cm, rice ~3.5 cm deep; one side faces the arm. No flour tray.
+Aim (`sim/throw_bowl.py`): pan = 1381 − atan2(Y, X + 2.616) / rad-per-count (+Y = left needs fewer counts, checked in
+MuJoCo), the policy target from the frozen aim table (previous entry) at the distance along the aimed line. The
+policy sees the pan pinned at 1381 (trained pan); the real pan is logged and screened. Per-step check and all slow
+moves screened with the bowl (rim + 5 cm) at the aimed pan; pan moves slow (150 counts/s), pan first, then the ball.
+**Throws (bowl centre, cm from the base edge, + = left):** (33, 0) ×2, then (28, +14), (32.5, −16.5), (32.5, +16.5),
+(28, −14), (32.5, −16.5), (28, +14), (28, −14), (32.5, +16.5). Pan ±24.6–25.2°, line distances 31.0 / 33.0 / 36.2 cm,
+policy targets 32 / 33 / 38.
+**Frozen forecast:** `data/throw_bowl_4a/forecast.json`, sha256 `9f8d46a6…1989`. 40 + 40 fresh-seed sim episodes per
+target (not those that chose the aim table): in-bowl **10.0 of 10** randomized without ball noise, **8.45 of 10**
+under 0.125 g (misses there = early roll-outs; real sessions 2–3 had 0/20 of those). Bounce-out of the rice is not
+modelled, so both are upper bounds on that point. Arm ≥ 18.1 cm above the table over the bowl (rule 11.7).
+**Decision rule (fixed now):** a hit = the ball ends up in the bowl and stays. **≥ 7/10 = PASS**: pan-to-aim with
+typed coordinates works, go to Step 4b (vision). The 4th miss settles FAIL and stops the session. Miss modes are
+logged (near / far rim, bounce-out, side, cup roll-out) and steer what to fix: bounce-outs → rice/bowl, not the
+policy; side misses → pan aim or pan stiffness; near/far → the aim table or the real long bias.
+**Reviews:** the aim table rule, the pre-contact velocity read, the pinned pan, the pan sign and the bowl-aware
+screens came from a review of the first draft; Neon reviewed the code (bowl placed before a stop: fixed). Both
+checked here against the code and MuJoCo, not taken on trust.
+
+## 2026-11-20 — Step 4a bowl check (sim): v7a seed 2 can throw into the rice bowl unchanged; no retraining
+
+**Question:** can the 1D policy (v7a seed 2, wrist 2800) land inside the new target, a red bowl (rounded-square
+opening 11.5 cm, rim 6.7 cm, rice inside), or does the raised rim need retraining for steeper arcs (roadmap)?
+No prediction was written; this is a sim feasibility check, and its data chose the aim table (so it is not a test).
+**Method** (`experiments/throw/bowl_check.py`): CPU env as the session 3 forecast (fine cup, v7 start, zone rule),
+13 targets 27–39 cm × (1 nominal + 30 randomized without ball noise + 30 under 0.125 g). The ball is traced back
+from the tick before its first table contact (parabola, drag ignored) to the rim plane. In = clears the near rim
+edge by the ball radius, inside the far wall at rim height (a far-rim hit = miss, conservative), |y| ≤ 3.75 cm.
+Not modelled: bounce-out of the rice, bowl wall shape.
+**Result:**
+- The ball comes down at **72–78°** from horizontal: the rim plane is crossed only 1.0–1.5 cm short of the table
+  landing, and the entry window for the bowl centre is **7.4 cm** wide for every target. Steeper arcs are not needed.
+- At rim height the policy reaches only **~30–37 cm** along its line: targets 27–32 all cross at 29.7–31.0 cm
+  (randomized means), the known "short targets land long". This band is the usable bowl area.
+- Randomized, no ball noise: **100 % in** at every bowl distance 30–37 cm with the best target, also with the
+  real throw shifted −1 to +2 cm (session 3: real landings 0–1.7 cm long). Under 0.125 g: 70–93 %, misses ≈ all
+  early roll-outs ("drop", 73/390), which the real arm showed 0 of 20 times.
+- **Aim table** (`config.THROW_BOWL_AIM_TABLE`): per 0.5 cm of line distance, the tested integer target with the
+  highest in-share (randomized at −1..+2 cm shift + under 0.125 g). Not by the nominal throw alone (review): for a
+  bowl at 31 cm the nominal rule picks target 27 (randomized 29.7 ± 1.1 cm, 73 % in under 0.125 g), the table picks
+  32 (31.0 ± 0.4 cm, 93 %).
+**Own bugs:** (1) the first version logged every gripper vertex at every step and used ~119 GB of RAM, crashing
+the user's Mac twice; rewritten to keep a few numbers per episode (~0.6 GB per process). (2) The ball velocity was
+first read after the first table-contact tick (part of the contact impulse in it): 0.1 cm / 1.7° off, verdict
+unchanged; fixed (found in a review).
+**Decision:** no retraining for Step 4a. Pan-to-aim (`sim/throw_bowl.py`) + this table + the pinned pan observation;
+pre-registration next, once the bowl is measured.
+
 ## 2026-11-20 — GPU price/performance: T4 vs A10G (training throughput, env v7a)
 
 `modal_throw.py::train_bench` (12 PPO iterations, 1024 envs, `wynzieu`): **A10G (got an A10) 9,670 steps/s**,
