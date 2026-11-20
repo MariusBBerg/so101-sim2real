@@ -2,6 +2,28 @@
 
 Prediction first, then result. Newest entry at the top.
 
+## 2026-11-20 — Throw RL env v5 RESULT: NO-GO (sim), 0/3 seeds pass the v5 gate
+
+Training: Modal (`wynzieu`, A10G, image builder 2025.06), run `throw_v5_20261120_125416`, cold start,
+3 seeds × 30M steps, ~54 min each. Throws rose from 0 to ~60 % by 3.3M steps (fallback not needed).
+Training success (stochastic policy, noise 0–0.2 g, coarse cup) plateaued: seeds 0/1 ~0.43 from
+~18M, seed 2 ~0.56 from ~23M. Policies: `policies/gpu_throw_v5/`, gate: `gate.json` there.
+**Gate (calibrated noise 0.125 g, deterministic, fine cup, 300 targets):**
+
+| seed | throws | within 3 cm (≥ 80 %) | slope | drops | safety | passes |
+| --- | --- | --- | --- | --- | --- | --- |
+| 0 | 74 % | 37 % | 0.18 | 22 % | 3.7 % | d |
+| 1 | 74 % | 39 % | 0.19 | 22 % | 3.3 % | d |
+| 2 | 77 % | 65 % | 0.60 | 16 % | 7.0 % | c |
+
+Descriptive: no noise → within 3 cm 48–53 %, but near_mount 17–34 % (more than with noise: the
+policies depend on the noise forces somehow; not understood yet). 0.2 g → 18–34 %, drops 44–49 %.
+Reading: more robust than v4 seed 2 (44–50 % under 0.125 g), not enough. Seeds 0/1 traded aiming for
+robustness (one throw to the middle); seed 2 half aims. With the 50°/9 mm cup, RL got robust or
+accurate, not both, but the noise range (top 0.2 g) and the no-noise near_mount oddity may also hold
+it back. Next (user's choice): test seed 2 on the real arm as a descriptive check of the noise model
+(sim says ~65 %), and/or a deeper cup in sim.
+
 ## 2026-11-20 — Throw RL env v5 PRE-REGISTRATION: retrain with ball noise and a level start (sim gate)
 
 **Question:** can PPO find cup throws that survive the calibrated ball noise (entry below), with the
