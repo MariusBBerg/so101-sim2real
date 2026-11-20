@@ -2,6 +2,44 @@
 
 Prediction first, then result. Newest entry at the top.
 
+## 2026-11-20 — Throw RL on the real arm: PRE-REGISTRATION (rule confirmed by the user before the session)
+
+**Question:** does the GPU-trained cup policy, trained in sim only, throw the real ball to the
+targets it is given? Plan steps 2–3 (`plans/throw.md`). Cup mounted 2026-11-20 (user: fit OK;
+moving-jaw contact count not yet measured, sim says ~2129).
+
+**Setup:** `experiments/throw/rl_throw_real.py`. Policy `policies/gpu_throw/seed2.npz`
+(`config.THROW_RL_REAL_SEED`: lowest CPU-gate median, 0.58 cm against 0.61 and 0.59; chosen before
+any real data). 30 Hz closed loop, as `ThrowEnv(seat="cup")` step for step: the 18-value observation
+from real readings (`rl_real_plan.Controller`, tested equal to `ThrowEnv._observation()` and the
+env's goals on sim rollouts, `tests/test_throw_rl_real.py`), `qvel = PRESENT_SPEED x 2π/4096`
+(sign and units checked on F1 data). The policy acts until the step where the nominal sim throw
+landed (25–27); then the goals are held. Per-step safety stop = the env's own clearance rule on the
+new goal and the midpoint. Gripper held at 3200, never written below `THROW_RL_GRIPPER_MIN` = 2900.
+Targets (cm from the base's front edge, in order): 33, 28, 38, 31, 35, 33, 38, 28, 35, 31.
+
+**Frozen forecast:** `data/throw_rl_real/forecast.json`, sha256 `221e2353…de9015` (full value in
+`config.py`). Nominal sim landings: 28.4, 31.0, 32.9, 35.0, 38.1 cm (y −0.3 to −0.5 cm). Under
+randomization (CPU gate) 300/300 within 3 cm. Whole-arm screen of the nominal goal paths: gripper
+≥ 15.1 cm over the table, arm ≥ 17.2 cm over the tray.
+
+**Decision rule (confirmed):** a hit = a landing (crater centre, by ruler) within 3 cm of the target,
+2D, with no safety stop. **PASS if ≥ 7 of 10 throws hit**, and descriptively the landing-vs-target
+slope (1 = follows the target). Noise margin: the sim spread is ±1 cm and reading the crater is
+~±0.5 cm; 3 cm leaves ~1.5 cm for sim-to-real error. The earlier scripted throws (F3–F3c) missed by
+up to 7 cm. Stop rule: the 4th miss settles FAIL, and the session stops. A throw where the ball does
+not rest in the cup is logged separately, not counted. A safety stop counts as a miss and ends the session.
+
+**Risks named before the data:**
+- **Speed register ceiling:** in F1, PRESENT_SPEED never read above 2500 counts/s (203 samples
+  exactly at 2500, a smooth climb up to it). The nominal policy reaches 2400–2700 counts/s in sim, the
+  most on the long targets. If the register caps there, the policy sees too low a speed at the
+  peak. If the motor itself caps there, the long throws land short. The log keeps PRESENT_SPEED and
+  a finite difference per step, to tell the two apart.
+- Untested in sim: zip-tie flex, layer-line snagging, the real tray handle (assumed solid).
+- Read → write latency, estimated (not measured) at ~12 ms (6 reads + 2 checks + 3 writes; logged per step). In the stress test, 10 ms gave
+  a +0.2 cm bias.
+
 ## 2026-11-19 — Throw RL on the GPU (stage B2) RESULT: GO (sim) — 3/3 seeds pass, 300/300 within 3 cm
 
 **Gate (pre-registered, unchanged; `experiments/gpu/eval_throw_cpu.py` and the 300 targets

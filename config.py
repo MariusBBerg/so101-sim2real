@@ -307,3 +307,20 @@ GPU_THROW_GATE_EPISODES = 300         # CPU gate: fixed targets uniform over THR
 GPU_THROW_GATE_SEED = 70_000          # gate episode seeds 70000..70299 (target list from its own rng)
 GPU_THROW_WARP_CCD_PER_ENV = 32       # Warp convex-collision (CCD) buffer per env; default = naconmax made a
                                       # 132 MB scratch array per call and training ran out of GPU memory
+
+# Throw step 2/3 (plans/throw.md): the GPU-trained cup policy on the real arm. LAB_NOTES
+# "Throw RL on the real arm". experiments/throw/rl_real_plan.py writes the frozen forecast,
+# experiments/throw/rl_throw_real.py runs the session.
+THROW_RL_REAL_DIR = DATA_DIR / "throw_rl_real"   # forecast.json (frozen) + real/throw<NN>.json
+THROW_RL_REAL_SEED = 2               # lowest CPU-gate median (0.58 cm; seeds 0, 1: 0.61, 0.59 cm), fixed before real data
+# Targets in cm from the base's front edge (ruler frame), in throw order: 5 targets over the trained
+# 27-39 cm, each twice, order mixed so a drift over the session does not line up with distance.
+THROW_RL_REAL_TARGETS_CM = (33, 28, 38, 31, 35, 33, 38, 28, 35, 31)
+THROW_RL_REAL_FORECAST_SHA256 = "221e2353bacaa39c805a292a9a542b454793f856d25d6388d4f0e674d0de9015"  # data/throw_rl_real/forecast.json
+THROW_RL_GRIPPER_MIN = 2900          # hard minimum on EVERY gripper goal with the cup on. Sim: the moving
+                                     # jaw meets the cup at ~2129 and a seated ball at ~2456 (LAB_NOTES cup entry)
+THROW_RL_REAL_P_GAIN = 32            # all motors, as the sim (ArmServos P 32)
+THROW_RL_REAL_SETTLE_S = 1.0         # ball still in the cup, hands away, before the throw
+THROW_RL_REAL_LOG_AFTER_S = 1.0      # logging after the last policy step (holds the last goals)
+THROW_RL_REAL_HIT_CM = 3.0           # decision rule: landing within this of the target = hit
+THROW_RL_REAL_MAX_MISSES = 3         # 4th miss settles FAIL (needs >= 7/10 hits): stop the session

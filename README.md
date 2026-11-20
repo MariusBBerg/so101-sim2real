@@ -49,7 +49,7 @@
 | throw F1 | `throw/f1_speed_real.py` | `throw/f1_plan.py`, `f1_forecast.py`, `f1_score.py` |
 | throw F2 | `throw/f2_gripper_real.py` | `throw/f2_analyze.py` |
 | throw F3 | `throw/f3_throw_real.py` | `throw/f3_design.py`, `f3_forecast.py`, `f3_plan.py`, `f3_score.py`; sim: `sim/throw_model.py`, `throw_sim.py` |
-| throw RL | — | `throw/train_throw.py`; env `sim/throw_env.py` |
+| throw RL | `throw/rl_throw_real.py` (GPU cup policy) | `throw/train_throw.py`; env `sim/throw_env.py`; real-arm forecast + controller `throw/rl_real_plan.py` |
 | GPU A (reach) | — | `gpu/reach_equivalence.py`, `gpu/warp_equivalence.py`, `gpu/modal_reach.py` (train on Modal), `gpu/eval_reach_cpu.py` (key test); PPO `gpu/ppo.py` |
 
 Known issue: `reach_real.py`'s return to the ready pose has no safe path from a goal right at the
