@@ -2,6 +2,31 @@
 
 Prediction first, then result. Newest entry at the top.
 
+## 2026-11-20 — Real session 2 PRE-REGISTRATION (descriptive): does the ball-noise model predict v5 seed 2?
+
+**Why:** everything next (retrain with narrower noise, Option B) leans on the ball-noise model, which
+was fitted on 8 throws and has never predicted new real data. v5 seed 2 (NO-GO in sim, 65 % under
+0.125 g) on the cup already mounted is a cheap test. Not a GO/NO-GO for the policy.
+**Before this (sim, Neon's trace checked by me):** the no-noise near_mount jump in the v5 gate is a
+false alarm. In gate episode 70004 the ball never leaves the cup (max 0.83 cm off its seat); one tick
+without cup contact turns "seated" off, the mount margin jumps 10 → 20 mm, and the mount distance is
+1.98 cm. In 70005 (same first goals) it lands 37.8 cm for 37.9, max cup tilt before release 42.6°.
+So v5 seed 2 swapped one knife edge for the other: no early spill, but without noise the ball can
+stay in the cup. (Neon wrote "bounce=1.0" for 70004; it is the non-bouncy draw.) The rule gets
+fixed before the next training.
+**Setup:** `experiments/throw/rl_throw_real.py`, session 2 (`config.THROW_RL_REAL_SESSIONS`): policy
+`policies/gpu_throw_v5/seed2.npz`, v5 start (wrist 2600), same targets and order as session 1, all 10
+throws, no stop rule (stopping early would bias the hit rate). The policy acts until the 90th
+percentile of the noisy sim throws' landing step (28–33 steps). Same safety as session 1.
+**Frozen forecast:** `data/throw_rl_real_v5/forecast.json`, sha256 `1d68947b…a9325`. 40 randomized
+sim episodes per target under 0.125 g: hit chance 28 cm 25 % (lands long, median 30.6), 31 cm 85 %,
+33 cm 80 %, 35 cm 62 %, 38 cm 60 %. **Predicted 6.2 hits of 10** (sd ≈ 1.4). Sim misses: drops (early
+roll-outs) 39/200, stuck in cup (near_mount label) 16/200, the rest off by > 3 cm.
+**Reading, fixed now:** 4–9 hits = consistent with the noise model (go on with Option B). 0–3 hits =
+the real disturbance is worse than modelled, or something unmodelled; look at video and logs before
+retraining. The kind of miss counts too: the model predicts mostly short early roll-outs and a few
+balls stuck in the cup. 10 throws can only catch a gross mismatch.
+
 ## 2026-11-20 — Throw RL env v5 RESULT: NO-GO (sim), 0/3 seeds pass the v5 gate
 
 Training: Modal (`wynzieu`, A10G, image builder 2025.06), run `throw_v5_20261120_125416`, cold start,

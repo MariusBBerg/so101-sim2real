@@ -1,11 +1,13 @@
 """Throw RL on the real arm: the GPU-trained cup policy throws the ball at pre-registered targets.
 
-Pre-registered: LAB_NOTES "Throw RL on the real arm". The frozen forecast (rl_real_plan.py) is
-checked by sha256 before anything, and the policy file against the forecast.
+Session (config.THROW_RL_REAL_SESSION): 1 = pre-registered GO test (LAB_NOTES "Throw RL on the real
+arm", FAIL); 2 = descriptive check of the ball-noise model with v5 seed 2 at the level start (all
+throws, no stop rule). The frozen forecast (rl_real_plan.py) is checked by sha256 before anything,
+and the policy file against the forecast.
 Run it in your own terminal (it needs keyboard input), from the repo root:
     .venv/bin/python -m experiments.throw.rl_throw_real
-Output: data/throw_rl_real/real/throw<NN>.json, one per throw, never overwritten. A stopped
-session continues with the next throw. Throw NN uses config.THROW_RL_REAL_TARGETS_CM[NN].
+Output: <session dir>/real/throw<NN>.json, one per throw, never overwritten. A stopped session
+continues with the next throw. Throw NN uses the session's targets_cm[NN].
 
 Sequence:
   1. You open the gripper by hand to >= THROW_RL_GRIPPER_MIN (the jaw must never meet the cup)
@@ -42,7 +44,8 @@ from experiments.gpu.numpy_policy import NumpyPolicy
 from experiments.throw.f1_speed_real import go, read_pose
 from experiments.throw.f3_plan import screen_path
 from experiments.throw.f3_throw_real import slow_motor
-from experiments.throw.rl_real_plan import POLICY, Controller, StepCheck, load_forecast, make_env, ruler_x
+from experiments.throw.rl_real_plan import (POLICY, SESSION, Controller, StepCheck, load_forecast, make_env,
+                                            ruler_x)
 from so101.servo_bus import (ACCELERATION, BAUDRATE, GOAL_POSITION, GOAL_SPEED, MOTORS, P_GAIN,
                              PRESENT_POSITION, VOLTAGE, ServoBus, signed, word)
 from so101.session import ask, check_ready
@@ -52,7 +55,7 @@ THROWING = (2, 3, 4)
 ROLL, GRIPPER = 5, 6
 TORQUE_LIMIT = 48  # register, logged only
 OPEN = 3200
-REAL_DIR = config.THROW_RL_REAL_DIR / "real"
+REAL_DIR = SESSION["dir"] / "real"
 
 
 def ask_landing():
@@ -191,7 +194,7 @@ def score(throws):
     hits = misses = 0
     for log in throws:
         landing, target = log["meta"]["landing"], log["meta"]["target_cm"]
-        x, y = config.THROW_RL_REAL_LANDING_FIX.get(log["meta"]["name"], (landing["x_cm"], landing["y_cm"]))
+        x, y = SESSION["landing_fix"].get(log["meta"]["name"], (landing["x_cm"], landing["y_cm"]))
         hit = (x is not None and log["stop"] is None
                and math.hypot(x - target, y) <= config.THROW_RL_REAL_HIT_CM)
         hits, misses = hits + hit, misses + (not hit)
@@ -200,7 +203,8 @@ def score(throws):
 
 def main():
     forecast = load_forecast()
-    targets = config.THROW_RL_REAL_TARGETS_CM
+    targets = SESSION["targets_cm"]
+    max_misses = SESSION["max_misses"]  # None: descriptive session, all throws
     start = {int(m): c for m, c in forecast["start"].items()}
     ready = {**start, GRIPPER: OPEN}
     REAL_DIR.mkdir(parents=True, exist_ok=True)
@@ -208,11 +212,15 @@ def main():
     hits, misses = score(done)
     print(f"Policy {POLICY.name} (sha256 OK). Throws logged: {len(done)}/{len(targets)}; "
           f"hits {hits}, misses {misses}.")
-    if len(done) >= len(targets) or misses > config.THROW_RL_REAL_MAX_MISSES:
+    if len(done) >= len(targets) or (max_misses is not None and misses > max_misses):
         print("Nothing left to run (all throws done, or the rule is settled).")
         return
     env = make_env()
+    if {int(m): c for m, c in forecast["start"].items()} != env.start:
+        raise SystemExit("The forecast's start pose is not the session env's start pose.")
     controller, check = Controller(env, NumpyPolicy(POLICY)), StepCheck(env)
+    print(f"Session {config.THROW_RL_REAL_SESSION}: start pose {env.start}"
+          + (f", predicted hits {forecast['predicted_hits_of_10']:.1f} of 10" if "predicted_hits_of_10" in forecast else ""))
     print("Tray in place: walls 19 and 42 cm from the base's front edge, handle from 14.5 cm, centred.")
 
     with serial.Serial(config.FOLLOWER_PORT, BAUDRATE, timeout=0.06, exclusive=True) as port:
@@ -290,15 +298,21 @@ def main():
                 stop = f" SAFETY STOP at step {log['stop']['k']}: {log['stop']['reason']}." if log["stop"] else ""
                 print(f"  Done.{stop} Reads late <= {log['timing']['read_late_ms_max']:.1f} ms, "
                       f"read -> write mean {log['timing']['read_to_write_ms_mean'] or 0:.1f} ms.")
-                landing_sim = nominal["landing_ruler_m"]
-                print(f"  The arm holds still; measuring is safe (don't touch the arm). "
-                      f"Sim forecast: x {(landing_sim[0] - config.THROW_F3_EDGE_X) * 100:.1f}, "
-                      f"y {landing_sim[1] * 100:+.1f} cm.")
+                if "prediction" in nominal:
+                    p = nominal["prediction"]
+                    expect = f"hit chance {p['hit_share']:.0%}, median landing {p['landing_median_cm']} cm"
+                else:
+                    landing_sim = nominal["landing_ruler_m"]
+                    expect = (f"x {(landing_sim[0] - config.THROW_F3_EDGE_X) * 100:.1f}, "
+                              f"y {landing_sim[1] * 100:+.1f} cm")
+                print(f"  The arm holds still; measuring is safe (don't touch the arm). Sim forecast: {expect}.\n"
+                      "  If the ball stayed in the cup, type 'none stuck in cup'.")
                 landing, keep_going = ask_landing()
                 log["meta"] = {
                     "name": name, "target_cm": cm, "target_ruler_x_m": ruler_x(cm), "landing": landing,
                     "policy": forecast["policy"], "policy_sha256": forecast["policy_sha256"],
-                    "forecast_sha256": config.THROW_RL_REAL_FORECAST_SHA256, "policy_steps": nominal["steps"],
+                    "forecast_sha256": SESSION["forecast_sha256"], "policy_steps": nominal["steps"],
+                    "session": config.THROW_RL_REAL_SESSION,
                     "held_pose": held, "pose_before": pose_before, "pose_after": now,
                     "voltage_before": voltage_before, "voltage_after": voltage_after,
                     "p_gain": config.THROW_RL_REAL_P_GAIN, "torque_limits": torque_limits,
@@ -322,7 +336,7 @@ def main():
                 if log["stop"]:
                     print("  Safety stop in this throw: stopping the session.")
                     break
-                if misses > config.THROW_RL_REAL_MAX_MISSES:
+                if max_misses is not None and misses > max_misses:
                     print(f"  {misses} misses: the rule is settled (FAIL). Stopping.")
                     break
                 if not keep_going:
@@ -348,7 +362,8 @@ def main():
             bus.verify_torque(0)
             print("Done. Torque off, original settings restored.", flush=True)
     hits, misses = score(done)
-    print(f"Hits {hits}/{len(done)} (rule: >= 7/10 within {config.THROW_RL_REAL_HIT_CM:g} cm).")
+    rule = "rule: >= 7/10" if max_misses is not None else f"forecast {forecast.get('predicted_hits_of_10', 0):.1f}/10"
+    print(f"Hits {hits}/{len(done)} within {config.THROW_RL_REAL_HIT_CM:g} cm ({rule}).")
 
 
 if __name__ == "__main__":

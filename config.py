@@ -339,3 +339,16 @@ THROW_RL_BALL_NOISE = {"tilt_deg": 5.0, "push_g": 0.125, "push_ms": 20}
 THROW_RL_START_WRIST = 2600
 THROW_RL_BALL_NOISE_TRAIN = {"tilt_deg": 5.0, "push_g": (0.0, 0.2), "push_ms": 20}
 GPU_THROW_V5_POLICY_DIR = POLICY_DIR / "gpu_throw_v5"   # env v5 policies (seed<N>.npz) + gate.json
+# Real-arm throw sessions (experiments/throw/rl_throw_real.py, rl_real_plan.py). Session 1 = the
+# pre-registered v4 test above (FAIL 4/8). Session 2 = descriptive check of the ball-noise model with
+# v5 seed 2 (sim gate: 65 % within 3 cm under 0.125 g): all 10 throws, no stop rule.
+THROW_RL_REAL_SESSIONS = {
+    1: {"dir": THROW_RL_REAL_DIR, "policy": GPU_THROW_POLICY_DIR / "seed2.npz", "start": "f3c",
+        "targets_cm": THROW_RL_REAL_TARGETS_CM, "forecast_sha256": THROW_RL_REAL_FORECAST_SHA256,
+        "max_misses": THROW_RL_REAL_MAX_MISSES, "landing_fix": THROW_RL_REAL_LANDING_FIX},
+    2: {"dir": DATA_DIR / "throw_rl_real_v5", "policy": GPU_THROW_V5_POLICY_DIR / "seed2.npz", "start": "v5",
+        "targets_cm": THROW_RL_REAL_TARGETS_CM, "forecast_sha256": "1d68947b1c581c22dd81a7a7844281e1b699af6d349e082d42d76cf2a07a9325",
+        "max_misses": None, "landing_fix": {}},
+}
+THROW_RL_REAL_SESSION = 2
+THROW_RL_REAL_PREDICT_EPISODES = 40   # session 2 forecast: noisy sim episodes per target (0.125 g)

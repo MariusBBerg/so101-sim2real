@@ -9,9 +9,14 @@
   pre-registered target: landing, the step it lands at, and its goal sequence, screened with the
   F3 whole-arm screen (experiments/throw/f3_plan.py).
 
-Write the forecast (refuses to overwrite), from the repo root:
+Sessions (config.THROW_RL_REAL_SESSIONS, active: config.THROW_RL_REAL_SESSION): 1 = v4 policy, pre-
+registered GO test (FAIL); 2 = v5 seed 2 at the level start, a descriptive check of the ball-noise
+model. Session 2's forecast also holds each target's predicted hit share under the calibrated noise
+(THROW_RL_REAL_PREDICT_EPISODES randomized + noisy sim episodes) and sets the policy steps from them.
+
+Write the active session's forecast (refuses to overwrite), from the repo root:
     .venv/bin/python -m experiments.throw.rl_real_plan
-then put its sha256 in config.THROW_RL_REAL_FORECAST_SHA256.
+then put its sha256 in the session's "forecast_sha256".
 
 Velocity (plans/throw.md TODO, notes/throw_sim_to_real_gaps.md 1.A.1): the sim observes
 d.qvel[1:4] * 0.1 in rad/s. The real arm gives PRESENT_SPEED in counts/s, sign as the count
@@ -31,13 +36,14 @@ import config
 from experiments.gpu.numpy_policy import NumpyPolicy
 from experiments.throw.f3_plan import screen_path
 from sim.arm import COUNTS_TO_RAD
-from sim.throw_env import ARM, MAX_DELTA_COUNTS, TARGET_X, ThrowEnv
+from sim.throw_env import ARM, MAX_DELTA_COUNTS, TARGET_X, ThrowEnv, v5_start
 from sim.throw_model import counts_to_angles
 from sim.throw_sim import OPEN_GOAL_COUNT
 from sim.throw_tray import arm_clear
 
-FORECAST = config.THROW_RL_REAL_DIR / "forecast.json"
-POLICY = config.GPU_THROW_POLICY_DIR / f"seed{config.THROW_RL_REAL_SEED}.npz"
+SESSION = config.THROW_RL_REAL_SESSIONS[config.THROW_RL_REAL_SESSION]
+FORECAST = SESSION["dir"] / "forecast.json"
+POLICY = SESSION["policy"]
 
 
 def ruler_x(cm_from_edge):
@@ -45,9 +51,15 @@ def ruler_x(cm_from_edge):
     return cm_from_edge / 100 + config.THROW_F3_EDGE_X
 
 
-def make_env():
-    """The env the policy was gated in, without randomization: start pose, goal limits, kinematics."""
-    return ThrowEnv(seat="cup", randomize=False, cup_collision="fine")
+def session_start():
+    return v5_start() if SESSION["start"] == "v5" else None
+
+
+def make_env(randomize=False, ball_noise=None):
+    """The env the policy was gated in (the session's start pose); default without randomization:
+    start pose, goal limits, kinematics."""
+    return ThrowEnv(seat="cup", randomize=randomize, cup_collision="fine", start=session_start(),
+                    ball_noise=ball_noise)
 
 
 def sha256(path):
@@ -151,25 +163,62 @@ def screen_nominal(start, goals):
 
 def load_forecast():
     """The frozen forecast. Refuses a missing sha256, another file, or another policy file."""
-    expected = config.THROW_RL_REAL_FORECAST_SHA256
+    expected = SESSION["forecast_sha256"]
     if expected is None:
-        raise SystemExit("config.THROW_RL_REAL_FORECAST_SHA256 is not set: freeze the forecast first.")
+        raise SystemExit("The session's forecast_sha256 is not set: freeze the forecast first.")
     if sha256(FORECAST) != expected:
         raise SystemExit(f"{FORECAST} is not the pre-registered file (sha256 differs).")
     forecast = json.loads(FORECAST.read_text())
     if sha256(POLICY) != forecast["policy_sha256"]:
         raise SystemExit(f"{POLICY} is not the policy the forecast was made with.")
-    if forecast["targets_cm"] != list(config.THROW_RL_REAL_TARGETS_CM):
-        raise SystemExit("config.THROW_RL_REAL_TARGETS_CM differs from the forecast's targets.")
+    if forecast["targets_cm"] != list(SESSION["targets_cm"]):
+        raise SystemExit("The session's targets differ from the forecast's targets.")
     return forecast
+
+
+def _predict(args):
+    """Randomized sim episodes under the calibrated ball noise for one target (session 2)."""
+    cm, episodes = args
+    env, policy = make_env(randomize=True, ball_noise=config.THROW_RL_BALL_NOISE), NumpyPolicy(POLICY)
+    rows = []
+    for i in range(episodes):
+        obs, _ = env.reset(seed=95_000 + 100 * cm + i, options={"target_x": ruler_x(cm)})
+        steps = 0
+        while True:
+            obs, _, done, _, info = env.step(np.r_[policy.predict(obs)[0], 0.0])
+            steps += 1
+            if done:
+                break
+        rows.append({"outcome": info["outcome"], "steps": steps,
+                     "landing_cm": None if "landing" not in info else (info["landing"][0] - config.THROW_F3_EDGE_X) * 100,
+                     "hit": info["outcome"] == "landed" and info["distance"] <= config.THROW_RL_REAL_HIT_CM / 100})
+    landed = [r for r in rows if r["outcome"] == "landed"]
+    return cm, {"episodes": episodes, "hit_share": float(np.mean([r["hit"] for r in rows])),
+                "outcomes": {o: sum(r["outcome"] == o for r in rows) for o in sorted({r["outcome"] for r in rows})},
+                "landing_median_cm": float(np.median([r["landing_cm"] for r in landed])) if landed else None,
+                "landed_steps_p90": int(math.ceil(np.percentile([r["steps"] for r in landed], 90))) if landed else None}
 
 
 def write_forecast():
     env, policy = make_env(), NumpyPolicy(POLICY)
+    targets = sorted(set(SESSION["targets_cm"]))
+    predictions = {}
+    if config.THROW_RL_REAL_SESSION >= 2:
+        from multiprocessing import Pool
+        with Pool(len(targets)) as pool:
+            predictions = dict(pool.map(_predict, [(cm, config.THROW_RL_REAL_PREDICT_EPISODES) for cm in targets]))
     throws = {}
-    for cm in sorted(set(config.THROW_RL_REAL_TARGETS_CM)):
+    for cm in targets:
         throw = nominal_throw(env, policy, ruler_x(cm))
         throw["screen"] = screen_nominal(env.start, throw["goals"])
+        if cm in predictions:
+            # Session 2: act until 90 % of the noisy landed throws have landed (the nominal throw may
+            # not land at all: without noise the ball can stay in the cup, LAB_NOTES v5 result).
+            throw["nominal_steps"] = throw["steps"]
+            throw["steps"] = min(env.steps, predictions[cm]["landed_steps_p90"] or env.steps)
+            throw["prediction"] = predictions[cm]
+            print(f"{cm} cm under 0.125 g: hits {predictions[cm]['hit_share']:.0%}, {predictions[cm]['outcomes']}, "
+                  f"landing median {predictions[cm]['landing_median_cm']}, policy steps {throw['steps']}")
         throws[str(cm)] = throw
         landing = throw.get("landing_ruler_m")
         print(f"{cm} cm: {throw['outcome']}, "
@@ -182,14 +231,19 @@ def write_forecast():
         "what": "Nominal CPU-sim throws (fine cup, no randomization) of the real-arm policy, per target. "
                 "Spread under randomization: policies/gpu_throw/gate.json (300/300 within 3 cm).",
         "policy": str(POLICY.relative_to(config.ROOT)), "policy_sha256": sha256(POLICY),
-        "seed": config.THROW_RL_REAL_SEED, "start": env.start, "open_goal_count": OPEN_GOAL_COUNT,
-        "targets_cm": list(config.THROW_RL_REAL_TARGETS_CM), "edge_x_m": config.THROW_F3_EDGE_X,
+        "session": config.THROW_RL_REAL_SESSION, "start": env.start, "open_goal_count": OPEN_GOAL_COUNT,
+        "targets_cm": list(SESSION["targets_cm"]), "edge_x_m": config.THROW_F3_EDGE_X,
         "throws": throws,
     }
+    if predictions:
+        shares = [predictions[cm]["hit_share"] for cm in SESSION["targets_cm"]]
+        forecast["predicted_hits_of_10"] = float(sum(shares))
+        forecast["ball_noise"] = config.THROW_RL_BALL_NOISE
+        print(f"Predicted hits over the {len(shares)} throws: {sum(shares):.1f}")
     FORECAST.parent.mkdir(parents=True, exist_ok=True)
     with open(FORECAST, "x") as f:  # never overwrite a frozen forecast
         json.dump(forecast, f, indent=1)
-    print(f"Wrote {FORECAST}\nsha256 {sha256(FORECAST)}  -> config.THROW_RL_REAL_FORECAST_SHA256")
+    print(f"Wrote {FORECAST}\nsha256 {sha256(FORECAST)}  -> the session's forecast_sha256 in config")
 
 
 if __name__ == "__main__":
