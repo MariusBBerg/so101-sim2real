@@ -22,6 +22,15 @@ noise implementation, the level start and draw parity are used.
 gpu_throw_constants_v5.pkl`, 3 seeds × 30M steps, same PPO settings). Cold start first (`cold`):
 if the throw rate is below `GPU_THROW_COLD_START_MIN`, the B2 behaviour-cloning warm start rule applies.
 Local smoke run (JAX, 8 envs): runs; untrained 0 throws in 10 episodes.
+**Amendment (2026-11-20, after the cold check, BEFORE any training; user + Neon agreed):** cold check
+on Modal (A10G, `wynzieu` account, image builder pinned to 2025.06 because the local client does not
+know 2026.10): **9 valid throws in 19,291 untrained episodes = 0.047 %**, just under the 0.05 % rule
+(B2: 0.068 %, trained cold and passed). Outcomes: near_mount 56 %, tray_clearance 33 %. The rule's
+behaviour-cloning warm start was never built (B2 never needed it). Checked as an alternative: v4 seed 2
+at the v5 start makes valid throws in 12–22 % of 40 episodes but 0/40 within 3 cm. **Decision: cold
+start** (three independent seeds; 9 vs ~13 throws is within counting noise of B2). **Fallback, fixed
+now:** if the training log shows a throw rate still near zero at ~5M steps (B2's probe threw 93 % at
+3.3M), stop and warm-start from v4 seed 2 instead (reported as such). Gate unchanged.
 **Gate (`experiments/gpu/eval_throw_v5.py`, fixed before training):** CPU env, fine cup, v5 start,
 **calibrated noise 0.125 g**, B2's 300 fixed targets and seeds. B2's (a)–(d) plus **(e) ≥ 80 % of all
 episodes within 3 cm**. GO (sim) if ≥ 2 of 3 seeds pass (a)–(e). Descriptive: no noise, and 0.2 g.
