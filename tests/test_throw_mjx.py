@@ -138,3 +138,39 @@ def test_gae_credits_flight_reward_to_last_control_step():
     a1 = (0.2 + 0.0 + 2.0) - 2.0                      # terminal: no bootstrap
     a0 = 0.1 + g * 2.0 - 1.0 + g * lam * a1
     np.testing.assert_allclose(np.asarray(adv)[:, 0], [a0, a1, 0.0, 0.0, a4], rtol=1e-6)
+
+
+def test_push_rows_match_cpu():
+    import sim.throw_env as t
+    import sim.throw_env_mjx as g
+    assert g.push_rows(20) == t.push_rows(20) and g.push_rows(7) == t.push_rows(7)
+
+
+@pytest.mark.slow
+def test_v5_noise_episodes_match_cpu():
+    """Env v5 (level start + ball noise, the training range): the CPU env's draw, push table included,
+    replayed in MJX gives the same outcome and tick, arm within 0.1 count, ball within 1 mm.
+    near_mount may differ by up to one control step: its margin jumps 10 -> 20 mm when the ball is
+    15 mm off its seat, and the level start keeps the ball near the mount (27 mm), so a 0.3 mm
+    difference moves that tick. Measured 2026-11-20 with the noise ZEROED too (347 vs 367): it is
+    the rule, not the noise port (ball paths within 0.1-0.4 mm either way)."""
+    import config
+    from experiments.gpu.throw_equivalence import cpu_episode, mjx_rollouts
+    from experiments.gpu.throw_search import actions, controller
+    from sim.throw_env import ThrowEnv, v5_start
+    from sim.throw_env_mjx import ThrowMJX, cpu_constants
+    noise = config.THROW_RL_BALL_NOISE_TRAIN
+    cpu = ThrowEnv(seat="cup", randomize=True, cup_collision="coarse", start=v5_start(), ball_noise=noise)
+    env = ThrowMJX("jax", constants=cpu_constants(start=v5_start(), ball_noise=noise))
+    records = []
+    for seed in (971_000, 971_001, 971_002, 971_003):
+        a, b, switch = controller(seed, cpu.steps)
+        records.append(cpu_episode(cpu, seed, actions(a, b, switch, 82)))
+        assert records[-1]["draw"]["noise"] is not None
+    for ref, got in zip(records, mjx_rollouts(env, records)):
+        assert got["outcome"] == ref["outcome"]
+        slack = 33 if ref["outcome"] == "near_mount" else 0
+        assert abs(got["outcome_tick"] - ref["outcome_tick"]) <= slack
+        n = min(ref["steps"], got["steps"]) - 1
+        assert np.abs(got["qpos"][:n, :6] - ref["qpos"][:n, :6]).max() < 0.1 * 2 * np.pi / 4096
+        assert np.linalg.norm(got["qpos"][:n, 6:9] - ref["qpos"][:n, 6:9], axis=1).max() < 1e-3

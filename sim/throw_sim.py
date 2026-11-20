@@ -92,11 +92,15 @@ class ThrowSim:
                 out.add(b2 if b1 == self.ball_body else b1)
         return out
 
-    def _step(self, servos, goal):
+    def _step(self, servos, goal, ball_force=None):
+        """One physics step. ball_force: optional extra world-frame force (N) on the ball, added
+        to the drag (ThrowEnv's ball noise). None = unchanged behaviour."""
         m, d = self.model, self.data
         servos.update_pose(m, d)
         d.ctrl[servos.actuators] = servos.torque(goal, d.qpos[:6], d.qvel[:6])
         apply_drag(m, d)
+        if ball_force is not None:
+            d.xfrc_applied[self.ball_body, :3] += ball_force
         mujoco.mj_step(m, d)
 
     def run(self, start, goal, t_open, duration=2.0, record=False, place_shift=None):

@@ -32,6 +32,9 @@ Read sim/throw_env.py's docstring for the task; only the differences are listed 
 - Random numbers: JAX keys, so a seed gives other draws than the CPU env. reset_from() takes an
   explicit draw (Episode) for the equivalence tests.
 - Backend: impl="jax" (MJX-JAX, Mac CPU, tests) or impl="warp" (MuJoCo Warp, NVIDIA GPU, float32).
+- Env v5 (opt-in through cpu_constants(start=..., ball_noise=...)): start pose and ThrowEnv's ball
+  noise. The draw (bias, push table) is part of Episode (default None = v4, the same computation as
+  before); in_cup (ball touched the cup on the previous tick) is in Book.
 
 Usage (one env; vmap for a batch):
     env = ThrowMJX(impl="jax")
@@ -97,10 +100,15 @@ SELF_CONTACT_B = ("lower_arm", "wrist", "gripper", "camera_mount", "moving_jaw_s
 BALL_BIT, SELF_BIT = 4, 2
 
 
+def push_rows(push_ms):
+    """sim/throw_env.push_rows (copied; tests check they agree)."""
+    return math.ceil((CONTROL_STEPS + FLIGHT_STEPS) * PHYSICS_PER_CONTROL / push_ms) + 1
+
+
 # ---------------------------------------------------------------------------------------------
 # Host side: constants from the CPU env, and the plant.
 
-def cpu_constants(cup_collision="coarse"):
+def cpu_constants(cup_collision="coarse", start=None, ball_noise=None):
     """Everything this env takes from the CPU env (sim/throw_env.py), as plain arrays: the seated
     states, rests, goal limits, start pose, count mapping and ruler frame. Needs the CPU env (and so
     the repo's data/ and so101/ modules); on Modal, compute it locally and pass the dict."""
@@ -109,7 +117,7 @@ def cpu_constants(cup_collision="coarse"):
     from sim.throw_model import _mapping
     import sim.throw_model as throw_model
 
-    env = ThrowEnv(seat="cup", randomize=True, cup_collision=cup_collision)
+    env = ThrowEnv(seat="cup", randomize=True, cup_collision=cup_collision, start=start)
     mapping = _mapping()
     axis, heading = ruler_heading()
     return {
@@ -127,6 +135,7 @@ def cpu_constants(cup_collision="coarse"):
                                  + np.array(throw_model.CALIBRATION_DELTA_DEG)),
         "gripper_rad": gripper_count_to_rad(OPEN_GOAL_COUNT),
         "ruler_axis": np.asarray(axis, float), "ruler_heading": float(heading),
+        "ball_noise": ball_noise,
     }
 
 
@@ -301,6 +310,8 @@ class Episode(NamedTuple):
     joint_friction: jax.Array   # (6,) x servo friction
     bounce: jax.Array           # () bool: damping ratio BOUNCE_DAMPRATIO on gripper + ball geoms
     acceleration: jax.Array     # () x servo acceleration
+    ball_bias: jax.Array = None     # env v5: () N along the cup's x axis (None = no ball noise)
+    ball_pushes: jax.Array = None   # env v5: (rows, 3) N, cup frame, one row per push_ms ticks
 
 
 class Book(NamedTuple):
@@ -319,6 +330,7 @@ class Book(NamedTuple):
     support_tick: jax.Array     # () int, last tick on support before the release (env v4)
     end_pos: jax.Array          # (3,) ball position at the outcome tick (landing for "landed")
     min_mount: jax.Array        # () diagnostics: closest ball-mount distance so far
+    in_cup: jax.Array           # () bool: the ball touched the cup on the last tick (env v5 noise)
 
 
 class State(NamedTuple):
@@ -432,6 +444,9 @@ class ThrowMJX:
         self.gravity = jnp.asarray(model.opt.gravity)
         self.drag_k = 0.5 * AIR_DENSITY * DRAG_CD * math.pi * BALL_RADIUS ** 2
         self.steps = CONTROL_STEPS
+        self.ball_noise = c.get("ball_noise")
+        self.ball_mass = float(model.body_mass[self.ball_body])
+        self.cup_body = model.body("throw_cup").id
 
     # ---- counts, frames, geometry ----
 
@@ -527,6 +542,10 @@ class ThrowMJX:
                                            data.qpos[:6], data.qvel[:6], P_GAIN)
         v = data.qvel[self.ball_v:self.ball_v + 3]
         drag = -self.drag_k * jnp.linalg.norm(v) * v
+        if episode.ball_pushes is not None:   # env v5 (ThrowEnv._noise_force)
+            push = episode.ball_pushes[(first_tick + k) // self.ball_noise["push_ms"]]
+            local = jnp.stack([episode.ball_bias, 0.0, 0.0]).astype(push.dtype) + push
+            drag = drag + jnp.where(book.in_cup, data.xmat[self.cup_body] @ local, 0.0)
         xfrc = jnp.zeros_like(data.xfrc_applied).at[self.ball_body, :3].set(drag)
         frictionloss = jnp.zeros(self.model.nv, dtype=friction.dtype).at[:6].set(friction)
         data = mjx.step(model.replace(dof_frictionloss=frictionloss),
@@ -590,7 +609,8 @@ class ThrowMJX:
             left_seat=left_seat, left_pos=left_pos, left_vel=left_vel,
             left_tick=left_tick.astype(jnp.int32), support_tick=support_tick.astype(jnp.int32),
             end_pos=jnp.where(ended, ball, book.end_pos),
-            min_mount=jnp.where(running, jnp.minimum(book.min_mount, mount), book.min_mount))
+            min_mount=jnp.where(running, jnp.minimum(book.min_mount, mount), book.min_mount),
+            in_cup=cup)
         return book
 
     # ---- reset ----
@@ -599,7 +619,17 @@ class ThrowMJX:
         """ThrowEnv.reset's draws (cup, randomize=True): target, seat, acceleration, jaw friction,
         joint friction, bounce."""
         k = jax.random.split(key, 6)
-        return Episode(
+        noise = {}
+        if self.ball_noise is not None:   # own keys: the v4 draws above stay the same
+            n = jax.random.split(jax.random.fold_in(key, 1000), 3)
+            mg = self.ball_mass * 9.81
+            tilt = jax.random.uniform(n[0], (), minval=-1.0, maxval=1.0) * self.ball_noise["tilt_deg"]
+            push_g = self.ball_noise["push_g"]
+            if not np.isscalar(push_g):
+                push_g = jax.random.uniform(n[1], (), minval=push_g[0], maxval=push_g[1])
+            noise = {"ball_bias": mg * jnp.sin(jnp.radians(tilt)),
+                     "ball_pushes": jax.random.normal(n[2], (push_rows(self.ball_noise["push_ms"]), 3)) * (push_g * mg)}
+        return Episode(**noise,
             seat=jax.random.randint(k[0], (), 0, self.n_seats),
             target_x=jax.random.uniform(k[1], (), minval=TARGET_X[0], maxval=TARGET_X[1]),
             jaw_friction=jax.random.uniform(k[2], (), minval=RAND_JAW_FRICTION[0], maxval=RAND_JAW_FRICTION[1]),
@@ -619,7 +649,7 @@ class ThrowMJX:
                     off_support_ms=jnp.array(0, jnp.int32), release_pos=z3, release_vel=z3,
                     left_seat=jnp.array(False), left_pos=z3, left_vel=z3,
                     left_tick=jnp.array(-1, jnp.int32), support_tick=jnp.array(-1, jnp.int32), end_pos=z3,
-                    min_mount=jnp.array(jnp.inf, dtype=z3.dtype))
+                    min_mount=jnp.array(jnp.inf, dtype=z3.dtype), in_cup=jnp.array(True))
         state = State(data=data, servo=servo.reset(self.held), episode=episode, book=book,
                       goal_counts=self.start_arm.astype(z3.dtype), command=self.held,
                       prev_action=jnp.zeros(4, dtype=z3.dtype), step_count=jnp.array(0, jnp.int32))

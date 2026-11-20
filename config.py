@@ -329,3 +329,13 @@ THROW_RL_REAL_MAX_MISSES = 3         # 4th miss settles FAIL (needs >= 7/10 hits
 # 05 hit the tray's near wall; 02 and 03 landed just inside it and rolled.
 THROW_RL_REAL_LANDING_FIX = {"throw02": (20.0, 0.0), "throw03": (21.0, 0.0),
                              "throw04": (37.0, 0.0), "throw05": (19.0, 0.0)}
+# Ball noise in the cup (sim/throw_env.py ball_noise), calibrated on real session 1 with seed 2
+# (experiments/throw/ball_noise_calibrate.py, 80 sim episodes per level): push_g 0.125 gives 50 %
+# hits (real 4/8), tight hits, short misses. Tilt alone (push 0) changes nothing (99 % hits).
+THROW_RL_BALL_NOISE = {"tilt_deg": 5.0, "push_g": 0.125, "push_ms": 20}
+# Env v5 (retrain after real session 1): start with the wrist near level (cup tilt ~3 deg at rest
+# instead of 33; 6 of 8 jittered seats settle vs 4 of 8 at 2946) and ball noise in training with the
+# push strength drawn per episode over the range real session 1 allows (4/8 hits fits 0.10-0.20 g).
+THROW_RL_START_WRIST = 2600
+THROW_RL_BALL_NOISE_TRAIN = {"tilt_deg": 5.0, "push_g": (0.0, 0.2), "push_ms": 20}
+GPU_THROW_V5_POLICY_DIR = POLICY_DIR / "gpu_throw_v5"   # env v5 policies (seed<N>.npz) + gate.json

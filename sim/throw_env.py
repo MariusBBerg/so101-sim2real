@@ -29,6 +29,13 @@ New in v3 (audit finding in brackets):
 - Per-joint friction randomization [bias]; the target is drawn first, so the same seed gives the
   same target with and without randomization [eval]; reset(options={"target_x": x}) sets it.
 - Gymnasium seeding (self.np_random) [bias].
+Opt-in ball noise (env v5, 2026-11-20, after real session 1: the ball rolled out of the cup early in
+4 of 8 throws while the arm matched the sim; LAB_NOTES): ball_noise={"tilt_deg", "push_g", "push_ms"}.
+While the ball touched the cup on the previous tick: a constant force m g sin(theta) along the cup's
+tip-ward axis, theta ~ U(-tilt_deg, tilt_deg) per episode (= the cup pitched by theta, no mesh
+change), plus a random force in the cup frame, N(0, push_g m g) per axis, piecewise constant over
+push_ms ticks. push_g is a number or a (low, high) range drawn per episode. The whole push table is
+drawn at reset (self.noise_draw), so the GPU env can be fed the same draw. Off by default.
 
 Action (CONTROL_HZ): 3 goal deltas for lift, elbow, wrist (x MAX_DELTA_COUNTS); grip mode adds
 an open signal (> 0 opens the gripper to OPEN_GOAL_COUNT; latched). Pan and roll are held.
@@ -88,6 +95,30 @@ CHECK_EVERY = 5                    # physics steps between gripper clearance che
 GRAVITY = np.array([0.0, 0.0, -9.81])
 
 
+def push_rows(push_ms):
+    """Rows of the push table: one per push_ms ticks of the longest episode."""
+    return math.ceil((round(CONTROL_S * CONTROL_HZ) + FLIGHT_STEPS) * PHYSICS_PER_CONTROL / push_ms) + 1
+
+
+def draw_ball_noise(rng, noise, ball_mass):
+    """One episode's ball noise: tilt (deg), its force along the cup's x axis (N), the push strength
+    (g) and the push table (rows x 3, N, cup frame)."""
+    mg = ball_mass * 9.81
+    tilt = rng.uniform(-1, 1) * noise["tilt_deg"]
+    push_g = noise["push_g"]
+    if not np.isscalar(push_g):
+        push_g = rng.uniform(*push_g)
+    pushes = rng.normal(0, 1, (push_rows(noise["push_ms"]), 3)) * (push_g * mg)
+    return {"tilt_deg": float(tilt), "bias": mg * math.sin(math.radians(tilt)), "push_g": float(push_g),
+            "pushes": pushes}
+
+
+def v5_start():
+    """Env v5's start: throw C's pose with the wrist near level (config.THROW_RL_START_WRIST), so
+    the cup tilts ~3 deg at rest instead of 33 (LAB_NOTES 2026-11-20)."""
+    return {**default_start(), 4: config.THROW_RL_START_WRIST}
+
+
 def default_start():
     forecast = json.loads((config.DATA_DIR / "throw_f3c" / "forecast.json").read_text())
     return {int(k): v for k, v in forecast["throw"]["start"].items()}
@@ -104,9 +135,12 @@ def model_stop_counts(model, motor):
 
 class ThrowEnv(gym.Env):
     def __init__(self, start=None, randomize=True, seat="grip", *,
-                 cup_collision=config.THROW_RL_CUP_COLLISION):
+                 cup_collision=config.THROW_RL_CUP_COLLISION, ball_noise=None):
         if seat not in ("grip", "cup"):
             raise ValueError(f"unknown seat {seat!r}")
+        if ball_noise is not None and seat != "cup":
+            raise ValueError("ball_noise needs the cup")
+        self.ball_noise = ball_noise
         self.seat = seat
         self.start = dict(start or default_start())
         self.randomize = randomize
@@ -193,7 +227,19 @@ class ThrowEnv(gym.Env):
         self.tick = 0                      # physics ticks since reset
         self.last_action = np.zeros(3)
         self.left_seat_tick = self.support_tick = None
+        self.in_cup = True                 # seated at reset
+        self.noise_draw = None
+        if self.ball_noise is not None:    # drawn last: the other randomization stays as without noise
+            self.noise_draw = draw_ball_noise(self.rng, self.ball_noise, self.model.body_mass[self.sim.ball_body])
         return self._observation(), {"target": self.target.copy()}
+
+    def _noise_force(self):
+        """World-frame ball force this tick (None without noise or off the cup)."""
+        if self.noise_draw is None or not self.in_cup:
+            return None
+        push = self.noise_draw["pushes"][self.tick // self.ball_noise["push_ms"]]
+        rotation = self.data.xmat[self.sim.cup_body].reshape(3, 3)
+        return rotation @ (np.array([self.noise_draw["bias"], 0.0, 0.0]) + push)
 
     def _seated(self, touching):
         if self.sim.cup_body is None or self.sim.cup_body not in touching:
@@ -204,8 +250,9 @@ class ThrowEnv(gym.Env):
         """n physics steps with the current command. Returns a terminal outcome or None."""
         sim, d = self.sim, self.data
         for k in range(n):
-            sim._step(self.servos, self.command)
+            sim._step(self.servos, self.command, self._noise_force())
             touching = sim._ball_contacts()
+            self.in_cup = sim.cup_body is not None and sim.cup_body in touching
             if touching & self.not_jaws:
                 return "touched_arm"
             if k % CHECK_EVERY == 0:

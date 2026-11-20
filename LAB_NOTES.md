@@ -2,6 +2,61 @@
 
 Prediction first, then result. Newest entry at the top.
 
+## 2026-11-20 — Throw RL env v5 PRE-REGISTRATION: retrain with ball noise and a level start (sim gate)
+
+**Question:** can PPO find cup throws that survive the calibrated ball noise (entry below), with the
+cup already on the arm (50° lip, 9 mm, no reprint)? Neon reviewed the plan; its notes on the
+noise implementation, the level start and draw parity are used.
+**Env v5** (`sim/throw_env.py`, `sim/throw_env_mjx.py`; v4 unchanged and still tested):
+- Start: throw C's pose with wrist **2600** (`config.THROW_RL_START_WRIST`). Cup tilt at rest 3°
+  instead of 33°; 6 of 8 jittered seats settle (fine cup; old start 4 of 8; coarse/GPU 4); ball
+  27 mm from the camera mount, gripper 21.7 cm over the table. Reason: with noise, the old start
+  could spill the ball before the first action (33° + 5° bias + a 2σ push ≈ 60° > 50°).
+- Training noise: tilt ±5°, push strength drawn per episode from **0–0.2 g** (the range session 1
+  allows), 20 ms pushes, only while the ball touched the cup on the previous tick. Drawn whole at
+  reset, so the CPU and GPU envs can replay one draw: `tests/test_throw_mjx.py` v5 test (ball paths
+  within 0.1–0.4 mm, arm 0.03 counts). near_mount ticks may differ by up to one control step: shown
+  with the noise zeroed too (347 vs 367), so it is the rule's 10→20 mm margin jump, not the port.
+- The calibration rerun on the final code: 0.125 g → 44 % hits (first run 50 %, 80 episodes each).
+**Training:** as stage B2 (`experiments/gpu/modal_throw.py train --constants-file
+gpu_throw_constants_v5.pkl`, 3 seeds × 30M steps, same PPO settings). Cold start first (`cold`):
+if the throw rate is below `GPU_THROW_COLD_START_MIN`, the B2 behaviour-cloning warm start rule applies.
+Local smoke run (JAX, 8 envs): runs; untrained 0 throws in 10 episodes.
+**Gate (`experiments/gpu/eval_throw_v5.py`, fixed before training):** CPU env, fine cup, v5 start,
+**calibrated noise 0.125 g**, B2's 300 fixed targets and seeds. B2's (a)–(d) plus **(e) ≥ 80 % of all
+episodes within 3 cm**. GO (sim) if ≥ 2 of 3 seeds pass (a)–(e). Descriptive: no noise, and 0.2 g.
+Sanity anchor: the policy that failed on the real arm (v4 seed 2) gets 44–50 % within 3 cm under
+0.125 g (at its own start pose), so it would fail (e).
+A GO is sim only. A real session follows with its own pre-registration (new forecast, v5 start).
+
+## 2026-11-20 — Ball noise in the cup: calibrated on real session 1 (sim only, fit data)
+
+**Why:** session 1 failed because the ball rolled out of the cup early in 4 of 8 throws, while the
+arm matched the sim (entry below). Training never punished that knife edge. Plan (Neon-reviewed,
+Neon's implementation notes used): add ball-side noise to the env, calibrate it so the failed policy
+fails in sim the way it failed on the real arm, then retrain with it and gate on hit rate under it.
+**Ball side, not the arm:** real throws 00 (hit) and 05 (miss), same target: cup pitch from the real
+encoders equal within 0.5°; the miss crossed the 50° felt-gravity tilt LATER (453 vs 434 ms).
+**Model** (`sim/throw_env.py` `ball_noise`, opt-in, off = old results exactly: the frozen forecast
+reproduces): while the ball touches the cup, a constant m g sin(θ) along the cup's tip axis (θ ~
+±5° per episode, = a pitched cup, no mesh change, GPU-friendly) plus a random force N(0, push_g·m g)
+per axis, redrawn every 20 ms. Session 1 is the fit data; the next real session is the test.
+**Calibration** (`experiments/throw/ball_noise_calibrate.py`, seed 2, 80 episodes per level,
+seeds 80000+, training randomization on):
+
+| push_g | hits ≤ 3 cm | short misses | hit median | short median | ball leaves earlier |
+| --- | --- | --- | --- | --- | --- |
+| 0 (tilt only) | 99 % | 1 % | 0.7 cm | – | – |
+| 0.10 | 70 % | 26 % | 1.3 cm | −7.0 cm | 137 ms |
+| **0.125** | **50 %** | **45 %** | 1.7 cm | −5.0 cm | 123 ms |
+| 0.15 | 36 % | 60 % | 1.7 cm | −6.1 cm | 160 ms |
+| 0.20 | 12 % | 85 % | 2.0 cm | −6.6 cm | 206 ms |
+
+Chosen: **push_g 0.125** (`config.THROW_RL_BALL_NOISE`): matches 4/8 and the bimodal shape (tight hits,
+short misses). Not matched: the real misses were 5–18 cm short (median ~12), the sim's ~5 cm. Real 4/8
+is loose (roughly 16–84 %), i.e. push_g 0.10–0.20 all fit. Tilt ±5° alone is harmless; vibration
+in the 200 ms knife-edge window is what tips the ball out.
+
 ## 2026-11-20 — Throw RL on the real arm: RESULT FAIL (4 hits / 8 throws), cause = the ball rolls out early
 
 **Throws 06–07 (same session setup, filmed in phone slow motion):** 06 (38 cm) landed 37.1, +0.2 (hit);

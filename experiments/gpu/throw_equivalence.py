@@ -68,7 +68,8 @@ def draw_of(env):
             "jaw_friction": float(m.geom_friction[g, 0] / env.base_friction[g]),
             "joint_friction": env.servos.friction_scale.copy(),
             "bounce": bool(m.geom_solref[env.sim.ball_geom, 1] != env.base_solref[env.sim.ball_geom, 1]),
-            "acceleration": float(env.servos.params.acceleration / FITTED.acceleration)}
+            "acceleration": float(env.servos.params.acceleration / FITTED.acceleration),
+            "noise": None if env.noise_draw is None else {k: np.copy(v) for k, v in env.noise_draw.items()}}
 
 
 def apply_draw(env, draw):
@@ -90,6 +91,8 @@ def apply_draw(env, draw):
     env.servos = ArmServos(m, range(6), 32, params)
     env.servos.friction_scale[:] = draw["joint_friction"]
     env.servos.reset(counts_to_angles({**env.start, 6: env.gripper_count}, calibrated=True))
+    if draw.get("noise") is not None:   # env v5
+        env.noise_draw = draw["noise"]
 
 
 def cpu_episode(env, seed, acts, solver="pgs", draw=None):
@@ -104,9 +107,9 @@ def cpu_episode(env, seed, acts, solver="pgs", draw=None):
     ticks = [0]
     original = env.sim._step
 
-    def counted(servos, goal):
+    def counted(servos, goal, *extra):   # extra: env v5's ball force
         ticks[0] += 1
-        original(servos, goal)
+        original(servos, goal, *extra)
     env.sim._step = counted
     qpos, rewards, ball_in_gripper = [], [], []
     try:
@@ -395,6 +398,9 @@ def mjx_rollouts(env, rows, chunk=64):
                         jaw_friction=jnp.array([d["jaw_friction"] for d in draws]),
                         joint_friction=jnp.array(np.array([d["joint_friction"] for d in draws])),
                         bounce=jnp.array([d["bounce"] for d in draws]),
+                        **({} if draws[0].get("noise") is None else   # env v5 ball noise
+                           {"ball_bias": jnp.array([d["noise"]["bias"] for d in draws]),
+                            "ball_pushes": jnp.array(np.array([d["noise"]["pushes"] for d in draws]))}),
                         acceleration=jnp.array([d["acceleration"] for d in draws]))
         acts = np.zeros((n_steps, len(part), 4))
         for i, r in enumerate(part):

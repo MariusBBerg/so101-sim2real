@@ -109,10 +109,11 @@ def replay_remote(episodes: bytes, constants: bytes) -> bytes:
     return pickle.dumps(mjx_rollouts(env, episodes, chunk=chunk))
 
 
-def _constants():
+def _constants(name="gpu_throw_constants.pkl"):
     """Written by the venv (the modal CLI's Python has no JAX):
-    .venv/bin/python -m experiments.gpu.throw_gpu constants"""
-    return (REPO / "outputs" / "gpu_throw_constants.pkl").read_bytes()
+    .venv/bin/python -m experiments.gpu.throw_gpu constants        (env v4)
+    .venv/bin/python -m experiments.gpu.throw_gpu constants v5     (gpu_throw_constants_v5.pkl)"""
+    return (REPO / "outputs" / name).read_bytes()
 
 
 @app.local_entrypoint()
@@ -186,10 +187,11 @@ def cold_remote(constants: bytes, rounds: int) -> dict:
 
 
 @app.local_entrypoint()
-def cold(rounds: int = 2):
-    result = cold_remote.remote(_constants(), rounds)
+def cold(rounds: int = 2, constants_file: str = "gpu_throw_constants.pkl"):
+    result = cold_remote.remote(_constants(constants_file), rounds)
     print(json.dumps(result, indent=2, default=float))
-    (REPO / "outputs" / "gpu_throw_cold_start.json").write_text(json.dumps(result, indent=2, default=float))
+    name = "gpu_throw_cold_start" + ("_v5" if "v5" in constants_file else "") + ".json"
+    (REPO / "outputs" / name).write_text(json.dumps(result, indent=2, default=float))
 
 
 @app.function(gpu=GPU_B2, timeout=4 * 3600, volumes={"/vol": volume})
@@ -213,14 +215,17 @@ def train_remote(seed: int, run: str, steps: int, constants: bytes, params0: byt
 
 
 @app.local_entrypoint()
-def train(steps: int = 30_000_000, seeds: str = "0,1,2", warm: str = ""):
-    """warm: optional path to pickled warm-start params (behaviour cloning), else cold."""
+def train(steps: int = 30_000_000, seeds: str = "0,1,2", warm: str = "",
+          constants_file: str = "gpu_throw_constants.pkl"):
+    """warm: optional path to pickled warm-start params (behaviour cloning), else cold.
+    constants_file: gpu_throw_constants_v5.pkl for env v5 (level start + ball noise)."""
     import time
     seed_list = [int(s) for s in seeds.split(",")]
-    run = time.strftime("throw_%Y%m%d_%H%M%S") + ("_smoke" if steps < 1_000_000 else "")
+    tag = "throw_v5_" if "v5" in constants_file else "throw_"
+    run = time.strftime(tag + "%Y%m%d_%H%M%S") + ("_smoke" if steps < 1_000_000 else "")
     params0 = (REPO / warm).read_bytes() if warm else b""
     print(f"Run {run}: seeds {seed_list}, {steps:,} steps each, GPU {GPU_B2}, warm start {bool(warm)}")
-    kwargs = {"run": run, "steps": steps, "constants": _constants(), "params0": params0}
+    kwargs = {"run": run, "steps": steps, "constants": _constants(constants_file), "params0": params0}
     # return_exceptions: one seed failing must not stop the others (run 1 lost all three).
     results = train_remote.map(seed_list, kwargs=kwargs, return_exceptions=True)
     for seed, result in zip(seed_list, results):

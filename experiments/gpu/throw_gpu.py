@@ -204,11 +204,18 @@ def main():
     import sys
 
     from sim.throw_env_mjx import cpu_constants
-    if sys.argv[1:] == ["constants"]:
-        path = config.ROOT / "outputs" / "gpu_throw_constants.pkl"
+    if sys.argv[1:2] == ["constants"]:
+        if sys.argv[2:] == ["v5"]:   # env v5: level start + ball noise (training range)
+            from sim.throw_env import v5_start
+            constants = cpu_constants(start=v5_start(), ball_noise=config.THROW_RL_BALL_NOISE_TRAIN)
+            path = config.ROOT / "outputs" / "gpu_throw_constants_v5.pkl"
+        else:
+            constants = cpu_constants()
+            path = config.ROOT / "outputs" / "gpu_throw_constants.pkl"
         path.parent.mkdir(exist_ok=True)
-        path.write_bytes(pickle.dumps(cpu_constants()))
-        print(f"Wrote {path}")
+        path.write_bytes(pickle.dumps(constants))
+        print(f"Wrote {path} ({len(constants['seat_qpos'])} seats, start {constants['start'].tolist()}, "
+              f"ball noise {constants['ball_noise']})")
         return
     print(benchmark("jax", [16], cpu_constants(), seconds=60))
 
