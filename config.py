@@ -350,7 +350,7 @@ THROW_RL_REAL_SESSIONS = {
         "targets_cm": THROW_RL_REAL_TARGETS_CM, "forecast_sha256": "1d68947b1c581c22dd81a7a7844281e1b699af6d349e082d42d76cf2a07a9325",
         "max_misses": None, "landing_fix": {}},
 }
-THROW_RL_REAL_SESSION = 2
+THROW_RL_REAL_SESSION = 3
 THROW_RL_REAL_PREDICT_EPISODES = 40   # session 2 forecast: noisy sim episodes per target (0.125 g)
 # Env v6 (Option B, after real session 2: 8/10, no roll-outs, misses = 28 cm too long): milder training
 # noise (0-0.14 g) with 25 % clean episodes, and the in-cup mount margin by distance ("zone") so a
@@ -367,3 +367,9 @@ THROW_RL_BALL_NOISE_TRAIN_V7B = {"tilt_deg": 5.0, "push_g": (0.0, 0.16), "push_m
 THROW_RL_V7B_SCHEDULE = {"clean_steps": 8_000_000, "ramp_steps": 12_000_000, "ent": (0.005, 0.0005)}
 GPU_THROW_V7A_POLICY_DIR = POLICY_DIR / "gpu_throw_v7a"
 GPU_THROW_V7B_POLICY_DIR = POLICY_DIR / "gpu_throw_v7b"
+# Session 3 (descriptive, like session 2): v7a seed 2 from wrist 2800 (sim gate 78 % within 3 cm under
+# 0.125 g; NO-GO in sim by 2 points). Added after its definition so the session dict can see it.
+THROW_RL_REAL_SESSIONS[3] = {"dir": DATA_DIR / "throw_rl_real_v7a", "policy": GPU_THROW_V7A_POLICY_DIR / "seed2.npz",
+                             "start": "v7", "targets_cm": THROW_RL_REAL_TARGETS_CM,
+                             "forecast_sha256": "a7439bda99b36c176cbde7b8dba888430ec64a5ac7d0d781af51f2bdb57e6861",
+                             "max_misses": None, "landing_fix": {}}

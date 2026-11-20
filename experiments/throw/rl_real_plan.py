@@ -36,7 +36,7 @@ import config
 from experiments.gpu.numpy_policy import NumpyPolicy
 from experiments.throw.f3_plan import screen_path
 from sim.arm import COUNTS_TO_RAD
-from sim.throw_env import ARM, MAX_DELTA_COUNTS, TARGET_X, ThrowEnv, v5_start
+from sim.throw_env import ARM, MAX_DELTA_COUNTS, TARGET_X, ThrowEnv, v5_start, v7_start
 from sim.throw_model import counts_to_angles
 from sim.throw_sim import OPEN_GOAL_COUNT
 from sim.throw_tray import arm_clear
@@ -52,7 +52,7 @@ def ruler_x(cm_from_edge):
 
 
 def session_start():
-    return v5_start() if SESSION["start"] == "v5" else None
+    return {"v5": v5_start, "v7": v7_start}[SESSION["start"]]() if SESSION["start"] in ("v5", "v7") else None
 
 
 def make_env(randomize=False, ball_noise=None):

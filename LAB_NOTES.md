@@ -2,6 +2,22 @@
 
 Prediction first, then result. Newest entry at the top.
 
+## 2026-11-20 — Real session 3 PRE-REGISTRATION (descriptive): v7a seed 2 from wrist 2800
+
+**Why:** v7a seed 2 is the best policy so far (78 % within 3 cm under 0.125 g, 80/79 % at the edges,
+NO-GO in sim by 2 points) and reaches 27–29 cm, which v5 could not. Session 2 suggested the real
+disturbance is milder than 0.125 g. Descriptive, like session 2: all 10 throws, no stop rule.
+**Setup:** `rl_throw_real.py` session 3 (`config.THROW_RL_REAL_SESSIONS[3]`): policy
+`policies/gpu_throw_v7a/seed2.npz`, start wrist **2800** (cup ~20° at rest), same targets and order.
+**Frozen forecast:** `data/throw_rl_real_v7a/forecast.json`, sha256 `a7439bda…6861`. 40 randomized sim
+episodes per target under 0.125 g: hit chance 28 cm 52 % (median 29.3), 31 cm 80 %, 33 cm 68 %,
+35 cm 70 %, 38 cm 65 %. **Predicted 6.7 hits of 10** (sd ≈ 1.5). Nominal throws (no randomization):
+all within 0.6 cm except 28 cm (32.0, 4 cm long): 28 cm is the most uncertain target.
+**Reading, fixed now:** 4–10 hits = consistent with the noise model; 0–3 = worse than modelled. As in
+session 2, the misses' kind counts: the model expects mostly early roll-outs (short).
+Compared with session 2 (v5 seed 2, 8/10, both misses at 28 cm, long): if 28 cm now hits, the start
+pose fix carries over to the real arm.
+
 ## 2026-11-20 — Throw RL env v7a 3-seed RESULT: NO-GO (sim), settled after 2 seeds; seed 1 stopped
 
 Run `throw_v7a_20261120_172510` (seeds 1, 2). Gate under 0.125 g: **seed 0 73 %** (rerun: identical),
