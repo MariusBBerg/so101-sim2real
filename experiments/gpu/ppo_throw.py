@@ -86,7 +86,7 @@ def adam_step(params, grads, opt, lr):
     return params, Adam(m, v, t)
 
 
-def loss_fn(params, batch):
+def loss_fn(params, batch, ent_coef=ENT_COEF):
     obs, action, old_logp, advantage, returns, mask = batch
     n = jnp.maximum(mask.sum(), 1.0)
     mean_adv = jnp.sum(advantage * mask) / n
@@ -97,10 +97,10 @@ def loss_fn(params, batch):
     pg_loss = jnp.sum(pg * mask) / n
     value_loss = jnp.sum(mask * (returns - value(params, obs)) ** 2) / n
     ent = entropy(params)
-    return pg_loss + VF_COEF * value_loss - ENT_COEF * ent, (pg_loss, value_loss)
+    return pg_loss + VF_COEF * value_loss - ent_coef * ent, (pg_loss, value_loss)
 
 
-def update(params, opt, batch, key, lr):
+def update(params, opt, batch, key, lr, ent_coef=ENT_COEF):
     n = batch[0].shape[0]
     size = min(MINIBATCH, n)
     n_mb = n // size
@@ -112,7 +112,7 @@ def update(params, opt, batch, key, lr):
         def minibatch(carry, idx):
             params, opt = carry
             mb = jax.tree.map(lambda x: x[idx], batch)
-            (_, aux), grads = jax.value_and_grad(loss_fn, has_aux=True)(params, mb)
+            (_, aux), grads = jax.value_and_grad(loss_fn, has_aux=True)(params, mb, ent_coef)
             params, opt = adam_step(params, grads, opt, lr)
             return (params, opt), aux
 
@@ -170,18 +170,34 @@ def overflow_counts(data):
     return ((flags & BUFFER_OVERFLOW_BITS) != 0).sum(), ((flags & ITERATION_BITS) != 0).sum()
 
 
+def schedule_at(schedule, it, n_envs, n_steps, iterations):
+    """(ball-noise level 0..1, entropy coefficient) at iteration it. schedule None = (1, ENT_COEF).
+    schedule: {"clean_steps", "ramp_steps"} (level 0 until clean_steps, then linear to 1 over
+    ramp_steps) and optional "ent": (start, end), linear over the run (as the learning rate)."""
+    if schedule is None:
+        return 1.0, ENT_COEF
+    steps = it * n_envs * n_steps
+    level = jnp.clip((steps - schedule["clean_steps"]) / schedule["ramp_steps"], 0.0, 1.0)
+    ent = ENT_COEF
+    if "ent" in schedule:
+        e0, e1 = schedule["ent"]
+        ent = e0 + (e1 - e0) * jnp.minimum(it / max(iterations - 1, 1), 1.0)
+    return level, ent
+
+
 def make_train(env, n_envs, n_steps, iterations):
-    reset = jax.vmap(env.reset)
+    reset = jax.vmap(env.reset, in_axes=(0, None))
     step = jax.vmap(env.step)
+    schedule = getattr(env, "schedule", None)
 
     def init(key):
         k_params, k_env, key = jax.random.split(key, 3)
-        env_state, obs = reset(jax.random.split(k_env, n_envs))
+        env_state, obs = reset(jax.random.split(k_env, n_envs), schedule_at(schedule, 0, n_envs, n_steps, iterations)[0])
         params = init_params(k_params, obs.shape[-1])
         return Runner(params, adam_init(params), env_state, obs, jnp.zeros(n_envs), key,
                       jnp.array(0, jnp.int32))
 
-    def rollout(params, env_state, obs, episode_return, key, deterministic=False):
+    def rollout(params, env_state, obs, episode_return, key, deterministic=False, level=1.0):
         def env_step(carry, key):
             env_state, obs, episode_return = carry
             k_act, k_env, k_reset = jax.random.split(key, 3)
@@ -196,7 +212,7 @@ def make_train(env, n_envs, n_steps, iterations):
             done = terminated | truncated
             episode_return = episode_return + reward
             ended_return = jnp.where(done, episode_return, 0.0)
-            fresh, fresh_obs = reset(jax.random.split(k_reset, n_envs))
+            fresh, fresh_obs = reset(jax.random.split(k_reset, n_envs), level)
             env_state = where_done(done, fresh, env_state)
             next_obs = jnp.where(done[:, None], fresh_obs, next_obs)
             outcome = jnp.where(done, info["outcome"], 0)
@@ -209,14 +225,16 @@ def make_train(env, n_envs, n_steps, iterations):
     def iteration(runner):
         params, opt, env_state, obs, episode_return, key, it = runner
         key, k_roll, k_update = jax.random.split(key, 3)
-        (env_state, obs, episode_return), traj = rollout(params, env_state, obs, episode_return, k_roll)
+        level, ent_coef = schedule_at(schedule, it, n_envs, n_steps, iterations)
+        (env_state, obs, episode_return), traj = rollout(params, env_state, obs, episode_return, k_roll,
+                                                         level=level)
         b_obs, b_act, b_logp, b_val, b_rew, b_done, b_control, b_outcome, b_success, b_return, b_dist = traj
         advantages, returns = gae(b_rew, b_val, b_done, b_control, value(params, obs))
         flat = lambda x: x.reshape((n_steps * n_envs,) + x.shape[2:])
         mask = b_control.astype(jnp.float32)
         batch = tuple(map(flat, (b_obs, b_act, b_logp, advantages, returns, mask)))
         lr = LR_START + (LR_END - LR_START) * jnp.minimum(it / max(iterations - 1, 1), 1.0)
-        params, opt, losses = update(params, opt, batch, k_update, lr)
+        params, opt, losses = update(params, opt, batch, k_update, lr, ent_coef)
         episodes = b_done.sum()
         per = jnp.maximum(episodes, 1)
         landed = b_done & (b_outcome == CODE["landed"])
@@ -225,7 +243,7 @@ def make_train(env, n_envs, n_steps, iterations):
                    "throw_rate": landed.sum() / per,
                    "mean_return": b_return.sum() / per,
                    "throw_distance_mean": jnp.sum(b_dist * landed) / jnp.maximum(landed.sum(), 1),
-                   "control_share": mask.mean(), "lr": lr,
+                   "control_share": mask.mean(), "lr": lr, "noise_level": level, "ent_coef": ent_coef,
                    "std": jnp.exp(log_std_of(params)).mean(),
                    "worlds_buffer_overflow": overflow, "worlds_iteration_limit": iteration_limit,
                    **{f"out_{name}": (b_done & (b_outcome == code)).sum() / per
@@ -265,7 +283,8 @@ def train(env, seed, total_steps, n_envs, n_steps, log=print, params0=None, chec
                 f"near_mount {metrics['out_near_mount']:.2f} clear {metrics['out_clearance']:.2f} "
                 f"tray {metrics['out_tray_clearance']:.2f} hit_tray {metrics['out_hit_tray']:.2f} "
                 f"drop {metrics['out_drop']:.2f}, std {metrics['std']:.3f}, ovf {metrics['worlds_buffer_overflow']:.0f}, "
-                f"mem {metrics['gpu_bytes_in_use'] / 1e9:.2f} GB, "
+                f"mem {metrics['gpu_bytes_in_use'] / 1e9:.2f} GB, noise {metrics['noise_level']:.2f}, "
+                f"ent {metrics['ent_coef']:.4f}, "
                 f"{metrics['wall_s']:.0f} s")
             if checkpoint is not None:
                 checkpoint(i, jax.tree.map(np.asarray, jax.device_get(runner.params)), history)
@@ -282,7 +301,7 @@ def cold_start(env, n_envs, n_steps, rounds, seed=0, params=None):
     _, _, rollout = make_train(env, n_envs, n_steps, 1)
     key = jax.random.PRNGKey(seed)
     k_env, k_params, key = jax.random.split(key, 3)
-    env_state, obs = jax.vmap(env.reset)(jax.random.split(k_env, n_envs))
+    env_state, obs = jax.vmap(env.reset, in_axes=(0, None))(jax.random.split(k_env, n_envs), 1.0)
     if params is None:
         params = init_params(k_params, obs.shape[-1])
     roll = jax.jit(lambda p, s, o, r, k: rollout(p, s, o, r, k))

@@ -2,6 +2,31 @@
 
 Prediction first, then result. Newest entry at the top.
 
+## 2026-11-20 — Throw RL env v7 SCREENING PRE-REGISTRATION: start wrist 2800, two training variants
+
+**Why (after v6):** from the level start (2600) the ball leaves the cup ~3.5 cm further out than from
+the old start (v5 seed 2: 20.9 cm from the base edge for the 28 cm target; B2 seed 2 from wrist 2946:
+17.4 cm). With the env's 10 cm minimum flight, 27–30 cm then cannot count as throws: v5/v6 never land
+below ~30 cm, both real misses were at 28 cm. Searches from the level start (CEM, nominal sim)
+found 39.9 cm but nothing shorter than ~31 cm (weak evidence: simple controllers rarely throw at
+all). The resting ball sits 13–14 cm from the edge for every wrist 2600–2946: the start does not move
+the ball, it sets how far the cup must rotate before the release (felt tilt past 50°): ~47° from
+level, ~17° from 2946. Hypothesis: less rotation → earlier, closer release.
+**Start: wrist 2800** (cup 20° at rest, 30° margin to the lip; covers +5° bias + 2σ push at 0.14 g;
+mount 31 mm, gripper 18.8 cm over the table; fine cup 4/8 seats settle, coarse/GPU only 2/8: less
+seat variety in training, noted).
+**Variants (1 seed each, in parallel, 30M steps, zone mount rule):**
+- **v7a:** v6 training noise (0–0.14 g, 25 % clean). Tests the start pose alone.
+- **v7b:** noise up to 0.16 g (25 % clean) with a curriculum: none for the first 8M steps, then a
+  linear ramp to full over 12M; entropy coefficient 0.005 → 0.0005 linearly (Neon's proposal). Tests
+  whether aiming needs the training changes too. Implemented as reset(key, level) and a schedule in
+  the constants (`schedule_at`, tests in `tests/test_throw_mjx.py`); without a schedule nothing changes.
+**Screening read (fixed now):** each seed through the v5 gate from its start (`eval_throw_v5.py
+v7a` / `v7b`: 0.125 g, 300 targets). Descriptive: the 27–31 cm bin, the slope, and the release point
+for the 28 cm target. **The variant with more episodes within 3 cm (tie: slope closer to 1) gets a
+full 3-seed run**, gated by the v5 rule (≥ 2 of 3 pass (a)–(e)). A single passing seed is not a GO.
+If neither variant reaches 27–29 cm, the start-pose hypothesis is wrong.
+
 ## 2026-11-20 — Throw RL env v6 RESULT: NO-GO (sim), 0/3; milder noise did not restore aiming
 
 Run `throw_v6_20261120_144429` (`wynzieu`, A10G), cold start (cold check 0.019 %, record only), 3 × 30M,

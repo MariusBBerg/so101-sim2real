@@ -214,13 +214,21 @@ def main():
             constants = cpu_constants(start=v5_start(), ball_noise=config.THROW_RL_BALL_NOISE_TRAIN_V6,
                                       mount_rule=config.THROW_RL_MOUNT_RULE_V6)
             path = config.ROOT / "outputs" / "gpu_throw_constants_v6.pkl"
+        elif sys.argv[2:] in (["v7a"], ["v7b"]):   # env v7: start wrist 2800; b: noise curriculum + entropy anneal
+            from sim.throw_env import v7_start
+            b = sys.argv[2] == "v7b"
+            constants = cpu_constants(start=v7_start(),
+                                      ball_noise=config.THROW_RL_BALL_NOISE_TRAIN_V7B if b else config.THROW_RL_BALL_NOISE_TRAIN_V6,
+                                      mount_rule=config.THROW_RL_MOUNT_RULE_V6,
+                                      schedule=config.THROW_RL_V7B_SCHEDULE if b else None)
+            path = config.ROOT / "outputs" / f"gpu_throw_constants_{sys.argv[2]}.pkl"
         else:
             constants = cpu_constants()
             path = config.ROOT / "outputs" / "gpu_throw_constants.pkl"
         path.parent.mkdir(exist_ok=True)
         path.write_bytes(pickle.dumps(constants))
         print(f"Wrote {path} ({len(constants['seat_qpos'])} seats, start {constants['start'].tolist()}, "
-              f"ball noise {constants['ball_noise']}, mount rule {constants['mount_rule']})")
+              f"ball noise {constants['ball_noise']}, mount rule {constants['mount_rule']}, schedule {constants['schedule']})")
         return
     print(benchmark("jax", [16], cpu_constants(), seconds=60))
 

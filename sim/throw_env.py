@@ -127,6 +127,12 @@ def v5_start():
     return {**default_start(), 4: config.THROW_RL_START_WRIST}
 
 
+def v7_start():
+    """Env v7's start: throw C's pose with the wrist at config.THROW_RL_START_WRIST_V7 (cup ~20 deg at
+    rest: 30 deg margin to the lip, less rotation before release than the level start)."""
+    return {**default_start(), 4: config.THROW_RL_START_WRIST_V7}
+
+
 def default_start():
     forecast = json.loads((config.DATA_DIR / "throw_f3c" / "forecast.json").read_text())
     return {int(k): v for k, v in forecast["throw"]["start"].items()}

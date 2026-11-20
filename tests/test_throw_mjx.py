@@ -222,3 +222,29 @@ def test_clean_share_gives_noise_free_episodes():
     assert 0.18 < len(clean) / 400 < 0.32
     assert all(d["bias"] == 0.0 and not d["pushes"].any() for d in clean)
     assert max(d["push_g"] for d in draws) <= 0.14
+
+
+def test_schedule_noise_level_and_entropy():
+    from experiments.gpu.ppo_throw import ENT_COEF, schedule_at
+    assert schedule_at(None, 5, 1024, 128, 229) == (1.0, ENT_COEF)
+    s = {"clean_steps": 8_000_000, "ramp_steps": 12_000_000, "ent": (0.005, 0.0005)}
+    level = lambda it: float(schedule_at(s, it, 1024, 128, 229)[0])
+    assert level(0) == 0.0 and level(61) == 0.0          # 61 x 131,072 = 8.0M steps: still clean
+    assert 0.45 < level(107) < 0.55                       # ~14M: half way up the ramp
+    assert level(153) == 1.0 and level(228) == 1.0        # >= 20M: full noise
+    assert float(schedule_at(s, 0, 1024, 128, 229)[1]) == 0.005
+    assert abs(float(schedule_at(s, 228, 1024, 128, 229)[1]) - 0.0005) < 1e-9
+
+
+def test_reset_level_scales_the_ball_noise():
+    import pickle
+    import config
+    from sim.throw_env import v7_start
+    from sim.throw_env_mjx import ThrowMJX, cpu_constants
+    env = ThrowMJX("jax", constants=cpu_constants(start=v7_start(), ball_noise=config.THROW_RL_BALL_NOISE_TRAIN_V7B,
+                                                   mount_rule="zone", schedule=config.THROW_RL_V7B_SCHEDULE))
+    key = jax.random.PRNGKey(3)
+    full, half, zero = (env.sample_episode(key, level) for level in (1.0, 0.5, 0.0))
+    np.testing.assert_allclose(np.asarray(half.ball_pushes), 0.5 * np.asarray(full.ball_pushes))
+    assert not np.asarray(zero.ball_pushes).any() and float(zero.ball_bias) == 0.0
+    assert float(full.target_x) == float(zero.target_x)   # the other draws do not depend on the level

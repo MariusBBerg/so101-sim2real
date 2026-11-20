@@ -358,3 +358,12 @@ THROW_RL_REAL_PREDICT_EPISODES = 40   # session 2 forecast: noisy sim episodes p
 THROW_RL_BALL_NOISE_TRAIN_V6 = {"tilt_deg": 5.0, "push_g": (0.0, 0.14), "push_ms": 20, "clean_share": 0.25}
 THROW_RL_MOUNT_RULE_V6 = "zone"
 GPU_THROW_V6_POLICY_DIR = POLICY_DIR / "gpu_throw_v6"
+# Env v7 screening (2026-11-20, after v6: from the level start the ball leaves the cup ~3.5 cm further
+# out, and the 10 cm minimum flight makes 27-30 cm unreachable). Start wrist 2800 (cup 20 deg, 30 deg
+# margin to the lip). v7a = v6 training noise; v7b = noise up to 0.16 g with a curriculum (clean for
+# 8M steps, ramp to full over 12M) and the entropy coefficient annealed 0.005 -> 0.0005. 1 seed each.
+THROW_RL_START_WRIST_V7 = 2800
+THROW_RL_BALL_NOISE_TRAIN_V7B = {"tilt_deg": 5.0, "push_g": (0.0, 0.16), "push_ms": 20, "clean_share": 0.25}
+THROW_RL_V7B_SCHEDULE = {"clean_steps": 8_000_000, "ramp_steps": 12_000_000, "ent": (0.005, 0.0005)}
+GPU_THROW_V7A_POLICY_DIR = POLICY_DIR / "gpu_throw_v7a"
+GPU_THROW_V7B_POLICY_DIR = POLICY_DIR / "gpu_throw_v7b"

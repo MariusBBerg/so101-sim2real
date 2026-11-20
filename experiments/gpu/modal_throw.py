@@ -190,7 +190,7 @@ def cold_remote(constants: bytes, rounds: int) -> dict:
 def cold(rounds: int = 2, constants_file: str = "gpu_throw_constants.pkl"):
     result = cold_remote.remote(_constants(constants_file), rounds)
     print(json.dumps(result, indent=2, default=float))
-    name = "gpu_throw_cold_start" + next((f"_{v}" for v in ("v5", "v6") if v in constants_file), "") + ".json"
+    name = "gpu_throw_cold_start" + next((f"_{v}" for v in ("v7a", "v7b", "v5", "v6") if v in constants_file), "") + ".json"
     (REPO / "outputs" / name).write_text(json.dumps(result, indent=2, default=float))
 
 
@@ -221,7 +221,7 @@ def train(steps: int = 30_000_000, seeds: str = "0,1,2", warm: str = "",
     constants_file: gpu_throw_constants_v5.pkl for env v5 (level start + ball noise)."""
     import time
     seed_list = [int(s) for s in seeds.split(",")]
-    tag = next((f"throw_{v}_" for v in ("v5", "v6") if v in constants_file), "throw_")
+    tag = next((f"throw_{v}_" for v in ("v7a", "v7b", "v5", "v6") if v in constants_file), "throw_")
     run = time.strftime(tag + "%Y%m%d_%H%M%S") + ("_smoke" if steps < 1_000_000 else "")
     params0 = (REPO / warm).read_bytes() if warm else b""
     print(f"Run {run}: seeds {seed_list}, {steps:,} steps each, GPU {GPU_B2}, warm start {bool(warm)}")

@@ -36,6 +36,8 @@ Read sim/throw_env.py's docstring for the task; only the differences are listed 
   noise. The draw (bias, push table) is part of Episode (default None = v4, the same computation as
   before); in_cup (ball touched the cup on the previous tick) is in Book.
 - Env v6 (opt-in, cpu_constants(mount_rule="zone"), ball_noise "clean_share"): ThrowEnv's v6 options.
+- Noise curriculum (v7b): reset(key, level) multiplies the episode's ball-noise draw by level (0..1);
+  the training loop sets it from constants["schedule"] (experiments/gpu/ppo_throw.py). Default 1.0.
 
 Usage (one env; vmap for a batch):
     env = ThrowMJX(impl="jax")
@@ -109,7 +111,7 @@ def push_rows(push_ms):
 # ---------------------------------------------------------------------------------------------
 # Host side: constants from the CPU env, and the plant.
 
-def cpu_constants(cup_collision="coarse", start=None, ball_noise=None, mount_rule="contact"):
+def cpu_constants(cup_collision="coarse", start=None, ball_noise=None, mount_rule="contact", schedule=None):
     """Everything this env takes from the CPU env (sim/throw_env.py), as plain arrays: the seated
     states, rests, goal limits, start pose, count mapping and ruler frame. Needs the CPU env (and so
     the repo's data/ and so101/ modules); on Modal, compute it locally and pass the dict."""
@@ -136,7 +138,7 @@ def cpu_constants(cup_collision="coarse", start=None, ball_noise=None, mount_rul
                                  + np.array(throw_model.CALIBRATION_DELTA_DEG)),
         "gripper_rad": gripper_count_to_rad(OPEN_GOAL_COUNT),
         "ruler_axis": np.asarray(axis, float), "ruler_heading": float(heading),
-        "ball_noise": ball_noise, "mount_rule": mount_rule,
+        "ball_noise": ball_noise, "mount_rule": mount_rule, "schedule": schedule,
     }
 
 
@@ -447,6 +449,7 @@ class ThrowMJX:
         self.steps = CONTROL_STEPS
         self.ball_noise = c.get("ball_noise")
         self.mount_rule = c.get("mount_rule", "contact")
+        self.schedule = c.get("schedule")   # training-loop schedule (noise level, entropy), or None
         assert self.mount_rule in ("contact", "zone")
         self.ball_mass = float(model.body_mass[self.ball_body])
         self.cup_body = model.body("throw_cup").id
@@ -619,7 +622,7 @@ class ThrowMJX:
 
     # ---- reset ----
 
-    def sample_episode(self, key):
+    def sample_episode(self, key, level=1.0):
         """ThrowEnv.reset's draws (cup, randomize=True): target, seat, acceleration, jaw friction,
         joint friction, bounce."""
         k = jax.random.split(key, 6)
@@ -636,6 +639,7 @@ class ThrowMJX:
             if self.ball_noise.get("clean_share", 0) > 0:   # v6: own key, the v5 draws stay the same
                 noisy = jax.random.uniform(jax.random.fold_in(key, 1001), ()) >= self.ball_noise["clean_share"]
                 noise = {k: v * noisy for k, v in noise.items()}
+            noise = {k: v * level for k, v in noise.items()}   # curriculum level (1.0 = as drawn)
         return Episode(**noise,
             seat=jax.random.randint(k[0], (), 0, self.n_seats),
             target_x=jax.random.uniform(k[1], (), minval=TARGET_X[0], maxval=TARGET_X[1]),
@@ -662,9 +666,9 @@ class ThrowMJX:
                       prev_action=jnp.zeros(4, dtype=z3.dtype), step_count=jnp.array(0, jnp.int32))
         return state, self.observation(state, noise)
 
-    def reset(self, key):
+    def reset(self, key, level=1.0):
         k_episode, k_noise = jax.random.split(key)
-        return self.reset_from(self.sample_episode(k_episode), self.noise(k_noise))
+        return self.reset_from(self.sample_episode(k_episode, level), self.noise(k_noise))
 
     # ---- step ----
 
