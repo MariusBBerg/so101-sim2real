@@ -21,7 +21,8 @@ FRAMES_PER_SCENE = 400
 SPLITS = {"train": range(0, 150), "val": range(10_000, 10_010)}
 JPEG_QUALITY = 88
 WORKERS = 4
-OUT = config.ROOT / "outputs" / "vision_data"
+VERSION = "v2"   # v2 (2026-11-20): table on a mocap body (v1's table never moved), mount hidden/varied, wider yaw/roll
+OUT = config.ROOT / "outputs" / f"vision_data_{VERSION}"
 
 
 def _shard(job):

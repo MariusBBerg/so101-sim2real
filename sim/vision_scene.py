@@ -34,9 +34,11 @@ CAM_Y_CM = (-12.0, 12.0)
 CAM_Z_CM = (40.0, 62.0)
 LOOK_X_CM = (8.0, 25.0)       # where the optical axis meets the table (nominal ~15.5 cm)
 LOOK_Y_CM = (-6.0, 6.0)
-ROLL_DEG = (-4.0, 4.0)
+ROLL_DEG = (-8.0, 8.0)        # v2 (Neon ablations, verified): wider, with the table yaw and edge-less tables
 FOV_DIAG_DEG = (74.0, 82.0)
-TABLE_YAW_DEG = (-10.0, 10.0)  # the real table need not be square to the ruler line
+TABLE_YAW_DEG = (-25.0, 25.0)  # the real table need not be square to the ruler line (v2: was +-10, never applied)
+EDGELESS_TABLE_P = 0.4        # v2: share of frames with a huge table (no edge in view): camera pose from the robot only
+MOUNT_HIDDEN_P = 0.5          # v2: the wrist-camera mount looks different on the real arm (verified: +0.9 cm y in sim)
 MIN_VISIBLE = 0.15            # bowl rim points in the frame below this share: label "no bowl visible"
 # Bowl places for training: wider than the throw band (Neon), and past the frame edge (partly visible bowls).
 BOWL_LINE_CM = (20.0, 48.0)
@@ -180,8 +182,11 @@ class VisionScene:
         table_mat = _add_texture_material(spec, "table_tex", _noise_texture(
             rng, 512, [grey] * 3, [rng.uniform(0.02, 0.08)] * 3, str(rng.choice(["blotch", "scratch", "wood"]))),
             [rng.uniform(1, 4)] * 2)
-        world.add_geom(name="table_top", type=mujoco.mjtGeom.mjGEOM_BOX, size=[1, 1, 0.015], pos=[0, 0, -0.015],
-                       material=table_mat.name, contype=0, conaffinity=0)
+        # A mocap body: world-body geoms are not re-posed after compiling (bug found 2026-11-20: the table's
+        # place and yaw never changed in the first dataset; only its size did).
+        table_body = world.add_body(name="table_body", mocap=True)
+        table_body.add_geom(name="table_top", type=mujoco.mjtGeom.mjGEOM_BOX, size=[1, 1, 0.015],
+                            material=table_mat.name, contype=0, conaffinity=0)
         wood = rng.uniform(0.25, 0.6) * np.r_[1, rng.uniform(0.65, 0.85), rng.uniform(0.4, 0.65)]
         floor_base = wood if rng.random() < 0.7 else np.r_[[rng.uniform(0.2, 0.6)] * 3]
         floor_mat = _add_texture_material(spec, "floor_tex", _noise_texture(
@@ -236,7 +241,10 @@ class VisionScene:
         self.cable_mocap = [m.body_mocapid[m.body(n).id] for n in self.cables]
         self.laptop_mocap = m.body_mocapid[m.body("laptop").id]
         self.base_body = m.body("base").id
+        mount = m.body("camera_mount").id
+        self.mount_geoms = [g for g in range(m.ngeom) if m.geom_bodyid[g] == mount and m.geom_group[g] <= 2]
         self.table_geom, self.table_mat = m.geom("table_top").id, m.material("table_tex").id
+        self.table_mocap = m.body_mocapid[m.body("table_body").id]
         self.ball_q = m.jnt_qposadr[m.joint("ball").id]
         self.gripper = m.body("gripper").id
         self.clutter_mocap = [m.body_mocapid[m.body(n).id] for n in self.clutter]
@@ -259,8 +267,13 @@ class VisionScene:
         x0, x1, y0, y1 = back_cm, front_cm, right_cm, left_cm
         m = self.model
         m.geom_size[self.table_geom] = [(x1 - x0) / 200, (y1 - y0) / 200, 0.015]
-        m.geom_pos[self.table_geom] = np.r_[cm_to_world((x0 + x1) / 2, (y0 + y1) / 2), -0.015]
-        m.geom_quat[self.table_geom] = [math.cos(heading / 2), 0, 0, math.sin(heading / 2)]
+        # Turned about the base (ruler origin, at the base's front edge), not about the table's far-away centre: the
+        # base must stay on the table (a turned-about-centre table put its back edge in front of the base).
+        a = math.radians(yaw_deg)
+        cx, cy = (x0 + x1) / 2, (y0 + y1) / 2
+        cx, cy = cx * math.cos(a) - cy * math.sin(a), cx * math.sin(a) + cy * math.cos(a)
+        self.data.mocap_pos[self.table_mocap] = np.r_[cm_to_world(cx, cy), -0.015]
+        self.data.mocap_quat[self.table_mocap] = [math.cos(heading / 2), 0, 0, math.sin(heading / 2)]
 
     def nominal_look(self):
         """The real setup's look (snapshots 2026-11-20): grey arm and cup, dark blue-grey table ending just behind
@@ -363,19 +376,27 @@ class VisionScene:
             bowl = ((line + d_axis) * math.cos(angle) - d_axis, (line + d_axis) * math.sin(angle))
         # Colours: bowl red-orange, rice beige/white, arm light grey/white/yellow, cup grey/any.
         m.mat_rgba[:] = self.base_mat_rgba
-        m.mat_rgba[self.bowl_mat] = np.r_[rng.uniform(0.75, 1.0), rng.uniform(0.05, 0.3), rng.uniform(0.0, 0.2), 1]
-        m.mat_specular[self.bowl_mat], m.mat_shininess[self.bowl_mat] = rng.uniform(0.1, 0.9), rng.uniform(0.1, 0.9)
+        m.mat_rgba[self.bowl_mat] = np.r_[rng.uniform(0.75, 1.0), rng.uniform(0.05, 0.4), rng.uniform(0.0, 0.3), 1]
+        m.mat_specular[self.bowl_mat], m.mat_shininess[self.bowl_mat] = rng.uniform(0.1, 1.0), rng.uniform(0.1, 0.9)
         m.mat_specular[self.table_mat], m.mat_shininess[self.table_mat] = rng.uniform(0.0, 0.8), rng.uniform(0.1, 0.9)
         m.mat_rgba[self.rice_mat] = np.r_[rng.uniform(0.75, 1.0) * np.r_[1, rng.uniform(0.85, 1), rng.uniform(0.7, 0.95)], 1]
         m.mat_rgba[self.table_mat] = np.r_[_not_red(rng), 1]
-        self.set_table(rng.uniform(-15, -2), rng.uniform(cam[0] - 10, 160), rng.uniform(25, 80), rng.uniform(-120, -25),
-                       rng.uniform(*TABLE_YAW_DEG))
+        if rng.random() < EDGELESS_TABLE_P:
+            self.set_table(-200, 200, 200, -200, rng.uniform(*TABLE_YAW_DEG))     # no edge in view
+        else:
+            self.set_table(rng.uniform(-15, -8), rng.uniform(cam[0] - 10, 160), rng.uniform(25, 80),
+                           rng.uniform(-120, -25), rng.uniform(*TABLE_YAW_DEG))
         arm = rng.uniform(0.55, 0.95) * np.r_[1, 1, 1] + rng.uniform(-0.05, 0.05, 3)
         for i in self.arm_mats:
             if self.base_mat_rgba[i, 0] > 0.5:               # the printed parts (yellow in the CAD model)
                 m.mat_rgba[i] = np.r_[np.clip(arm, 0, 1), 1]
         if self.cup_geom is not None:
-            m.geom_rgba[self.cup_geom] = np.r_[rng.uniform(0.4, 0.9) * np.r_[1, 1, 1], 1]
+            m.geom_rgba[self.cup_geom] = np.r_[rng.uniform(0.25, 0.85) * np.r_[1, 1, 1], 1]   # v2: darker range
+        m.geom_matid[self.mount_geoms] = -1                 # v2: colour set per frame (the mount's material is shared)
+        if rng.random() < MOUNT_HIDDEN_P:
+            m.geom_rgba[self.mount_geoms] = [0, 0, 0, 0]
+        else:
+            m.geom_rgba[self.mount_geoms] = np.r_[[rng.uniform(0.15, 0.8)] * 3, 1]
         for k, mocap in enumerate(self.clutter_mocap):     # on the floor, in the room, or on the table's edges
             where = rng.random()
             if where < 0.4:

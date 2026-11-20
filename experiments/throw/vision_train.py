@@ -9,7 +9,6 @@ Run: .venv/bin/python -m experiments.throw.vision_train
 """
 
 import json
-import math
 import time
 
 import cv2
@@ -22,7 +21,7 @@ from sim.vision_model import X0, XS, YS, Head, load_backbone, normalize_images, 
 
 DATA = config.ROOT / "outputs" / "vision_data"
 OUT = config.POLICY_DIR / "vision_4b"
-EPOCHS = 6
+EPOCHS = 20
 BATCH = 64
 LR = 1e-3
 SEED = 0
@@ -42,8 +41,18 @@ def load_split(split):
     return jpegs, np.concatenate(xy), np.concatenate(vis)
 
 
-def decode(jpegs, idx):
-    return np.stack([cv2.cvtColor(cv2.imdecode(jpegs[i], cv2.IMREAD_COLOR), cv2.COLOR_BGR2RGB) for i in idx])
+class Frames(torch.utils.data.Dataset):
+    """JPEG frames -> (uint8 RGB tensor H x W x 3, xy cm). Decoded in DataLoader workers (Neon: keep the GPU fed)."""
+
+    def __init__(self, jpegs, xy):
+        self.jpegs, self.xy = jpegs, xy
+
+    def __len__(self):
+        return len(self.jpegs)
+
+    def __getitem__(self, i):
+        image = cv2.cvtColor(cv2.imdecode(self.jpegs[i], cv2.IMREAD_COLOR), cv2.COLOR_BGR2RGB)
+        return torch.from_numpy(image), torch.from_numpy(self.xy[i])
 
 
 def augment(x, gen):
@@ -57,31 +66,22 @@ def augment(x, gen):
     blur = torch.rand(b, device=x.device, generator=gen) < 0.4
     if blur.any():
         k = torch.tensor([1, 4, 6, 4, 1], device=x.device, dtype=x.dtype)
-        k = (k[:, None] * k[None, :] / 256).expand(3, 1, 5, 5)
+        k = (k[:, None] * k[None, :] / 256).expand(3, 1, 5, 5).contiguous()
         x[blur] = F.conv2d(F.pad(x[blur], (2, 2, 2, 2), mode="replicate"), k, groups=3)
     x = x + torch.randn(x.shape, device=x.device, generator=gen) * r(0.0, 0.04, 1, 1, 1)
     return x.clamp(0, 1)
 
 
-def batches(n, gen_np, shuffle=True):
-    idx = gen_np.permutation(n) if shuffle else np.arange(n)
-    for i in range(0, n, BATCH):
-        yield idx[i:i + BATCH]
-
-
-def run(head, backbone, jpegs, xy, idx, device, gen=None):
-    images = torch.from_numpy(decode(jpegs, idx)).to(device)
-    x = images.permute(0, 3, 1, 2).float() / 255.0
+def forward(head, backbone, images, device, gen=None):
+    """images: (B, H, W, 3) uint8 -> head output (B, 3). The frozen backbone runs in bfloat16 on CUDA (Neon)."""
+    x = images.to(device, non_blocking=True).permute(0, 3, 1, 2).float() / 255.0
     if gen is not None:
         x = augment(x, gen)
     mean = torch.tensor([0.485, 0.456, 0.406], device=device).view(1, 3, 1, 1)
     std = torch.tensor([0.229, 0.224, 0.225], device=device).view(1, 3, 1, 1)
-    with torch.no_grad():
+    with torch.no_grad(), torch.autocast("cuda", dtype=torch.bfloat16, enabled=(device == "cuda")):
         tokens = backbone.forward_features((x - mean) / std)["x_norm_patchtokens"]
-    out = head(tokens)
-    target = torch.from_numpy(xy[idx]).to(device)
-    visible = ~torch.isnan(target[:, 0])
-    return out, target, visible
+    return head(tokens.float())
 
 
 def loss_fn(out, target, visible):
@@ -93,12 +93,13 @@ def loss_fn(out, target, visible):
 
 
 @torch.no_grad()
-def evaluate(head, backbone, jpegs, xy, device):
+def evaluate(head, backbone, loader, device):
     head.eval()
     errors, vis_ok, inband = [], [], []
-    rng = np.random.default_rng(0)
-    for idx in batches(len(jpegs), rng, shuffle=False):
-        out, target, visible = run(head, backbone, jpegs, xy, idx, device)
+    for images, target in loader:
+        out = forward(head, backbone, images, device)
+        target = target.to(device)
+        visible = ~torch.isnan(target[:, 0])
         pred, p = to_cm(out)
         vis_ok += ((p > 0.5) == visible).cpu().tolist()
         if visible.any():
@@ -115,37 +116,45 @@ def evaluate(head, backbone, jpegs, xy, device):
             "band_max_cm": float(band.max()), "band_n": int(inband.sum()), "visible_accuracy": float(np.mean(vis_ok))}
 
 
-def main():
-    device = "mps" if torch.backends.mps.is_available() else "cpu"
+def main(data_dir=DATA, out_dir=OUT, workers=0, on_epoch=None):
+    global DATA
+    DATA = data_dir
+    device = "cuda" if torch.cuda.is_available() else ("mps" if torch.backends.mps.is_available() else "cpu")
     torch.manual_seed(SEED)
     gen = torch.Generator(device=device).manual_seed(SEED)
-    gen_np = np.random.default_rng(SEED)
     train, val = load_split("train"), load_split("val")
-    print(f"train {len(train[0])} frames, val {len(val[0])} frames, device {device}", flush=True)
+    print(f"train {len(train[0])} frames, val {len(val[0])} frames, device {device}, workers {workers}", flush=True)
+    loader_args = dict(batch_size=BATCH, num_workers=workers, pin_memory=(device == "cuda"),
+                       persistent_workers=workers > 0)
+    train_loader = torch.utils.data.DataLoader(Frames(*train[:2]), shuffle=True, drop_last=True,
+                                               generator=torch.Generator().manual_seed(SEED), **loader_args)
+    val_loader = torch.utils.data.DataLoader(Frames(*val[:2]), shuffle=False, **loader_args)
     backbone = load_backbone(device)
     head = Head().to(device)
     opt = torch.optim.AdamW(head.parameters(), lr=LR, weight_decay=1e-4)
-    steps = EPOCHS * math.ceil(len(train[0]) / BATCH)
-    sched = torch.optim.lr_scheduler.OneCycleLR(opt, max_lr=LR, total_steps=steps, pct_start=0.05)
-    OUT.mkdir(parents=True, exist_ok=True)
+    sched = torch.optim.lr_scheduler.OneCycleLR(opt, max_lr=LR, total_steps=EPOCHS * len(train_loader), pct_start=0.05)
+    out_dir.mkdir(parents=True, exist_ok=True)
     history = []
     t0 = time.time()
     for epoch in range(EPOCHS):
         losses = []
-        for idx in batches(len(train[0]), gen_np):
-            out, target, visible = run(head, backbone, *train[:2], idx, device, gen)
-            loss = loss_fn(out, target, visible)
+        for images, target in train_loader:
+            target = target.to(device, non_blocking=True)
+            out = forward(head, backbone, images, device, gen)
+            loss = loss_fn(out, target, ~torch.isnan(target[:, 0]))
             opt.zero_grad()
             loss.backward()
             opt.step()
             sched.step()
-            losses.append(float(loss))
-        metrics = evaluate(head, backbone, *val[:2], device)
+            losses.append(loss.item())
+        metrics = evaluate(head, backbone, val_loader, device)
         metrics.update(epoch=epoch, train_loss=float(np.mean(losses)), minutes=(time.time() - t0) / 60)
         history.append(metrics)
         print(json.dumps({k: round(v, 3) if isinstance(v, float) else v for k, v in metrics.items()}), flush=True)
-        torch.save({"head": head.state_dict(), "history": history, "epochs": EPOCHS}, OUT / "head.pt")
-    print("saved", OUT / "head.pt")
+        torch.save({"head": head.state_dict(), "history": history, "epochs": EPOCHS}, out_dir / "head.pt")
+        if on_epoch is not None:
+            on_epoch()
+    print("saved", out_dir / "head.pt", flush=True)
 
 
 if __name__ == "__main__":
