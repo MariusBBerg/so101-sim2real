@@ -131,7 +131,7 @@ def main():
                          f"bowl centre at x {bowl[0]:.1f} cm (out from the base's front edge), y {bowl[1]:+.1f} cm "
                          "(+ = LEFT seen from behind), one side facing the arm")
                 try:
-                    answer = input(f">>> {name}: {where}. Hands out of the frame, then Enter "
+                    answer = input(f">>> {name}: {where}. No ruler on the table. Hands out of the frame, then Enter "
                                    "(or 's' + Enter to skip, 'q' + Enter to stop): ").strip().lower()
                 except (KeyboardInterrupt, EOFError):
                     print()
