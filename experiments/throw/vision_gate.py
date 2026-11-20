@@ -1,0 +1,112 @@
+"""Step 4b, step 4: CAPTURE the torque-off vision gate frames (pre-registered: config.THROW_4B_GATE, LAB_NOTES).
+
+The arm holds the throw's start pose (experiments/throw/vision_snapshots.held_at_start: screened, Enter before torque,
+you hold the arm before torque off). Per camera pose (P1-P4): you move the camera as described, check the live view
+(the base and every tape mark in the frame), then one empty-table frame and one frame per mark (bowl centred on the
+mark with the template, template removed, one side facing the arm, no ruler, hands out of the frame).
+No estimates are shown here (seeing them could change how you place the bowl). Score afterwards:
+    .venv/bin/python -m experiments.throw.vision_gate_score
+Run (your own terminal):  .venv/bin/python -m experiments.throw.vision_gate
+Output: data/throw_4b_gate/<pose>_<mark or empty>.jpg + .json (never overwritten). A stopped session continues where
+it left off. The frozen model must be set (config.THROW_4B_GATE["head_sha256"]) before the first frame.
+"""
+
+import hashlib
+import json
+import time
+
+import cv2
+
+import config
+from experiments.throw.f1_speed_real import read_pose
+from experiments.throw.vision_snapshots import held_at_start, open_camera, save_jpeg
+
+GATE = config.THROW_4B_GATE
+HEAD = config.POLICY_DIR / "vision_4b" / "head.pt"
+
+
+def check_frozen():
+    if GATE["head_sha256"] is None:
+        raise SystemExit("The gate's model is not frozen yet (config.THROW_4B_GATE['head_sha256']).")
+    if hashlib.sha256(HEAD.read_bytes()).hexdigest() != GATE["head_sha256"]:
+        raise SystemExit(f"{HEAD} is not the pre-registered model (sha256 differs).")
+
+
+def shots():
+    """The pre-registered frames in order: (pose, name, mark (x, y) cm or None)."""
+    out = []
+    for pose, _ in GATE["poses"]:
+        out.append((pose, "empty", None))
+        out += [(pose, mark, config.THROW_4B_MARKS_CM[mark]) for mark in GATE["orders"][pose]]
+    return out
+
+
+def live_view(camera, title):
+    """Shows the camera until you press Enter (or q) in the window. Returns False on q."""
+    print("  Live view: check that the robot's base and ALL tape marks are in the frame. "
+          "Press Enter in the window to continue, q to stop.")
+    try:
+        while True:
+            ok, image = camera.cap.read()
+            if ok:
+                cv2.imshow(title, cv2.resize(image, (960, 540)))
+            key = cv2.waitKey(30) & 0xFF
+            if key in (13, 10):
+                return True
+            if key == ord("q"):
+                return False
+    finally:
+        cv2.destroyAllWindows()
+        cv2.waitKey(1)
+
+
+def main():
+    check_frozen()
+    GATE["dir"].mkdir(parents=True, exist_ok=True)
+    todo = [s for s in shots() if not (GATE["dir"] / f"{s[0]}_{s[1]}.jpg").exists()]
+    print(f"Gate frames: {len(shots()) - len(todo)} of {len(shots())} exist; {len(todo)} to take.")
+    if not todo:
+        return
+    camera = open_camera()
+    descriptions = dict(GATE["poses"])
+    marks = list(config.THROW_4B_MARKS_CM.values())
+
+    def body(bus, held):
+        pose_done = None
+        for pose, name, mark in todo:
+            if pose != pose_done:
+                print(f"\n=== Camera pose {pose}: {descriptions[pose]}")
+                print("  Do not touch the arm. Take the bowl off the table first.")
+                if not live_view(camera, f"C920 pose {pose}"):
+                    return
+                try:
+                    note = input(">>> Roughly where is the camera now (x out, y sideways, z up, cm)? ").strip()
+                except (KeyboardInterrupt, EOFError):
+                    print()
+                    return
+                pose_done = pose
+            where = ("NO bowl on the table (and no template)" if mark is None else
+                     f"bowl on mark {name} at x {mark[0]:.1f}, y {mark[1]:+.1f} cm (template, then REMOVE the "
+                     "template), one side facing the arm")
+            try:
+                answer = input(f">>> {pose} {name}: {where}. No ruler, hands out of the frame. Enter "
+                               "('q' + Enter to stop): ").strip().lower()
+            except (KeyboardInterrupt, EOFError):
+                print()
+                return
+            if answer.startswith("q"):
+                return
+            image = camera.frame()
+            stem = GATE["dir"] / f"{pose}_{name}"
+            save_jpeg(stem.with_suffix(".jpg"), image)
+            with open(stem.with_suffix(".json"), "x") as f:
+                json.dump({"pose": pose, "mark": name, "bowl_cm": mark, "camera_note": note, "arm": read_pose(bus),
+                           "size": [image.shape[1], image.shape[0]], "head_sha256": GATE["head_sha256"],
+                           "time": time.strftime("%Y-%m-%d %H:%M:%S")}, f, indent=1)
+            print(f"  saved {stem.name}.jpg")
+
+    held_at_start(camera, marks, body)
+
+
+if __name__ == "__main__":
+    main()

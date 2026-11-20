@@ -64,20 +64,22 @@ class Camera:
         self.cap.release()
 
 
-def main():
+def open_camera():
     if config.THROW_4B_CAMERA_INDEX is None:
         raise SystemExit("Set config.THROW_4B_CAMERA_INDEX first (run experiments.throw.vision_cameras).")
     camera = Camera(config.THROW_4B_CAMERA_INDEX)
     test = camera.frame()
     print(f"Camera {config.THROW_4B_CAMERA_INDEX}: {test.shape[1]} x {test.shape[0]}.")
-    out = config.THROW_4B_SNAPSHOT_DIR / time.strftime("%Y%m%d_%H%M%S")
-    out.mkdir(parents=True)   # a new folder per run: never overwrites
+    return camera
+
+
+def held_at_start(camera, bowls, body):
+    """The safety sequence around body(bus, held): screen (whole arm, table + 5 cm, the start pose against every bowl
+    place in bowls), torque on at the held pose, slow moves to the start pose, body() while the arm only holds, slow
+    return, you hold the arm, torque off, settings restored (also on errors). Shared by the snapshot and gate scripts."""
     env = make_env()
     start = dict(env.start)
     ready = {**start, GRIPPER: OPEN}
-    bowls = [b for _, b in SNAPSHOTS if b is not None]
-    records = []
-
     with serial.Serial(config.FOLLOWER_PORT, BAUDRATE, timeout=0.06, exclusive=True) as port:
         bus = ServoBus(port)
         check_ready(bus)
@@ -103,7 +105,6 @@ def main():
             print("\n".join(problems) + "\nRefused (no torque). Change how you hold it and retry.")
 
         torque_on = False
-        at_ready = False
         try:
             if not ask("Keep holding. Torque switches ON next (the arm holds where it is)."):
                 return
@@ -123,49 +124,21 @@ def main():
             go(bus, held, at_start)
             slow_motor(bus, ROLL, held[ROLL], start[ROLL], config.THROW_F3_ROLL_COUNTS_PER_S)
             slow_gripper(bus, held[GRIPPER], OPEN)
-            at_ready = True
             print("The arm now only holds the start pose (pan straight). No ball in the cup.")
 
-            for name, bowl in SNAPSHOTS:
-                where = ("NO bowl on the table" if bowl is None else
-                         f"bowl centre at x {bowl[0]:.1f} cm (out from the base's front edge), y {bowl[1]:+.1f} cm "
-                         "(+ = LEFT seen from behind), one side facing the arm")
-                try:
-                    answer = input(f">>> {name}: {where}. No ruler on the table. Hands out of the frame, then Enter "
-                                   "(or 's' + Enter to skip, 'q' + Enter to stop): ").strip().lower()
-                except (KeyboardInterrupt, EOFError):
-                    print()
-                    break
-                if answer.startswith("q"):
-                    break
-                if answer.startswith("s"):
-                    records.append({"name": name, "bowl_cm": bowl, "skipped": True})
-                    continue
-                image = camera.frame()
-                path = out / f"{name}.jpg"
-                ok, data = cv2.imencode(".jpg", image)
-                with open(path, "xb") as f:   # never overwrite
-                    f.write(data.tobytes())
-                records.append({"name": name, "bowl_cm": bowl, "file": path.name, "pose": read_pose(bus),
-                                "size": [image.shape[1], image.shape[0]], "time": time.strftime("%H:%M:%S")})
-                print(f"  saved {path}")
+            body(bus, held)
 
-            if at_ready:
-                now = read_pose(bus)
-                unrolled = {**now, ROLL: held[ROLL]}
-                home = {**unrolled, **{m: held[m] for m in (1, 2, 3, 4)}}
-                print("Take the bowl off the table.")
-                if screen([(now, unrolled, "roll back", []), (unrolled, home, "arm back to the held pose", [])]):
-                    print("The way back to the held pose is not safe: staying here.")
-                elif ask("Bowl off the table? Slow return to the held pose next."):
-                    slow_motor(bus, ROLL, now[ROLL], held[ROLL], config.THROW_F3_ROLL_COUNTS_PER_S)
-                    go(bus, unrolled, home)
+            now = read_pose(bus)
+            unrolled = {**now, ROLL: held[ROLL]}
+            home = {**unrolled, **{m: held[m] for m in (1, 2, 3, 4)}}
+            print("Take the bowl off the table.")
+            if screen([(now, unrolled, "roll back", []), (unrolled, home, "arm back to the held pose", [])]):
+                print("The way back to the held pose is not safe: staying here.")
+            elif ask("Bowl off the table? Slow return to the held pose next."):
+                slow_motor(bus, ROLL, now[ROLL], held[ROLL], config.THROW_F3_ROLL_COUNTS_PER_S)
+                go(bus, unrolled, home)
         finally:
             camera.release()
-            if records:
-                with open(out / "snapshots.json", "x") as f:
-                    json.dump({"camera_index": config.THROW_4B_CAMERA_INDEX, "start": start, "held": held,
-                               "snapshots": records}, f, indent=1)
             if torque_on:
                 ask("Finished or stopped. HOLD THE ARM: torque switches off next.")
             bus.torque(0)
@@ -173,7 +146,53 @@ def main():
             bus.sync_write(ACCELERATION, {m: data[:1] for m, data in original.items()})
             bus.sync_write(GOAL_SPEED, {m: data[5:7] for m, data in original.items()})
             bus.verify_torque(0)
-            print(f"Done. Torque off, original settings restored. Frames: {out}", flush=True)
+            print("Done. Torque off, original settings restored.", flush=True)
+
+
+def save_jpeg(path, image):
+    ok, data = cv2.imencode(".jpg", image, [cv2.IMWRITE_JPEG_QUALITY, 95])
+    with open(path, "xb") as f:   # never overwrite
+        f.write(data.tobytes())
+
+
+def main():
+    camera = open_camera()
+    out = config.THROW_4B_SNAPSHOT_DIR / time.strftime("%Y%m%d_%H%M%S")
+    out.mkdir(parents=True)   # a new folder per run: never overwrites
+    bowls = [b for _, b in SNAPSHOTS if b is not None]
+    records, meta = [], {}
+
+    def body(bus, held):
+        meta["held"] = held
+        for name, bowl in SNAPSHOTS:
+            where = ("NO bowl on the table" if bowl is None else
+                     f"bowl centre at x {bowl[0]:.1f} cm (out from the base's front edge), y {bowl[1]:+.1f} cm "
+                     "(+ = LEFT seen from behind), one side facing the arm")
+            try:
+                answer = input(f">>> {name}: {where}. No ruler on the table. Hands out of the frame, then Enter "
+                               "(or 's' + Enter to skip, 'q' + Enter to stop): ").strip().lower()
+            except (KeyboardInterrupt, EOFError):
+                print()
+                return
+            if answer.startswith("q"):
+                return
+            if answer.startswith("s"):
+                records.append({"name": name, "bowl_cm": bowl, "skipped": True})
+                continue
+            image = camera.frame()
+            save_jpeg(out / f"{name}.jpg", image)
+            records.append({"name": name, "bowl_cm": bowl, "file": f"{name}.jpg", "pose": read_pose(bus),
+                            "size": [image.shape[1], image.shape[0]], "time": time.strftime("%H:%M:%S")})
+            print(f"  saved {out / name}.jpg")
+
+    try:
+        held_at_start(camera, bowls, body)
+    finally:
+        if records:
+            with open(out / "snapshots.json", "x") as f:
+                json.dump({"camera_index": config.THROW_4B_CAMERA_INDEX, "held": meta.get("held"),
+                           "snapshots": records}, f, indent=1)
+        print(f"Frames: {out}")
 
 
 if __name__ == "__main__":
