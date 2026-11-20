@@ -2,6 +2,35 @@
 
 Prediction first, then result. Newest entry at the top.
 
+## 2026-11-21 — Step 4b vision, sim-trained frame → bowl (X, Y): good in sim, ~2.5 cm on real frames (VALIDATION)
+
+No prediction written; development runs. The G1–G8 gate frames do not exist yet (held out).
+**Setup:** renderer `sim/vision_scene.py` (MuJoCo, arm at the start pose + cup, tapered rounded bowl + rice, randomized
+camera / lights / table / clutter), 60k train + 4k val frames (unseen textures), frozen DINOv2-small + a spatial-softmax
+head (`sim/vision_model.py`), trained on Modal A10G (`experiments/throw/modal_vision.py`, ~1.4 min/epoch).
+**Real check:** the 8 framing snapshots (rough truth ±1–2 cm; the four side frames were placed on swapped sides). The
+user allowed it as VALIDATION; these frames have now steered renderer choices twice.
+| model | sim val, in band: median / p90 / max | real snapshots: median error, mean dy |
+| --- | --- | --- |
+| v1 data, 6 epochs | 0.82 / 1.51 / 2.75 cm | 2.8 cm, +2.2 cm |
+| v2 data, epoch 10 | 1.16 / 2.07 / 3.7 cm | 3.0 cm, +1.5 cm |
+| v2 data, 20 epochs | 0.91 / 1.75 / 3.7 cm | 2.5 cm, +1.1 cm |
+The empty table is judged "no bowl" every time; the cut 45 cm bowl lands outside the band. Real errors are mostly
++2–3 cm in x (too far out) and +y; the two frames on the robot's left are 0.8 / 2.0 cm, the two on its right 5.8 / 4.3
+cm with opposite dy signs (model or placement: the rough truth cannot tell).
+**Sim tail vs the gate:** even in sim, 2.5 % of in-band frames are > 2 cm (v1), so 24 gate frames all ≤ 2 cm would
+happen only ~55 % of the time with no sim-to-real gap at all. The frozen-backbone design is marginal for the 2 cm max.
+**v1 → v2 (Neon's patch-swap ablations, checked here):** hiding the sim wrist-camera mount moves the estimate +0.8–0.9 cm
+in y (verified; the real arm shows wires there). Neon's table-edge finding exposed my bug: world-body geoms are not
+re-posed after compiling, so in v1 the table never moved or turned (only its size varied). v2: table on a mocap body,
+turned ±25° about the base, 40 % edge-less, roll ±8°, mount hidden half the time, darker cup.
+**Own bugs:** (1) the first training run was killed by the OS: `np.load(...)["jpeg"]` re-reads the whole array on every
+access and I sliced it per frame (hundreds of GB); fixed, 1.7 GB. (2) The table pose bug above. (3) A camera/light pose
+bug in the first renders (poses are set in `mj_camlight`, not `mj_kinematics`), caught before any data.
+**Decision (proposed):** do not run the G1–G8 gate yet. Next: a small precise real VALIDATION set (4 new marks, ±2 mm,
+3 camera poses) to separate a constant offset (→ one-frame calibration per pose) from model/renderer error, before
+fine-tuning the backbone or more renderer work.
+
 ## 2026-11-20 — Step 4a RESULT: 10/10 in the bowl (PASS, rule ≥ 7); pan-to-aim works with the 1D policy unchanged
 
 All 10 pre-registered throws, all at their pre-registered bowl positions (the user stopped once before throw04 to clear
