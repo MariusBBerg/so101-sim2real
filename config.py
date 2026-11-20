@@ -396,3 +396,6 @@ _P1, _P2, _P3, _P4, _P5 = (33.0, 0.0), (28.0, 14.0), (32.5, -16.5), (32.5, 16.5)
 THROW_BOWL_SESSION = {"dir": DATA_DIR / "throw_bowl_4a", "policy": GPU_THROW_V7A_POLICY_DIR / "seed2.npz",
                       "bowls_cm": (_P1, _P1, _P2, _P3, _P4, _P5, _P3, _P2, _P5, _P4),
                       "forecast_sha256": "9f8d46a6b3b2ff1a9542e8735b85fcaf1c374feda2c71d22a5bcadd1282d1989", "max_misses": 3}
+# Step 4b (plans/throw.md): one C920 frame -> bowl (X, Y). Snapshots are for framing only, never training data.
+THROW_4B_CAMERA_INDEX = None         # set from experiments/throw/vision_cameras.py
+THROW_4B_SNAPSHOT_DIR = DATA_DIR / "throw_4b_snapshots"

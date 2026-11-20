@@ -25,10 +25,49 @@ Active project plan (roadmap stage 4/5 in `STRATEGY.md`). Results go in `LAB_NOT
   **Step 4a DONE (2026-11-20): 10/10 in the bowl (PASS, rule ≥ 7), pan ±25°, policy unchanged.** Sim: no
   retraining (the ball enters at 72–78°, 7.4 cm window; reachable band ~30–37 cm along the aimed line). 3/10
   touched a rim. Script `python -m experiments.throw.bowl_real`. Code: `sim/throw_bowl.py`,
-  `experiments/throw/bowl_{check,plan,real}.py`. Then Step 4b: sim-trained RGB → (X, Y), checked against a
-  red-blob + table homography (at rim height), into the same pan + throw pipeline.
+  `experiments/throw/bowl_{check,plan,real}.py`. Next: **Step 4b** (plan below): sim-trained RGB → (X, Y), gated against
+  measured tape marks, into the same pan + throw pipeline. Now at step 1 (snapshots).
 - **GPU cost levers:** shorter runs (~15M steps: v7a was at 80 % training success by 13M), 1-seed
   screening, stop runs once a verdict is settled; T4/L4 vs A10G benchmark: see LAB_NOTES.
+
+## Step 4b plan (2026-11-20, agreed with the user): the bowl's (X, Y) from one C920 frame
+
+**Goal:** replace the ruler with the camera. One frame → bowl (X, Y) → Step 4a's aim + throw, unchanged. No
+retraining of the throw policy: the bowl must lie 30–37 cm along the aimed line (refused outside). Pan may go wider
+than ±25° (±35°) if the screen passes, the bowl stays in frame and the table has room (it lacked room on the left
+in 4a).
+**Error budget:** the entry window is ±3.7 cm; 4a used part of it (3/10 rim touches with ruler placement ±0.5–1 cm).
+Vision gate: **median ≤ 1.0 cm, max ≤ 2.0 cm**.
+**Photo rule:** always at the start pose (pan 1381, wrist 2800, held by torque): the arm and base are a known rigid
+anchor in every frame, and the renderer needs only small joint jitter.
+**Data rule (STRATEGY.md §4):** no real frame is ever used for training or fitting. The step-1 snapshots are only
+looked at (field of view, framing, lighting, bowl look). The step-4 gate frames stay held out until the first
+zero-shot test.
+**No classical baseline** (user's call 2026-11-20, to save time): the ArUco marker baseline was dropped. Trade-off:
+if the model fails the gate, we cannot tell "these pixels can't give 1 cm" from "sim-to-real gap"; build it then.
+
+Steps, each a gate for the next:
+1. **Snapshots** (`experiments/throw/vision_cameras.py` finds the C920's index; `vision_snapshots.py` holds the arm
+   at the start pose and saves one frame per bowl place: empty, band edges at 0 / ±35°, and 22 / 45 cm out of band).
+   Check: all fit in frame; resolution; the camera's rough pose (ruler) → the camera-pose randomization (±15–20 cm,
+   ±15–20° around it) and the field-of-view range for the renderer.
+2. **Ground truth that beats the gate:** 8 tape marks on the table, each measured once to ~±2 mm, and a paper
+   template with a crosshair so the bowl centre lands on a mark repeatably. (Free ruler placement, ±0.5–1 cm, is as
+   large as the gate.) Marks stay valid when the camera moves.
+3. **Sim-trained model** (Neon's catches included):
+   - Renders: table + arm at the start pose (±2° jitter) **with the printed cup on the jaw** + red bowl with a
+     **beige rice plane 3.5 cm below the rim** (random yaw). Bowl places over a **wider range than the band**
+     (22–45 cm, ±45°), or the network clamps out-of-band bowls into the band and the refusal check fails.
+   - Randomized: camera pose, field of view, lighting, colours, and **aggressive table/background textures**
+     (procedural wood, clutter, shadows; MuJoCo's plain floor + black void is the main visual sim-to-real risk).
+   - Network: keep the image position (no global average pooling): spatial softmax / CoordConv on a small CNN,
+     or frozen DINOv2-small patch tokens + a small spatial head. Output (X, Y).
+4. **Torque-off vision gate (pre-registered):** the 8 marks × 3–5 camera poses (the snapshot pose + nudged ones),
+   scored against the marks. Gate as above, before any throw.
+5. **Throw session (pre-registered):** 10 throws, bowl on new marks, camera nudged between throws; photo → (X, Y) →
+   band check → aim → throw; photo and estimate logged. Rule ≥ 7/10 in.
+Open: renderer (MuJoCo's own vs a better one); DINOv2 vs a small CNN (try DINOv2 first: cheap if frozen); camera
+latency is irrelevant (one frame before the throw).
 
 ## Status and next steps (2026-11-19 evening) — superseded by the status above
 
