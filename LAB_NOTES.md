@@ -2,6 +2,19 @@
 
 Prediction first, then result. Newest entry at the top.
 
+## 2026-11-20 — Throw RL env v7a 3-seed RESULT: NO-GO (sim), settled after 2 seeds; seed 1 stopped
+
+Run `throw_v7a_20261120_172510` (seeds 1, 2). Gate under 0.125 g: **seed 0 73 %** (rerun: identical),
+**seed 2 78 %**, slope 0.76, middle 74 %, edges 80/79 %, drops 48/300, safety 1.0 %: fails a (slope) and
+e (78 < 80). With 2 of 3 failed, the rule (≥ 2 of 3) cannot be met: NO-GO is settled. Seed 1 was
+restarted from scratch by Modal at iteration 171 (no error in the log; looks like a preemption, its
+checkpoint was overwritten) and was stopped at ~iteration 60 to save cost (user's call; it could not
+change the verdict). Seed 2's gate was run alone at the gate noise to decide that quickly; its
+descriptive noise levels were not run. `policies/gpu_throw_v7a/gate.json` = seed 0's screening gate.
+**Reading:** close but not there. Both seeds aim across the whole range; the gap is mostly early
+roll-outs under 0.125 g (16–17 %) and a slope just under 0.8. Real session 2 suggested the real
+disturbance is milder than 0.125 g (0/10 roll-outs where ~2 were expected).
+
 ## 2026-11-20 — Throw RL env v7 SCREENING RESULT: the start pose was the fix; v7a goes to 3 seeds
 
 Runs `throw_v7a_20261120_162807`, `throw_v7b_20261120_162808` (1 seed each, ~49 min, A10G). Gate (v5 rule,
