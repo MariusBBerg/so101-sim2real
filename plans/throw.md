@@ -3,7 +3,29 @@
 Active project plan (roadmap stage 4/5 in `STRATEGY.md`). Results go in `LAB_NOTES.md`; code in
 `experiments/throw/`.
 
-## Status and next steps (2026-11-19 evening) — START HERE in a new session
+## Status (2026-11-20 evening) — START HERE: 1D cup throw done (descriptive), next Step 4
+
+- **Result:** policy `policies/gpu_throw_v7a/seed2.npz` (env v7a: start wrist **2800**, ball noise
+  0–0.14 g with 25 % clean episodes, zone mount rule) hit **9/10 within 3 cm** on the real arm (session 3,
+  27–39 cm, forecast frozen before; policy chosen by the sim screening rule before any of its real
+  data). By the stage's GO rule (≥ 7/10, set for session 1) it would pass; that rule was applied after
+  the fact, and the user chose not to run a formal session 4. Session 2 (v5 seed 2): 8/10. Sessions 2–3:
+  0/20 early roll-outs. Real landings within ~1.5 cm of the nominal sim. Details: LAB_NOTES 2026-11-20.
+- **Sim gate:** NO-GO (78 % under 0.125 g). The calibrated ball noise is pessimistic for these policies
+  (expects ~20 % roll-outs, real 0/20) but explains session 1's knife-edge policy (4/8): one constant
+  level fits neither. Keep it as a regularizer (it removed the knife edge), expect sim forecasts to be
+  too low, and check against the real arm early.
+- **What fixed what:** the cup + ball noise removed the early roll-outs; the start pose (level 2600 →
+  2800) restored the 27–30 cm range (a 10 cm minimum flight made it unreachable from level); milder
+  noise and a noise curriculum + entropy anneal did not help (v6, v7b).
+- **Known limits:** 28 cm lands long (sim nominal 32.0, real 33.5 / 30.5); control latency mean 17 ms
+  (max 37); only 2/8 jittered seats settle at wrist 2800 in the GPU (coarse) cup; the GPU port drifts
+  ~1 mm with batch composition in contact-rich phases (tests use 2 mm for v6).
+- **Next: Step 4** (below): rice-filled target cup + pan-to-aim, as the next formal pre-registered test.
+- **GPU cost levers:** shorter runs (~15M steps: v7a was at 80 % training success by 13M), 1-seed
+  screening, stop runs once a verdict is settled; T4/L4 vs A10G benchmark: see LAB_NOTES.
+
+## Status and next steps (2026-11-19 evening) — superseded by the status above
 
 Where we are (details: LAB_NOTES, newest entries first):
 - Bare-gripper throws failed on the real arm 3× (F3, F3b, F3c): the sim got the ball on the jaw wrong.

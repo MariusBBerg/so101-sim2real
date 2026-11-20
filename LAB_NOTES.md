@@ -2,6 +2,15 @@
 
 Prediction first, then result. Newest entry at the top.
 
+## 2026-11-20 — 1D cup throw stage closed on descriptive real results (no formal session 4)
+
+User's decision: no formal pre-registered PASS/FAIL session 4; sessions 2–3 stand as the stage's real
+result, labelled as what they are. Session 3 (v7a seed 2, 9/10) is an out-of-sample measurement: the
+policy was picked by the sim screening rule and its forecast frozen before any of its throws. Under
+the stage's GO rule (≥ 7/10 within 3 cm, set for session 1) it would pass, but that rule was applied
+after the fact. Neon argued against recalibrating the noise model first (28 throws, 4 spills all from
+one policy: too little to fit a motion-dependent model); I agreed. Next: Step 4 (plans/throw.md).
+
 ## 2026-11-20 — Real session 3 RESULT: 9/10 hits (forecast 6.7); the real arm throws like the low-noise sim
 
 | target | real (cm) | sim nominal | sim median @ 0.125 g |
