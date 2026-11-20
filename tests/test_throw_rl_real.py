@@ -130,3 +130,10 @@ def test_the_throw_loop_runs_and_writes_only_motors_2_to_4(env, monkeypatch):
     json.dumps(log)  # the session saves it as JSON
     assert {motor for motor, _ in bus.writes} <= {2, 3, 4}
     assert len(log["steps"]) == 5 and sum("goal" in s for s in log["steps"]) == 4
+
+
+def test_landing_input_asks_again_until_it_gets_x_and_y(monkeypatch):
+    answers = iter(["20", "20 0.5"])
+    monkeypatch.setattr("builtins.input", lambda _: next(answers))
+    landing, keep_going = rl_throw_real.ask_landing()
+    assert landing["x_cm"] == 20.0 and landing["y_cm"] == 0.5 and keep_going

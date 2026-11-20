@@ -41,7 +41,7 @@ import config
 from experiments.gpu.numpy_policy import NumpyPolicy
 from experiments.throw.f1_speed_real import go, read_pose
 from experiments.throw.f3_plan import screen_path
-from experiments.throw.f3_throw_real import ask_landing, slow_motor
+from experiments.throw.f3_throw_real import slow_motor
 from experiments.throw.rl_real_plan import POLICY, Controller, StepCheck, load_forecast, make_env, ruler_x
 from so101.servo_bus import (ACCELERATION, BAUDRATE, GOAL_POSITION, GOAL_SPEED, MOTORS, P_GAIN,
                              PRESENT_POSITION, VOLTAGE, ServoBus, signed, word)
@@ -53,6 +53,31 @@ ROLL, GRIPPER = 5, 6
 TORQUE_LIMIT = 48  # register, logged only
 OPEN = 3200
 REAL_DIR = config.THROW_RL_REAL_DIR / "real"
+
+
+def ask_landing():
+    """The crater, typed by you. Asks again until it gets 'x y' or 'none ...' (bug fix 2026-11-20:
+    F3's ask_landing silently stored a single number as no landing; throws 02-05 lost their y).
+    Returns (dict, keep going?)."""
+    print("Measure the crater CENTRE with the ruler:\n"
+          "  x = cm straight out from the base's front edge,\n"
+          "  y = cm sideways from the centre line, + = LEFT (seen from behind the robot).\n"
+          "Type BOTH: 'x y' (e.g. '25.5 0.5'). No crater in the flour: 'none' + a few words.")
+    while True:
+        try:
+            text = input(">>> landing: ").strip()
+        except (KeyboardInterrupt, EOFError):
+            print()
+            return {"text": None, "x_cm": None, "y_cm": None}, False
+        if text.lower().startswith("none"):
+            return {"text": text, "x_cm": None, "y_cm": None}, True
+        parts = text.replace(",", " ").split()
+        try:
+            if len(parts) != 2:
+                raise ValueError
+            return {"text": text, "x_cm": float(parts[0]), "y_cm": float(parts[1])}, True
+        except ValueError:
+            print("  Need two numbers 'x y', or 'none ...'. Try again.")
 
 
 def write_gripper(bus, count):
@@ -166,8 +191,9 @@ def score(throws):
     hits = misses = 0
     for log in throws:
         landing, target = log["meta"]["landing"], log["meta"]["target_cm"]
-        hit = (landing["x_cm"] is not None and log["stop"] is None
-               and math.hypot(landing["x_cm"] - target, landing["y_cm"]) <= config.THROW_RL_REAL_HIT_CM)
+        x, y = config.THROW_RL_REAL_LANDING_FIX.get(log["meta"]["name"], (landing["x_cm"], landing["y_cm"]))
+        hit = (x is not None and log["stop"] is None
+               and math.hypot(x - target, y) <= config.THROW_RL_REAL_HIT_CM)
         hits, misses = hits + hit, misses + (not hit)
     return hits, misses
 

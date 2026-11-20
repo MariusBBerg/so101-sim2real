@@ -324,3 +324,8 @@ THROW_RL_REAL_SETTLE_S = 1.0         # ball still in the cup, hands away, before
 THROW_RL_REAL_LOG_AFTER_S = 1.0      # logging after the last policy step (holds the last goals)
 THROW_RL_REAL_HIT_CM = 3.0           # decision rule: landing within this of the target = hit
 THROW_RL_REAL_MAX_MISSES = 3         # 4th miss settles FAIL (needs >= 7/10 hits): stop the session
+# Session 1 bug: for throws 02-05 only x was typed (logged as no landing). x from the typed text,
+# y from the user's recollection the same day ("all were pretty straight"): 0. Raw logs unchanged.
+# 05 hit the tray's near wall; 02 and 03 landed just inside it and rolled.
+THROW_RL_REAL_LANDING_FIX = {"throw02": (20.0, 0.0), "throw03": (21.0, 0.0),
+                             "throw04": (37.0, 0.0), "throw05": (19.0, 0.0)}

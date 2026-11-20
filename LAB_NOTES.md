@@ -2,6 +2,57 @@
 
 Prediction first, then result. Newest entry at the top.
 
+## 2026-11-20 — Throw RL on the real arm: RESULT FAIL (4 hits / 8 throws), cause = the ball rolls out early
+
+**Throws 06–07 (same session setup, filmed in phone slow motion):** 06 (38 cm) landed 37.1, +0.2 (hit);
+07 (28 cm) landed 23.0, 0 (miss, 5 cm short). 4th miss: **FAIL** by the pre-registered rule
+(entry below). Throws 08–09 not run (stop rule).
+
+**Why (video + sim, after the data; Neon-informed):** Gemini 4 Neon compared the two clips (the user ran
+the prompt in the Antigravity app; the CLI call timed out). Its account matches my own 10 fps frame
+crops to ~0.1 s. 06: the ball stays seated through the wind-up dip and leaves late over the tip-side
+rim, launch ~level. 07: it spills over the tip-side rim right out of the dip, while the cup still
+points steeply down; it launches ~25–35° downward at about half the speed. No contact with the ties,
+the moving jaw or cables seen in either clip. Not visible: the exact seat, sub-mm flex, spin.
+Sim check (replays of the real goals; felt gravity = g − acceleration of the seat point, angle from
+the bowl axis): the cup pitches past its 50° lip slope from ~300 ms; the arm's acceleration holds
+the ball in with only 6–9° of margin (300–400 ms), and in 07's replay the tilt touches 50.7° at
+400 ms. The release itself is the felt gravity passing 50°. So the learned throw is a knife edge
+even in the sim. Real jolts (30 Hz goal steps), vibration, seat and friction tip it over early about
+half the time. The stress test missed it (smooth one-at-a-time perturbations, no jolts).
+Lesson: the policy (and the gate) never had to keep a margin against rolling out. Next: a deeper cup
+or steeper lip, and/or a margin or jolt randomization in training (user's choice).
+
+### Session 1 detail (throws 00–05)
+
+| throw | target cm | real landing (typed) | sim replay of the real goals | error |
+| --- | --- | --- | --- | --- |
+| 00 | 33 | 34.4, −0.4 | 33.9, −0.4 | 1.5 hit |
+| 01 | 28 | 29.0, 0.0 | 28.8, −0.5 | 1.0 hit |
+| 02 | 38 | 20 (no y) | 38.6, −0.4 | 18 miss |
+| 03 | 31 | 21 (no y) | 31.8, −0.4 | 10 miss |
+| 04 | 35 | 37 (no y) | 35.7, −0.4 | x 2.0; hit only if \|y\| ≤ 2.2 cm |
+| 05 | 33 | 19 (no y) | 33.8, −0.4 | 14 miss |
+
+**My bug:** for throws 02–05 only x was typed. The F3 `ask_landing` the script reused stored a single
+number as "no landing", without a warning, and the script counted those as misses. After throw 05
+it reported 4 misses and stopped ("rule settled"). That stop was wrong: there are 3 certain misses,
+and throw 04 is open. Fixed: the script asks again until it gets `x y` or `none …` (test added).
+Raw logs not edited. Afterwards the user gave y for 02–05 from memory ("all were pretty straight", y = 0) and the landings: 05 hit the tray's near wall, 02 and 03 landed just inside it and rolled. So 04 counts as a hit (`config.THROW_RL_REAL_LANDING_FIX`, recollection, not measured): **3 hits, 3 misses**. Throws 06–09 run as pre-registered, unchanged, filmed in phone slow motion (filming does not change the setup).
+
+**Arm vs ball (diagnostic, after the data):** the CPU fine-cup sim, replaying each throw's real
+written goals open loop, lands all six within 0.8 cm of target. The real joints follow that replay
+alike in hits and misses (steps 12–22, motors 2–4: mean real−sim −13…−28 / +29…+40 / ~0 counts in
+all six). Throws 00 and 05 (both 33 cm) had near-identical arm motion and landed at 34.4 vs 19 cm.
+So the policy, the observation and the servo model behave as in sim. **The misses come from the ball
+leaving the cup differently** (bimodal; not a trend: hit, hit, miss, miss, hit, miss). Candidates,
+untested: the seat (where the ball rests), a snag on the layer lines or a zip-tie head/tail, cup
+flex/rotation on the ties, the ball touching the open moving jaw. The short landings (19–21 cm)
+sit at the tray's near wall (19 cm): they may be wall or handle hits, not free landings.
+Read → write latency measured: mean 11 ms, max 20 ms (estimate was ~12).
+PRESENT_SPEED peaks 2350–2550 counts/s (the ceiling question stays open; the arm tracked the sim
+anyway).
+
 ## 2026-11-20 — Throw RL on the real arm: PRE-REGISTRATION (rule confirmed by the user before the session)
 
 **Question:** does the GPU-trained cup policy, trained in sim only, throw the real ball to the
