@@ -2,6 +2,27 @@
 
 Prediction first, then result. Newest entry at the top.
 
+## 2026-11-20 — Throw RL env v6 RESULT: NO-GO (sim), 0/3; milder noise did not restore aiming
+
+Run `throw_v6_20261120_144429` (`wynzieu`, A10G), cold start (cold check 0.019 %, record only), 3 × 30M,
+fallback not needed (73 % throws at 5.4M, ahead of v5). Policies and `gate.json`: `policies/gpu_throw_v6/`.
+
+| | within 3 cm @ 0.125 g | slope | drops @ 0.125 g | no noise: within 3 cm / slope |
+| --- | --- | --- | --- | --- |
+| v5 seed 2 | 65 % | 0.60 | 16 % | 53 % / 0.61 |
+| v6 seeds 0/1/2 | 36–37 % | 0.18–0.21 | 32–34 % | 48–50 % / 0.15–0.20 |
+
+Per target (gate, all v6 seeds alike): 27–29 cm 2/45, 29–35 cm ~60–70 %, 37–39 cm 0/57.
+The three seeds are different networks (first-layer weights uncorrelated) yet converge to the same
+throw (~31–34 cm, target-blind): a strong attractor, not a seeding bug.
+**Reading:** the hypothesis behind Option B (noise up to 0.2 g made PPO trade aiming for robustness;
+Neon) is refuted: with milder noise the slope stays ~0.2, even evaluated without noise. Robustness at
+0.125 g got worse (the gate noise sits at the top of the 0–0.14 g training range). Exploration std
+stays ~0.6 on two actions in v5/v6 (B2: 0.15–0.4). What differs from B2 (slope 0.97) is the level
+start and training noise as such. Next (free, CPU): a reach sweep from the level start — can simple
+throws from wrist 2600 cover 27–39 cm at all? No → the start pose limits range; yes → training
+(exploration) is the issue.
+
 ## 2026-11-20 — Throw RL env v6 PRE-REGISTRATION (Option B): milder training noise, fixed mount rule
 
 **Why:** real session 2 matched the noise model (8/10, forecast 6.2) and saw no early roll-outs (0/10,
