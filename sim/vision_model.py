@@ -71,7 +71,14 @@ class Estimator:
         self.device = device or ("mps" if torch.backends.mps.is_available() else "cpu")
         self.backbone = load_backbone(self.device)
         self.head = Head().to(self.device)
-        self.head.load_state_dict(torch.load(head_path, map_location=self.device)["head"])
+        checkpoint = torch.load(head_path, map_location=self.device)
+        self.head.load_state_dict(checkpoint["head"])
+        tail = checkpoint.get("backbone_tail", {})          # v3 on: the fine-tuned last blocks of DINOv2
+        if tail:
+            missing = set(tail) - set(self.backbone.state_dict())
+            if missing:
+                raise ValueError(f"Checkpoint backbone keys not in DINOv2: {sorted(missing)[:3]}")
+            self.backbone.load_state_dict(tail, strict=False)
         self.head.eval()
 
     @torch.no_grad()

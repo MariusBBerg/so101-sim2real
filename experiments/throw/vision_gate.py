@@ -25,19 +25,21 @@ GATE = config.THROW_4B_GATE
 HEAD = config.POLICY_DIR / "vision_4b" / "head.pt"
 
 
-def check_frozen():
-    if GATE["head_sha256"] is None:
+def check_frozen(spec=GATE):
+    if spec["head_sha256"] == "any":           # the validation set: any model may be scored
+        return
+    if spec["head_sha256"] is None:
         raise SystemExit("The gate's model is not frozen yet (config.THROW_4B_GATE['head_sha256']).")
-    if hashlib.sha256(HEAD.read_bytes()).hexdigest() != GATE["head_sha256"]:
+    if hashlib.sha256(HEAD.read_bytes()).hexdigest() != spec["head_sha256"]:
         raise SystemExit(f"{HEAD} is not the pre-registered model (sha256 differs).")
 
 
-def shots():
+def shots(spec=GATE):
     """The pre-registered frames in order: (pose, name, mark (x, y) cm or None)."""
     out = []
-    for pose, _ in GATE["poses"]:
+    for pose, _ in spec["poses"]:
         out.append((pose, "empty", None))
-        out += [(pose, mark, config.THROW_4B_MARKS_CM[mark]) for mark in GATE["orders"][pose]]
+        out += [(pose, mark, spec["marks"][mark]) for mark in spec["orders"][pose]]
     return out
 
 
@@ -60,16 +62,16 @@ def live_view(camera, title):
         cv2.waitKey(1)
 
 
-def main():
-    check_frozen()
-    GATE["dir"].mkdir(parents=True, exist_ok=True)
-    todo = [s for s in shots() if not (GATE["dir"] / f"{s[0]}_{s[1]}.jpg").exists()]
-    print(f"Gate frames: {len(shots()) - len(todo)} of {len(shots())} exist; {len(todo)} to take.")
+def main(spec=GATE):
+    check_frozen(spec)
+    spec["dir"].mkdir(parents=True, exist_ok=True)
+    todo = [s for s in shots(spec) if not (spec["dir"] / f"{s[0]}_{s[1]}.jpg").exists()]
+    print(f"Frames in {spec['dir'].name}: {len(shots(spec)) - len(todo)} of {len(shots(spec))} exist; {len(todo)} to take.")
     if not todo:
         return
     camera = open_camera()
-    descriptions = dict(GATE["poses"])
-    marks = list(config.THROW_4B_MARKS_CM.values())
+    descriptions = dict(spec["poses"])
+    marks = list(spec["marks"].values())
 
     def body(bus, held):
         pose_done = None
@@ -97,11 +99,11 @@ def main():
             if answer.startswith("q"):
                 return
             image = camera.frame()
-            stem = GATE["dir"] / f"{pose}_{name}"
+            stem = spec["dir"] / f"{pose}_{name}"
             save_jpeg(stem.with_suffix(".jpg"), image)
             with open(stem.with_suffix(".json"), "x") as f:
                 json.dump({"pose": pose, "mark": name, "bowl_cm": mark, "camera_note": note, "arm": read_pose(bus),
-                           "size": [image.shape[1], image.shape[0]], "head_sha256": GATE["head_sha256"],
+                           "size": [image.shape[1], image.shape[0]], "head_sha256": spec["head_sha256"],
                            "time": time.strftime("%Y-%m-%d %H:%M:%S")}, f, indent=1)
             print(f"  saved {stem.name}.jpg")
 

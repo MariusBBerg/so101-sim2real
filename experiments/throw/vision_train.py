@@ -4,6 +4,8 @@ Data: outputs/vision_data/{train,val} (experiments/throw/vision_data.py). Valida
 Augmentation (on the GPU, per batch): exposure / contrast / gamma, per-channel white balance, blown highlights,
 blur, sensor noise. The renders stay pinhole; the C920's mild distortion is not modelled (noted, plans/throw.md).
 Loss: smooth L1 on (X, Y) (normalized) for frames with a visible bowl + BCE on "visible".
+v3 (2026-11-21): the last FINETUNE_BLOCKS DINOv2 blocks + its final norm are trained too (LR_BACKBONE), and random
+patches / wire-like lines are drawn over the robot's area (the real arm has wires, tape, a different camera mount).
 Output: policies/vision_4b/head.pt (head weights + metrics), and the validation errors in cm.
 Run: .venv/bin/python -m experiments.throw.vision_train
 """
@@ -24,6 +26,9 @@ OUT = config.POLICY_DIR / "vision_4b"
 EPOCHS = 20
 BATCH = 64
 LR = 1e-3
+LR_BACKBONE = 2e-5
+FINETUNE_BLOCKS = 4       # 0 = frozen backbone (runs v1, v2)
+PATCH_P = 0.7             # share of training frames with patches / lines over the robot's area
 SEED = 0
 
 
@@ -69,7 +74,31 @@ def augment(x, gen):
         k = (k[:, None] * k[None, :] / 256).expand(3, 1, 5, 5).contiguous()
         x[blur] = F.conv2d(F.pad(x[blur], (2, 2, 2, 2), mode="replicate"), k, groups=3)
     x = x + torch.randn(x.shape, device=x.device, generator=gen) * r(0.0, 0.04, 1, 1, 1)
-    return x.clamp(0, 1)
+    return robot_patches(x.clamp(0, 1), gen)
+
+
+def robot_patches(x, gen):
+    """v3: random small rectangles and thin lines in the upper-middle of the frame (where the robot stands, given the
+    photo rule): the head must anchor on the rigid base / cup shape, not on clean CAD pixels."""
+    b, _, h, w = x.shape
+    u = lambda: float(torch.rand(1, generator=gen, device=x.device))   # noqa: E731
+    for i in range(b):
+        if u() > PATCH_P:
+            continue
+        for _ in range(1 + int(u() * 4)):
+            colour = torch.rand(3, 1, 1, generator=gen, device=x.device)
+            cx, cy = int(w * (0.3 + 0.4 * u())), int(h * 0.45 * u())
+            if u() < 0.5:                                            # a patch (tape, a sticker, a shadow)
+                pw, ph = int(4 + 26 * u()), int(4 + 26 * u())
+                x[i, :, max(cy - ph // 2, 0):cy + ph // 2, max(cx - pw // 2, 0):cx + pw // 2] = colour
+            else:                                                    # a wire: a thin line
+                length, angle, thick = 20 + 80 * u(), 3.1416 * u(), 1 + int(2 * u())
+                for t in range(int(length)):
+                    px = int(cx + (t - length / 2) * np.cos(angle))
+                    py = int(cy + (t - length / 2) * np.sin(angle))
+                    if 0 <= px < w - thick and 0 <= py < h - thick:
+                        x[i, :, py:py + thick, px:px + thick] = colour
+    return x
 
 
 def forward(head, backbone, images, device, gen=None):
@@ -79,9 +108,18 @@ def forward(head, backbone, images, device, gen=None):
         x = augment(x, gen)
     mean = torch.tensor([0.485, 0.456, 0.406], device=device).view(1, 3, 1, 1)
     std = torch.tensor([0.229, 0.224, 0.225], device=device).view(1, 3, 1, 1)
-    with torch.no_grad(), torch.autocast("cuda", dtype=torch.bfloat16, enabled=(device == "cuda")):
+    train_backbone = gen is not None and FINETUNE_BLOCKS > 0
+    with torch.set_grad_enabled(train_backbone), torch.autocast("cuda", dtype=torch.bfloat16,
+                                                                  enabled=(device == "cuda")):
         tokens = backbone.forward_features((x - mean) / std)["x_norm_patchtokens"]
     return head(tokens.float())
+
+
+def tail_names(backbone):
+    """Names of the fine-tuned backbone parameters: the last FINETUNE_BLOCKS blocks and the final norm."""
+    n = len(backbone.blocks)
+    keep = tuple(f"blocks.{i}." for i in range(n - FINETUNE_BLOCKS, n)) + ("norm.",)
+    return [k for k, _ in backbone.named_parameters() if FINETUNE_BLOCKS > 0 and k.startswith(keep)]
 
 
 def loss_fn(out, target, visible):
@@ -130,9 +168,18 @@ def main(data_dir=DATA, out_dir=OUT, workers=0, on_epoch=None):
                                                generator=torch.Generator().manual_seed(SEED), **loader_args)
     val_loader = torch.utils.data.DataLoader(Frames(*val[:2]), shuffle=False, **loader_args)
     backbone = load_backbone(device)
+    tail = tail_names(backbone)
+    tail_params = [p for k, p in backbone.named_parameters() if k in tail]
+    for p_ in tail_params:
+        p_.requires_grad_(True)
     head = Head().to(device)
-    opt = torch.optim.AdamW(head.parameters(), lr=LR, weight_decay=1e-4)
-    sched = torch.optim.lr_scheduler.OneCycleLR(opt, max_lr=LR, total_steps=EPOCHS * len(train_loader), pct_start=0.05)
+    groups = [{"params": head.parameters(), "lr": LR}]
+    if tail_params:
+        groups.append({"params": tail_params, "lr": LR_BACKBONE})
+    opt = torch.optim.AdamW(groups, weight_decay=1e-4)
+    sched = torch.optim.lr_scheduler.OneCycleLR(opt, max_lr=[g["lr"] for g in groups],
+                                                total_steps=EPOCHS * len(train_loader), pct_start=0.05)
+    print(f"fine-tuned backbone tensors: {len(tail)}", flush=True)
     out_dir.mkdir(parents=True, exist_ok=True)
     history = []
     t0 = time.time()
@@ -151,7 +198,9 @@ def main(data_dir=DATA, out_dir=OUT, workers=0, on_epoch=None):
         metrics.update(epoch=epoch, train_loss=float(np.mean(losses)), minutes=(time.time() - t0) / 60)
         history.append(metrics)
         print(json.dumps({k: round(v, 3) if isinstance(v, float) else v for k, v in metrics.items()}), flush=True)
-        torch.save({"head": head.state_dict(), "history": history, "epochs": EPOCHS}, out_dir / "head.pt")
+        state = backbone.state_dict()
+        torch.save({"head": head.state_dict(), "backbone_tail": {k: state[k] for k in tail}, "history": history,
+                    "epochs": EPOCHS, "finetune_blocks": FINETUNE_BLOCKS}, out_dir / "head.pt")
         if on_epoch is not None:
             on_epoch()
     print("saved", out_dir / "head.pt", flush=True)

@@ -45,7 +45,10 @@ def main():
                "g7_refused": f"{sum(g7)}/{len(g7)}",
                "g8_refused": f"{sum(r['refused'] for r in rows if r['mark'] == 'G8')}/4",
                "empty_judged_no_bowl": f"{sum(r['p_visible'] < 0.5 for r in rows if r['mark'] == 'empty')}/4"}
-    verdict["PASS"] = bool(verdict["band_median_cm"] <= 1.0 and verdict["band_max_cm"] <= 2.0 and all(g7))
+    verdict["band_within_2cm"] = f"{int((band <= 2.0).sum())}/{len(band)}"
+    # Rule revised 2026-11-21, before any gate frame (config.THROW_4B_GATE).
+    verdict["PASS"] = bool(verdict["band_median_cm"] <= 1.0 and (band <= 2.0).sum() >= 22
+                           and verdict["band_max_cm"] <= 2.5 and all(g7))
     for pose, _ in GATE["poses"]:
         e = [r["error_cm"] for r in rows if r["pose"] == pose and r["mark"] in ("G1", "G2", "G3", "G4", "G5", "G6")]
         verdict[f"{pose}_median_cm"] = float(np.median(e))

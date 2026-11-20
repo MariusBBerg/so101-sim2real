@@ -413,11 +413,14 @@ THROW_4B_MARKS_CM = {"G1": (31.0, 0.0), "G2": (36.0, 0.0), "G3": (26.5, 17.0), "
                      "G5": (33.0, 9.5), "G6": (31.0, -9.0), "G7": (23.5, -9.5), "G8": (36.5, 14.0)}
 # Step 4b torque-off vision GATE (pre-registered in LAB_NOTES before any gate frame): the frozen head (sha256, set
 # when training ends, before capture) on the 8 tape marks x 4 camera poses + 1 empty frame per pose. Arm held at the
-# start pose. Rule: G1-G6 (in band, 24 frames): median error <= 1.0 cm AND max <= 2.0 cm (a frame judged "no bowl"
-# counts as a miss); G7 must be refused (outside the band, or "no bowl") in all 4 poses. G8 and the empty frames:
-# descriptive. Estimates are computed only after all frames exist (vision_gate_score.py).
+# start pose. Rule (revised 2026-11-21, before any gate frame; the first version needed 24/24 <= 2.0 cm, which even a
+# 0.8 cm-median sim model meets only ~55 % of the time): G1-G6 (in band, 24 frames): median error <= 1.0 cm AND at
+# least 22/24 <= 2.0 cm AND max <= 2.5 cm (2.5 cm + a typical +1 cm real throw stays inside the +-3.7 cm entry window;
+# a frame judged "no bowl" counts as a miss); G7 must be refused (outside the band, or "no bowl") in all 4 poses.
+# G8 and the empty frames: descriptive. Estimates are computed only after all frames exist (vision_gate_score.py).
 THROW_4B_GATE = {
     "dir": DATA_DIR / "throw_4b_gate",
+    "marks": THROW_4B_MARKS_CM,
     "head_sha256": None,
     "poses": (("P1", "NOMINAL: the camera where it was for the snapshots (59 cm out, 50 cm up, centred)."),
               ("P2", "SIDE: move the camera ~10 cm to the robot's RIGHT (the image's left side) and turn it back "
@@ -428,4 +431,16 @@ THROW_4B_GATE = {
                "P2": ("G5", "G8", "G2", "G7", "G4", "G1", "G6", "G3"),
                "P3": ("G3", "G6", "G1", "G4", "G7", "G2", "G8", "G5"),
                "P4": ("G7", "G4", "G6", "G2", "G3", "G8", "G5", "G1")},
+}
+# Step 4b real VALIDATION set (2026-11-21): precise marks and frames we MAY iterate on (unlike the gate). Marks in the
+# band, as far from the G marks as the band allows (5-6 cm); camera poses differ from the gate's P2-P4.
+THROW_4B_VALIDATION = {
+    "dir": DATA_DIR / "throw_4b_validation",
+    "marks": {"V1": (30.0, 22.0), "V2": (33.5, -14.5), "V3": (36.0, -5.5), "V4": (25.0, -18.5)},
+    "head_sha256": "any",      # validation: any model may be scored
+    "poses": (("VP1", "NOMINAL: the camera where it was for the snapshots (59 cm out, 50 cm up, centred)."),
+              ("VP2", "LEFT: move the camera ~10 cm to the robot's LEFT (the image's right side) and turn it back "
+                      "toward the robot so the base stays near the top centre."),
+              ("VP3", "LOWER: lower the camera ~6 cm and tilt it up a little, so the base and all marks are in view.")),
+    "orders": {"VP1": ("V1", "V2", "V3", "V4"), "VP2": ("V3", "V1", "V4", "V2"), "VP3": ("V2", "V4", "V1", "V3")},
 }
