@@ -352,3 +352,9 @@ THROW_RL_REAL_SESSIONS = {
 }
 THROW_RL_REAL_SESSION = 2
 THROW_RL_REAL_PREDICT_EPISODES = 40   # session 2 forecast: noisy sim episodes per target (0.125 g)
+# Env v6 (Option B, after real session 2: 8/10, no roll-outs, misses = 28 cm too long): milder training
+# noise (0-0.14 g) with 25 % clean episodes, and the in-cup mount margin by distance ("zone") so a
+# one-tick bounce inside the bowl is no near_mount. Start and gate noise as v5.
+THROW_RL_BALL_NOISE_TRAIN_V6 = {"tilt_deg": 5.0, "push_g": (0.0, 0.14), "push_ms": 20, "clean_share": 0.25}
+THROW_RL_MOUNT_RULE_V6 = "zone"
+GPU_THROW_V6_POLICY_DIR = POLICY_DIR / "gpu_throw_v6"

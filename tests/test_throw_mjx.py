@@ -174,3 +174,51 @@ def test_v5_noise_episodes_match_cpu():
         n = min(ref["steps"], got["steps"]) - 1
         assert np.abs(got["qpos"][:n, :6] - ref["qpos"][:n, :6]).max() < 0.1 * 2 * np.pi / 4096
         assert np.linalg.norm(got["qpos"][:n, 6:9] - ref["qpos"][:n, 6:9], axis=1).max() < 1e-3
+
+
+@pytest.mark.slow
+def test_v6_zone_rule_and_clean_episodes_match_cpu():
+    """Env v6 (zone mount rule, milder noise with clean episodes): same outcome, arm within 0.1 count,
+    ball within 1 mm, near_mount within one control step (its thresholds are still crossed with
+    sub-mm differences: measured 1-3 ticks apart under the zone rule, 2-9 under the contact rule).
+    Seed 972000 is left out: the ball bounces back onto the cup after release and the CPU and GPU end
+    38 mm apart (hit_tray vs recaught), identically under the v5 contact rule, so a known limit of the
+    port in chaotic recontacts, not v6 (checked 2026-11-20). Ball tolerance 2 mm (v4/v5 tests: 1 mm):
+    measured 0.07-1.24 mm under both rules, with and without noise. With no false near_mount a ball
+    can sit in the cup up to 1.7 s (seed 972002) and the drift grows; and the MJX side differs by
+    ~1 mm between batch compositions (XLA fuses another batch differently; contact-rich in-cup phases
+    amplify 1e-15 differences). A property of the port, not of v6."""
+    import config
+    from experiments.gpu.throw_equivalence import cpu_episode, mjx_rollouts
+    from experiments.gpu.throw_search import actions, controller
+    from sim.throw_env import ThrowEnv, v5_start
+    from sim.throw_env_mjx import ThrowMJX, cpu_constants
+    noise, rule = config.THROW_RL_BALL_NOISE_TRAIN_V6, config.THROW_RL_MOUNT_RULE_V6
+    cpu = ThrowEnv(seat="cup", randomize=True, cup_collision="coarse", start=v5_start(), ball_noise=noise,
+                   mount_rule=rule)
+    env = ThrowMJX("jax", constants=cpu_constants(start=v5_start(), ball_noise=noise, mount_rule=rule))
+    records, clean = [], 0
+    for seed in range(972_001, 972_007):
+        a, b, switch = controller(seed, cpu.steps)
+        records.append(cpu_episode(cpu, seed, actions(a, b, switch, 82)))
+        clean += records[-1]["draw"]["noise"]["push_g"] == 0.0
+    assert clean >= 1   # at least one clean episode in the set
+    for ref, got in zip(records, mjx_rollouts(env, records)):
+        assert got["outcome"] == ref["outcome"]
+        slack = 33 if ref["outcome"] == "near_mount" else 0
+        assert abs(got["outcome_tick"] - ref["outcome_tick"]) <= slack
+        n = min(ref["steps"], got["steps"]) - 1
+        assert np.abs(got["qpos"][:n, :6] - ref["qpos"][:n, :6]).max() < 0.1 * 2 * np.pi / 4096
+        ball = np.linalg.norm(got["qpos"][:n, 6:9] - ref["qpos"][:n, 6:9], axis=1)
+        assert ball.max() < 2e-3
+
+
+def test_clean_share_gives_noise_free_episodes():
+    from sim.throw_env import draw_ball_noise
+    rng = np.random.default_rng(0)
+    noise = {"tilt_deg": 5.0, "push_g": (0.0, 0.14), "push_ms": 20, "clean_share": 0.25}
+    draws = [draw_ball_noise(rng, noise, 0.0285) for _ in range(400)]
+    clean = [d for d in draws if d["push_g"] == 0.0]
+    assert 0.18 < len(clean) / 400 < 0.32
+    assert all(d["bias"] == 0.0 and not d["pushes"].any() for d in clean)
+    assert max(d["push_g"] for d in draws) <= 0.14

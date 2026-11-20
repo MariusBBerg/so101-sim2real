@@ -8,8 +8,10 @@ Pre-registered in LAB_NOTES "Throw RL env v5 PRE-REGISTRATION". Criteria (a)-(d)
 GO (sim) if >= 2 of 3 seeds pass (a)-(e). Descriptive only: the same episodes without noise and at
 the strongest training noise (0.2 g).
 
-Run:  .venv/bin/python -m experiments.gpu.eval_throw_v5 [seeds]
+Run:  .venv/bin/python -m experiments.gpu.eval_throw_v5 [seeds] [v6]
 Policies: config.GPU_THROW_V5_POLICY_DIR/seed<N>.npz. Results: gate.json there.
+Env v6 (last argument "v6"): the same gate, criteria and calibrated noise, on
+config.GPU_THROW_V6_POLICY_DIR, with the fixed in-cup mount margin (mount_rule "zone").
 """
 
 import json
@@ -21,6 +23,8 @@ import config
 from experiments.gpu.eval_throw_cpu import WORKERS, criteria, gate_episodes
 
 warnings.filterwarnings("ignore", message=".*coplanar face.*")
+VERSIONS = {"v5": (config.GPU_THROW_V5_POLICY_DIR, "contact"),
+            "v6": (config.GPU_THROW_V6_POLICY_DIR, config.THROW_RL_MOUNT_RULE_V6)}
 NOISE = {"gate": config.THROW_RL_BALL_NOISE,
          "none": None,
          "strong": {**config.THROW_RL_BALL_NOISE, "push_g": 0.2}}
@@ -30,9 +34,10 @@ def _run(args):
     import numpy as np
     from experiments.gpu.numpy_policy import NumpyPolicy
     from sim.throw_env import ThrowEnv, v5_start
-    path, noise, episodes = args
+    path, noise, rule, episodes = args
     policy = NumpyPolicy(path)
-    env = ThrowEnv(seat="cup", randomize=True, cup_collision="fine", start=v5_start(), ball_noise=NOISE[noise])
+    env = ThrowEnv(seat="cup", randomize=True, cup_collision="fine", start=v5_start(), ball_noise=NOISE[noise],
+                   mount_rule=rule)
     rows = []
     for seed, target in episodes:
         obs, _ = env.reset(seed=seed, options={"target_x": target})
@@ -46,9 +51,9 @@ def _run(args):
     return rows
 
 
-def evaluate(path, noise):
+def evaluate(path, noise, rule="contact"):
     episodes = gate_episodes()
-    parts = [(str(path), noise, episodes[i::WORKERS]) for i in range(WORKERS)]
+    parts = [(str(path), noise, rule, episodes[i::WORKERS]) for i in range(WORKERS)]
     with mp.Pool(WORKERS) as pool:
         rows = sorted((r for part in pool.map(_run, parts) for r in part), key=lambda r: r["seed"])
     c = criteria(rows)
@@ -57,22 +62,25 @@ def evaluate(path, noise):
     return rows, c
 
 
-def main(seeds=config.GPU_THROW_SEEDS):
+def main(seeds=config.GPU_THROW_SEEDS, version="v5"):
+    policy_dir, rule = VERSIONS[version]
     results = {}
     for seed in seeds:
-        path = config.GPU_THROW_V5_POLICY_DIR / f"seed{seed}.npz"
+        path = policy_dir / f"seed{seed}.npz"
         results[seed] = {}
         for noise in NOISE:
-            rows, c = evaluate(path, noise)
+            rows, c = evaluate(path, noise, rule)
             results[seed][noise] = {"criteria": c, "episodes": rows}
             print(seed, noise, json.dumps({k: v for k, v in c.items() if k != "bins"}, default=float), flush=True)
     passed = sum(results[s]["gate"]["criteria"]["pass"] for s in seeds)
     verdict = {"seeds_passing": passed, "GO": passed >= 2}
     print(verdict)
-    out = config.GPU_THROW_V5_POLICY_DIR / "gate.json"
+    out = policy_dir / "gate.json"
     out.write_text(json.dumps({"verdict": verdict, **{str(k): v for k, v in results.items()}}, indent=1, default=float))
     print(f"Wrote {out}")
 
 
 if __name__ == "__main__":
-    main(tuple(int(s) for s in sys.argv[1].split(",")) if len(sys.argv) > 1 else config.GPU_THROW_SEEDS)
+    args = sys.argv[1:]
+    version = args.pop() if args and args[-1] in VERSIONS else "v5"
+    main(tuple(int(s) for s in args[0].split(",")) if args else config.GPU_THROW_SEEDS, version)

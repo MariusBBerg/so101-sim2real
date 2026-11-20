@@ -2,6 +2,34 @@
 
 Prediction first, then result. Newest entry at the top.
 
+## 2026-11-20 — Throw RL env v6 PRE-REGISTRATION (Option B): milder training noise, fixed mount rule
+
+**Why:** real session 2 matched the noise model (8/10, forecast 6.2) and saw no early roll-outs (0/10,
+~2 expected at 0.125 g), so the real disturbance is at most about the calibrated level. v5's
+remaining flaws are in the sim: seeds 0/1 stopped aiming and seed 2 throws too long at 28 cm,
+plausibly because training noise up to 0.2 g made robustness cost accuracy (Neon's hypothesis,
+untested). Same cup, same start (wrist 2600). Neon reviewed the plan.
+**Env v6** (opt-in options; v4/v5 unchanged and still tested):
+- Training noise: tilt ±5°, push 0–0.14 g, 20 ms; **25 % clean episodes** (no tilt, no pushes).
+- **Mount rule "zone":** the 10 mm in-cup mount margin applies while the ball is not released and
+  within 15 mm of its rest, contact or not (v4/v5 also needed cup contact on that tick: a one-tick
+  bounce in the bowl gave a false near_mount, gate episode 70004). Only the margin changes; the
+  launch bookkeeping still uses contact. In replays the false alarms move from tick 324/755 to 387/1685.
+- CPU/GPU equivalence (`tests/test_throw_mjx.py` v6): same outcomes, near_mount ticks within one
+  control step, ball within 2 mm (v4/v5 tests: 1 mm). Found while testing: the GPU side differs
+  by ~1 mm between batch compositions in contact-rich in-cup phases (XLA fuses another batch
+  differently), and with no false near_mount a ball can sit in the cup 1.7 s, so drift grows.
+  One dev seed (972000) left out: after release the ball bounces back onto the cup and the two end
+  38 mm apart (hit_tray vs recaught), identically under the v5 rule: a limit of the port in
+  chaotic recontacts, not v6.
+**Training:** as v5 (`modal_throw.py train --constants-file gpu_throw_constants_v6.pkl`, 3 seeds ×
+30M, cold start). A cold check runs first for the record only; v5 showed a cold start works from
+0.047 %. Fallback as v5: no throws by ~5M steps → stop, warm start from v5 seed 2 (reported).
+**Gate (unchanged from v5):** `experiments/gpu/eval_throw_v5.py v6`: CPU, fine cup, v5 start, calibrated
+noise 0.125 g, 300 fixed targets, (a)–(e), GO (sim) if ≥ 2 of 3 seeds pass; with the zone mount
+rule (the rule the policies are trained on). Watch: the 27–31 cm edge and the slope.
+**Then:** a GO goes to a real session 3 with its own pre-registration (≥ 7/10 within 3 cm).
+
 ## 2026-11-20 — Real session 2 RESULT: 8/10 hits, forecast 6.2 — the ball-noise model holds
 
 | target | real landings (cm) | sim median, hit chance |

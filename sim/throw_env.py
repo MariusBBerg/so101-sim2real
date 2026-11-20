@@ -36,6 +36,11 @@ tip-ward axis, theta ~ U(-tilt_deg, tilt_deg) per episode (= the cup pitched by 
 change), plus a random force in the cup frame, N(0, push_g m g) per axis, piecewise constant over
 push_ms ticks. push_g is a number or a (low, high) range drawn per episode. The whole push table is
 drawn at reset (self.noise_draw), so the GPU env can be fed the same draw. Off by default.
+Env v6 options (2026-11-20, after real session 2): ball_noise may hold "clean_share": that share of
+episodes gets no noise at all (no tilt, no pushes). mount_rule="zone": the relaxed in-cup mount margin
+applies while the ball is not released and within SEATED_RADIUS_M of its rest, contact or not.
+"contact" (default, v4/v5) also needs cup contact on that tick, so a one-tick bounce inside the bowl
+switched to the 20 mm free-flight margin: false near_mount (LAB_NOTES, gate episode 70004).
 
 Action (CONTROL_HZ): 3 goal deltas for lift, elbow, wrist (x MAX_DELTA_COUNTS); grip mode adds
 an open signal (> 0 opens the gripper to OPEN_GOAL_COUNT; latched). Pan and roll are held.
@@ -104,11 +109,14 @@ def draw_ball_noise(rng, noise, ball_mass):
     """One episode's ball noise: tilt (deg), its force along the cup's x axis (N), the push strength
     (g) and the push table (rows x 3, N, cup frame)."""
     mg = ball_mass * 9.81
+    clean = noise.get("clean_share", 0) > 0 and rng.random() < noise["clean_share"]   # v6
     tilt = rng.uniform(-1, 1) * noise["tilt_deg"]
     push_g = noise["push_g"]
     if not np.isscalar(push_g):
         push_g = rng.uniform(*push_g)
     pushes = rng.normal(0, 1, (push_rows(noise["push_ms"]), 3)) * (push_g * mg)
+    if clean:
+        tilt, push_g, pushes = 0.0, 0.0, pushes * 0.0
     return {"tilt_deg": float(tilt), "bias": mg * math.sin(math.radians(tilt)), "push_g": float(push_g),
             "pushes": pushes}
 
@@ -135,11 +143,14 @@ def model_stop_counts(model, motor):
 
 class ThrowEnv(gym.Env):
     def __init__(self, start=None, randomize=True, seat="grip", *,
-                 cup_collision=config.THROW_RL_CUP_COLLISION, ball_noise=None):
+                 cup_collision=config.THROW_RL_CUP_COLLISION, ball_noise=None, mount_rule="contact"):
         if seat not in ("grip", "cup"):
             raise ValueError(f"unknown seat {seat!r}")
         if ball_noise is not None and seat != "cup":
             raise ValueError("ball_noise needs the cup")
+        if mount_rule not in ("contact", "zone"):
+            raise ValueError(f"unknown mount_rule {mount_rule!r}")
+        self.mount_rule = mount_rule
         self.ball_noise = ball_noise
         self.seat = seat
         self.start = dict(start or default_start())
@@ -259,7 +270,12 @@ class ThrowEnv(gym.Env):
                 failure = arm_clear(sim.clearance, d)
                 if failure:
                     return failure
-            margin = MOUNT_MARGIN_IN_CUP_M if self._seated(touching) else MOUNT_MARGIN_M
+            if self.mount_rule == "zone":   # v6: in the cup zone, contact or not
+                in_zone = not self.released and \
+                    float(np.linalg.norm(self._ball_in_gripper() - self.rest)) <= SEATED_RADIUS_M
+            else:
+                in_zone = self._seated(touching)
+            margin = MOUNT_MARGIN_IN_CUP_M if in_zone else MOUNT_MARGIN_M
             if sim.mount_distance() < margin:
                 return "near_mount"
             self.tick += 1

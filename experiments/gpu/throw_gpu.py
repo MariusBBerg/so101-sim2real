@@ -209,13 +209,18 @@ def main():
             from sim.throw_env import v5_start
             constants = cpu_constants(start=v5_start(), ball_noise=config.THROW_RL_BALL_NOISE_TRAIN)
             path = config.ROOT / "outputs" / "gpu_throw_constants_v5.pkl"
+        elif sys.argv[2:] == ["v6"]:   # env v6: milder noise with clean episodes, zone mount rule
+            from sim.throw_env import v5_start
+            constants = cpu_constants(start=v5_start(), ball_noise=config.THROW_RL_BALL_NOISE_TRAIN_V6,
+                                      mount_rule=config.THROW_RL_MOUNT_RULE_V6)
+            path = config.ROOT / "outputs" / "gpu_throw_constants_v6.pkl"
         else:
             constants = cpu_constants()
             path = config.ROOT / "outputs" / "gpu_throw_constants.pkl"
         path.parent.mkdir(exist_ok=True)
         path.write_bytes(pickle.dumps(constants))
         print(f"Wrote {path} ({len(constants['seat_qpos'])} seats, start {constants['start'].tolist()}, "
-              f"ball noise {constants['ball_noise']})")
+              f"ball noise {constants['ball_noise']}, mount rule {constants['mount_rule']})")
         return
     print(benchmark("jax", [16], cpu_constants(), seconds=60))
 
