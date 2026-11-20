@@ -375,6 +375,71 @@ not rest in the cup is logged separately, not counted. A safety stop counts as a
 - Read → write latency, estimated (not measured) at ~12 ms (6 reads + 2 checks + 3 writes; logged per step). In the stress test, 10 ms gave
   a +0.2 cm bias.
 
+## 2026-11-19 — Throw GPU policies: sim stress-test of unrandomized real-arm gaps (descriptive, Neon)
+
+**Question:** Before writing the Step 2 real-arm script and printing the cup, do any of the
+unrandomized real-arm effects listed in `notes/throw_sim_to_real_gaps.md` break the B2 GPU
+policies (`policies/gpu_throw/seed{0,1,2}.npz`) in the reference CPU fine-cup env (`sim/throw_env.py`
+v4)? Exploratory sim-only sensitivity check (not a pre-registered gate).
+
+**Setup (`experiments/throw/stress_test_gpu.py`, `outputs/throw_gpu_stress_test.json`):**
+`StressThrowEnv` (verified bit-identical to `ThrowEnv` when unperturbed), 100 fixed targets uniform
+over 27–39 cm (`STRESS_SEED = 700_000`, disjoint from the B2 gate list) × all 3 seeds = 300 episodes
+per condition (5,700 total), layered on top of standard env v4 randomization.
+- **Real `PRESENT_SPEED` characterization** (checked first on F1 log `data/throw_f1/real/motor2_run2_A1200.json`):
+  STS3215 `PRESENT_SPEED` is quantized strictly to 50 counts/s (`speed % 50 == 0`) and updates every
+  ~20 ms (p10/p50/p90: 19.3/20.0/39.4 ms; 40 ms backward-avg fit RMS 59 counts/s). Modeled as a 20 ms
+  window updated every 20 ms with random episode phase, quantized to 50 counts/s (`qvel_sts3215`),
+  and compared against 33 ms finite-difference of noisy encoder readings (`qvel_fd_33ms`) and zeroed
+  velocity (`qvel_zero`).
+- **Cup orientation sign** (checked at start pose): `+2°` about local `y_cup` tilts the bowl lip
+  forward/shallower; `-2°` tilts backward/steeper. Ball is re-seated in the tilted cup.
+- **Predictions (before running):** `cup_pitch_±2deg` and `accel_±15%` cause the largest signed
+  shifts (several cm) and possible tray/drop failures; `delay_10-20ms` and `qvel_sts3215` degrade
+  accuracy by ~1–3 cm; `stiffness_±15%`, `cup_friction`, and `ball_mass_±15%` have small effects.
+
+**Result (300 episodes / condition, 3 seeds combined; safety failures = 0.0 % in all 19 conditions):**
+
+| condition | throws % | ≤ 3 cm % | med / p90 (cm) | bias x (cm) | slope | non-landed |
+|---|---:|---:|---:|---:|---:|---|
+| `baseline` | 100.0 | 100.0 | 0.59 / 0.91 | −0.07 | 0.96 | — |
+| `delay_10ms` | 100.0 | 100.0 | 0.59 / 0.80 | +0.18 | 0.99 | — |
+| `delay_20ms` | 100.0 | 100.0 | 0.72 / 1.12 | +0.51 | 1.00 | — |
+| `qvel_sts3215` | 100.0 | 100.0 | 0.61 / 0.89 | +0.02 | 1.00 | — |
+| `qvel_fd_33ms` | 100.0 | 100.0 | 0.61 / 0.90 | −0.02 | 1.00 | — |
+| `qvel_zero` | **66.7** | **0.0** | **5.06 / 5.58** | **+5.03** | 1.01 | `hit_tray`: 100 |
+| `stiffness_0.85` / `1.15` | 100.0 / 100.0 | 100.0 / 100.0 | 0.56 / 0.63 | +0.07 / −0.16 | 0.98 / 0.95 | — |
+| `accel_0.85` / `1.15` | 100.0 / 100.0 | 100.0 / 100.0 | 0.78 / 0.76 | −0.63 / +0.26 | 0.90 / 1.04 | — |
+| `cup_pitch_+2deg` | 100.0 | 100.0 | 0.72 / 1.10 | −0.54 | 0.94 | — |
+| `cup_pitch_-2deg` | 93.7 | 93.7 | 0.72 / 0.99 | −0.05 | 1.08 | `drop`: 19 |
+| `cup_roll_2deg` | 100.0 | 100.0 | 0.96 / 1.39 | −0.15 (y −0.92 vs −0.51) | 0.95 | — |
+| `cup_friction_0.4` / `2.5` | 100.0 / 100.0 | 100.0 / 100.0 | 0.63 / 0.66 | +0.16 / −0.22 | 0.96 / 0.96 | — |
+| `ball_mass_0.85` / `1.15` | 100.0 / 100.0 | 100.0 / 100.0 | 0.59 / 0.60 | −0.08 / −0.04 | 0.96 / 0.97 | — |
+| `combined_realistic` | 98.7 | 98.7 | 0.68 / 1.09 | +0.26 | 1.01 | `drop`: 4 |
+| `combined_fd_vel` | 99.0 | 99.0 | 0.67 / 1.01 | +0.19 | 1.01 | `drop`: 3 |
+
+*`combined_realistic`* stacks `delay ~ U(4, 12 ms)` + `qvel_sts3215` + `stiffness ~ U(0.9, 1.1)` +
+`cup_pitch ∈ {−1.5, −0.75, 0, +0.75, +1.5}°` on top of standard randomization. Per-seed on
+`combined_realistic`: seed 0 `99.0 %` (med 0.67 cm), seed 1 `98.0 %` (0.66 cm), seed 2 `99.0 %`
+(0.72 cm) — all three seeds are nearly indistinguishable.
+
+**Takeaways (predictions were pessimistic on every realistic gap):**
+1. **Do NOT retrain before Step 3.** Every realistic 1-D perturbation—and `combined_realistic`—keeps
+   accuracy near ~0.7 cm with **0/5,700 safety failures**. Even the 5 `drop` episodes checked on seed 0
+   under `cup_pitch_-2deg` were steep 58–65° arcs on short targets (27.3–28.9 cm) that actually
+   landed **0.72–1.79 cm** from the target, tripping only the env's `MIN_FLIGHT_M = 10 cm` cutoff
+   (8.9–10.0 cm flight).
+2. **`qvel` is heavily used, and both `PRESENT_SPEED` and finite-diff work.** Zeroing `qvel` causes
+   a +5.0 cm overshoot and 33 % tray hits (`0 %` within 3 cm), proving the policy genuinely closes
+   the loop on velocity. Yet realistic STS3215 `PRESENT_SPEED` quantization/lag (`0.61 cm`) and
+   33 ms encoder finite-diff (`0.61 cm`) both match exact MuJoCo `qvel` (`0.59 cm`). For Step 2:
+   verify `qvel` units (`rad/s * 0.1`) and sign carefully (a bug there reproduces `qvel_zero`), and
+   log both `PRESENT_SPEED` and finite-diff.
+3. **Diagnostic value for Step 3:** If the real arm misses by > 2–3 cm, moderate loop delay,
+   `PRESENT_SPEED` lag, ±15 % servo mismatch, sliding friction (`0.14–0.88`), or ±2° static cup tilt
+   cannot explain it alone—point first to a Step 2 observation/frame bug or an unmodeled physical
+   effect (FDM ridge snagging, dynamic zip-tie flex, or hardware interference).
+
 ## 2026-11-19 — Throw RL on the GPU (stage B2) RESULT: GO (sim) — 3/3 seeds pass, 300/300 within 3 cm
 
 **Gate (pre-registered, unchanged; `experiments/gpu/eval_throw_cpu.py` and the 300 targets

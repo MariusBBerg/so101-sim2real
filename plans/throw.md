@@ -45,14 +45,29 @@ Next, in order:
    and that the moving jaw stays clear; the gripper must never close fully with the cup on.
 2. Real-arm script for the RL throw policy (not written yet): like `experiments/reach_real.py`
    (30 Hz closed loop, the 18-value v4 observation from real readings), safety per CLAUDE.md
-   (table + tray with handle + camera mount, screened per step), gripper held open at 3200,
-   tray in place. Pre-register first: targets, number of throws, a pass rule (landing within
-   N cm by ruler; the sim says ±1 cm, earlier real throws missed by up to 7 cm).
+   (table + tray with handle + camera mount, screened per step), gripper held open at 3200
+   (enforce a hard software minimum on motor 6 everywhere, including ramps/returns), tray in place.
+   Pre-register first: targets, number of throws, a pass rule (landing within N cm by ruler; the
+   sim says ±1 cm, earlier real throws missed by up to 7 cm).
+   - **TODO (when writing the Step 2 script):** add a unit test verifying the real-script
+     observation builder matches `ThrowEnv._observation()` step-by-step on a sim rollout—especially
+     `qvel` (`PRESENT_SPEED * COUNTS_TO_RAD * 0.1` for motors 2–4, NOT `reach_real.py`'s `/ 3.0`;
+     stress-test showed zero/broken `qvel` causes +5 cm overshoot and 33% tray hits). Log both
+     `PRESENT_SPEED` and finite-diff velocity.
 3. Static check first (does the ball rest in the printed cup at the start pose?), then a few throws.
-4. Later (user's roadmap): a cup as the target (small target, bounce: fill it with rice), targets
-   to the side via pan; then a camera that locates the target (camera -> coordinates -> the same
-   policy; pixels-in-the-policy later); then pickup (first from a fixed place, pressing the ball
-   into the cup with the moving jaw).
+   Potential sim-to-real gaps and the replay diagnostic to isolate them: `notes/throw_sim_to_real_gaps.md`.
+4. Later — Step 4 (Neon + Marius thoughts, 2026-11-19; after Step 3 proves the cup throw blind):
+   - **Cup target + side targets (typed coordinates first):** switch to a rice-filled target cup
+     (account for raised rim height $z > 0$ so RL prefers steeper entry arcs) and add 2D targets
+     via pan-to-aim in the pan-axis frame + the planar throw policy. Proves 2D physics before vision.
+   - **Straight to end-to-end pixels (skipping explicit camera extrinsic calibration):** distill the
+     GPU state teacher into a `pixels + proprio -> actions` student in sim with visual + camera-pose
+     domain randomization (pretrained backbone, arm/base + cup both in frame, rough C920 FOV/view
+     range bracketed) so nudging/moving the camera still works. Include an **auxiliary `(x, y)` head**
+     during distillation so live webcam accuracy can be sanity-checked against a ruler with torque
+     off before throwing.
+   - **Pickup:** later, starting from a fixed place (pressing the ball into the cup with the moving
+     jaw; verify rim/pinch clearance in CAD/sim first).
 
 ## Why this task
 
