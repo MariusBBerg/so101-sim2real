@@ -2,6 +2,17 @@
 
 Prediction first, then result. Newest entry at the top.
 
+## 2026-11-20 — GPU price/performance: T4 vs A10G (training throughput, env v7a)
+
+`modal_throw.py::train_bench` (12 PPO iterations, 1024 envs, `wynzieu`): **A10G (got an A10) 9,670 steps/s**,
+compile 158 s; **T4 5,370 steps/s** (56 %), compile 185 s; both 0.21 GB GPU memory (the T4's old
+out-of-memory came from JAX preallocation, now off). L4 cancelled (user's call). Per training step
+the T4 is about as expensive as the A10G if its hourly price is about half (prices not checked):
+no real saving, ~1.8× longer runs. Bigger levers: shorter runs, 1-seed screening, more envs per GPU
+(memory allows 4,096; untested). One "step" here = one 30 Hz control step = 33 physics ticks of 1 ms
+(~300k physics steps/s on the A10G). The first attempt hung in the Modal client after all containers
+had finished; each GPU now runs separately and writes its result to the volume (`bench/`).
+
 ## 2026-11-20 — 1D cup throw stage closed on descriptive real results (no formal session 4)
 
 User's decision: no formal pre-registered PASS/FAIL session 4; sessions 2–3 stand as the stage's real

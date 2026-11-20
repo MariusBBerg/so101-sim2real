@@ -264,3 +264,59 @@ def eval_gpu(seeds: str = "0,1,2"):
     for seed, r in out.items():
         print(seed, json.dumps({k: v for k, v in r["criteria"].items() if k != "bins"}, default=float))
     (policy_dir / "gpu_env_eval.json").write_text(json.dumps(out, indent=1, default=float))
+
+
+# ---- GPU price/performance: short real training runs per GPU type (2026-11-20) ----
+
+def _train_bench(iterations, constants):
+    """A few PPO iterations (env + update), as in training. Also writes the result to the volume
+    (bench/<gpu>.json): the client once hung on .get() after all containers had finished."""
+    _setup()
+    import tempfile
+    import jax
+    import config
+    from experiments.gpu.train_throw_gpu import train_and_save
+    steps = iterations * config.GPU_THROW_ENVS * config.GPU_THROW_ROLLOUT
+    with tempfile.TemporaryDirectory() as out:
+        result = train_and_save(0, steps, "warp", pickle.loads(constants), out, log=lambda m: None)
+    result["gpu"] = jax.devices()[0].device_kind
+    out = pathlib.Path("/vol") / "bench"
+    out.mkdir(parents=True, exist_ok=True)
+    (out / f"{result['gpu'].replace(' ', '_')}.json").write_text(json.dumps(result, default=float))
+    volume.commit()
+    return result
+
+
+# One function per GPU type (the installed modal client has no Function.with_options).
+@app.function(gpu="T4", timeout=1800, volumes={"/vol": volume})
+def train_bench_t4(iterations: int, constants: bytes) -> dict:
+    return _train_bench(iterations, constants)
+
+
+@app.function(gpu="L4", timeout=1800, volumes={"/vol": volume})
+def train_bench_l4(iterations: int, constants: bytes) -> dict:
+    return _train_bench(iterations, constants)
+
+
+@app.function(gpu="A10G", timeout=1800, volumes={"/vol": volume})
+def train_bench_a10g(iterations: int, constants: bytes) -> dict:
+    return _train_bench(iterations, constants)
+
+
+TRAIN_BENCH = {"T4": train_bench_t4, "L4": train_bench_l4, "A10G": train_bench_a10g}
+
+
+@app.local_entrypoint()
+def train_bench(gpus: str = "T4,L4,A10G", iterations: int = 12, constants_file: str = "gpu_throw_constants_v7a.pkl"):
+    """Training steps/s per GPU type, in parallel. Writes outputs/gpu_throw_train_bench.json."""
+    constants = _constants(constants_file)
+    calls = {g: TRAIN_BENCH[g].spawn(iterations, constants) for g in gpus.split(",")}
+    out = {}
+    for g, call in calls.items():
+        try:
+            r = call.get()
+            out[g] = {"gpu": r["gpu"], **r["timing"], "last_mem_gb": r["last"].get("gpu_bytes_in_use", 0) / 1e9}
+        except Exception as e:   # e.g. out of memory on a small GPU: report, do not stop the others
+            out[g] = {"error": repr(e)[:300]}
+        print(g, json.dumps(out[g]))
+    (REPO / "outputs" / "gpu_throw_train_bench.json").write_text(json.dumps(out, indent=2))
