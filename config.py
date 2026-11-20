@@ -407,6 +407,7 @@ THROW_4B_SNAPSHOT_DIR = DATA_DIR / "throw_4b_snapshots"
 THROW_4B_CAMERA_NOMINAL = {"x_cm": 59.0, "y_cm": 0.0, "z_cm": 50.0, "pitch_down_deg": 49.0, "yaw_deg": 0.0,
                            "roll_deg": 0.0, "fov_diag_deg": 78.0, "size": (1920, 1080)}
 # The torque-off vision gate's tape marks (bowl centres, cm; plans/throw.md Step 4b step 2). In the band
-# (30-37 cm along the aimed line): G1-G6; out of band (must be refused): G7 (25 cm), G8 (39 cm).
-THROW_4B_MARKS_CM = {"G1": (30.0, 0.0), "G2": (36.5, 0.0), "G3": (26.5, 17.0), "G4": (30.0, -19.0),
+# (30-37 cm along the aimed line, >= 1 cm inside the 29.75/37.25 refusal edges, Neon): G1-G6; out of band: G7 (25 cm),
+# G8 (39 cm). The gate scores the (X, Y) error on all 8 and refusal only on G7, G8.
+THROW_4B_MARKS_CM = {"G1": (31.0, 0.0), "G2": (36.0, 0.0), "G3": (26.5, 17.0), "G4": (30.0, -19.0),
                      "G5": (33.0, 9.5), "G6": (31.0, -9.0), "G7": (23.5, -9.5), "G8": (36.5, 14.0)}
