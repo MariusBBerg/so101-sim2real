@@ -2,6 +2,25 @@
 
 Prediction first, then result. Newest entry at the top.
 
+## 2026-11-20 — Throw RL env v7 SCREENING RESULT: the start pose was the fix; v7a goes to 3 seeds
+
+Runs `throw_v7a_20261120_162807`, `throw_v7b_20261120_162808` (1 seed each, ~49 min, A10G). Gate (v5 rule,
+from wrist 2800; per-seed files `policies/gpu_throw_v7{a,b}/gate.json`, v7a's copy `gate_screening.json`):
+
+| under 0.125 g | within 3 cm | slope | 27–29 cm | 37–39 cm | drops | without noise: 3 cm / slope |
+| --- | --- | --- | --- | --- | --- | --- |
+| v7a (start 2800, v6 noise) | 73 % | 0.74 | 33/45 | 42/57 | 17 % | 99 % / 0.76 |
+| v7b (+ curriculum, entropy anneal) | 67 % | 0.76 | 32/45 | 25/57 | 24 % | 99 % / 0.80 (passes a–e clean) |
+| v6 (level start, for comparison) | 36–37 % | 0.2 | 2/45 | 0/57 | 32–34 % | 48–50 % / 0.2 |
+
+**Reading:** the start-pose hypothesis holds: from wrist 2800 the full 27–39 cm range opens (27–29 cm
+2/45 → 33/45) and without noise both policies are nearly perfect. The curriculum and entropy anneal
+(Neon's proposal) did not help under noise: v7b ends more precise (std 0.33 vs 0.45) but drops more
+(24 % vs 17 %) and is weaker at 37–39 cm. One seed each: a screening signal, not a verdict.
+Neither passes the gate (v7a fails a: slope 0.74, b: middle 75 %, e: 73 %); the gap is mostly drops.
+**Decision by the pre-registered rule:** v7a (more within 3 cm) gets the full 3-seed run. Seed 0 exists
+(same config and seed would reproduce it), so seeds 1 and 2 are trained and the gate runs on all three.
+
 ## 2026-11-20 — Throw RL env v7 SCREENING PRE-REGISTRATION: start wrist 2800, two training variants
 
 **Why (after v6):** from the level start (2600) the ball leaves the cup ~3.5 cm further out than from

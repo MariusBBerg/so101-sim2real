@@ -1,0 +1,6499 @@
+{
+ "verdict": {
+  "seeds_passing": 0,
+  "GO": false
+ },
+ "0": {
+  "gate": {
+   "criteria": {
+    "episodes": 300,
+    "throw_share": 0.8066666666666666,
+    "slope": 0.7379856113892013,
+    "within_3cm_all": 0.73,
+    "middle_31_35": 0.75,
+    "edge_27_31": 0.7475728155339806,
+    "edge_35_39": 0.6972477064220184,
+    "safety_failures": 0.02,
+    "median_distance_cm_throws": 1.6194883287019,
+    "outcomes": {
+     "drop": 52,
+     "landed": 242,
+     "near_mount": 6
+    },
+    "a": false,
+    "b": false,
+    "c": true,
+    "d": true,
+    "pass": false,
+    "bins": [
+     {
+      "bin_cm": "27-29",
+      "episodes": 45,
+      "throws": 36,
+      "within_3cm": 33
+     },
+     {
+      "bin_cm": "29-31",
+      "episodes": 58,
+      "throws": 46,
+      "within_3cm": 44
+     },
+     {
+      "bin_cm": "31-33",
+      "episodes": 48,
+      "throws": 39,
+      "within_3cm": 38
+     },
+     {
+      "bin_cm": "33-35",
+      "episodes": 40,
+      "throws": 29,
+      "within_3cm": 28
+     },
+     {
+      "bin_cm": "35-37",
+      "episodes": 52,
+      "throws": 42,
+      "within_3cm": 34
+     },
+     {
+      "bin_cm": "37-39",
+      "episodes": 57,
+      "throws": 50,
+      "within_3cm": 42
+     }
+    ],
+    "e": false
+   },
+   "episodes": [
+    {
+     "seed": 70000,
+     "target_x": 0.37418919031291104,
+     "outcome": "landed",
+     "distance": 0.028961594834511627,
+     "landing_x": 0.3754488988192193
+    },
+    {
+     "seed": 70001,
+     "target_x": 0.3831050618138618,
+     "outcome": "landed",
+     "distance": 0.013224936856378188,
+     "landing_x": 0.391721943840646
+    },
+    {
+     "seed": 70002,
+     "target_x": 0.4460965416349876,
+     "outcome": "landed",
+     "distance": 0.0366370514486802,
+     "landing_x": 0.4193162915395536
+    },
+    {
+     "seed": 70003,
+     "target_x": 0.4134855345806781,
+     "outcome": "landed",
+     "distance": 0.029387142413160983,
+     "landing_x": 0.3879011694419366
+    },
+    {
+     "seed": 70004,
+     "target_x": 0.4470481844784228,
+     "outcome": "landed",
+     "distance": 0.02419440887840626,
+     "landing_x": 0.42289530170826195
+    },
+    {
+     "seed": 70005,
+     "target_x": 0.4440643689458223,
+     "outcome": "landed",
+     "distance": 0.042498146101962446,
+     "landing_x": 0.4126926309733405
+    },
+    {
+     "seed": 70006,
+     "target_x": 0.3511944058292084,
+     "outcome": "landed",
+     "distance": 0.015526045712755383,
+     "landing_x": 0.35800132995365275
+    },
+    {
+     "seed": 70007,
+     "target_x": 0.33836686704234603,
+     "outcome": "drop",
+     "distance": 0.007007401852799816,
+     "landing_x": 0.3384558991823858
+    },
+    {
+     "seed": 70008,
+     "target_x": 0.3968567369009776,
+     "outcome": "drop",
+     "distance": 0.02769196623710303,
+     "landing_x": 0.36957039947374065
+    },
+    {
+     "seed": 70009,
+     "target_x": 0.4392746960931779,
+     "outcome": "landed",
+     "distance": 0.03711622294338222,
+     "landing_x": 0.4053880067063762
+    },
+    {
+     "seed": 70010,
+     "target_x": 0.40631127826999314,
+     "outcome": "drop",
+     "distance": 0.04818035895649982,
+     "landing_x": 0.35817969893916574
+    },
+    {
+     "seed": 70011,
+     "target_x": 0.35451418266999657,
+     "outcome": "near_mount",
+     "distance": null,
+     "landing_x": null
+    },
+    {
+     "seed": 70012,
+     "target_x": 0.36653755916056163,
+     "outcome": "landed",
+     "distance": 0.0072389486295902855,
+     "landing_x": 0.3653439984562674
+    },
+    {
+     "seed": 70013,
+     "target_x": 0.34763686510098807,
+     "outcome": "landed",
+     "distance": 0.04520530696824674,
+     "landing_x": 0.3763354992164977
+    },
+    {
+     "seed": 70014,
+     "target_x": 0.34572211103821077,
+     "outcome": "near_mount",
+     "distance": null,
+     "landing_x": null
+    },
+    {
+     "seed": 70015,
+     "target_x": 0.3822640776996527,
+     "outcome": "drop",
+     "distance": 0.049201606467820444,
+     "landing_x": 0.34294049751897215
+    },
+    {
+     "seed": 70016,
+     "target_x": 0.42339412778524493,
+     "outcome": "landed",
+     "distance": 0.010740952825459407,
+     "landing_x": 0.4217671833821492
+    },
+    {
+     "seed": 70017,
+     "target_x": 0.44036972290043863,
+     "outcome": "landed",
+     "distance": 0.01261459785551804,
+     "landing_x": 0.43191059119655983
+    },
+    {
+     "seed": 70018,
+     "target_x": 0.3902377290638487,
+     "outcome": "landed",
+     "distance": 0.02469940794672218,
+     "landing_x": 0.3821113453876472
+    },
+    {
+     "seed": 70019,
+     "target_x": 0.390808196206353,
+     "outcome": "landed",
+     "distance": 0.005021011472564235,
+     "landing_x": 0.38601242190419416
+    },
+    {
+     "seed": 70020,
+     "target_x": 0.35076087285656243,
+     "outcome": "near_mount",
+     "distance": null,
+     "landing_x": null
+    },
+    {
+     "seed": 70021,
+     "target_x": 0.39350009636730826,
+     "outcome": "landed",
+     "distance": 0.019870572636816675,
+     "landing_x": 0.39303117241627217
+    },
+    {
+     "seed": 70022,
+     "target_x": 0.45046578425920625,
+     "outcome": "drop",
+     "distance": 0.14474418489361315,
+     "landing_x": 0.3057309397722133
+    },
+    {
+     "seed": 70023,
+     "target_x": 0.36130611835590964,
+     "outcome": "landed",
+     "distance": 0.011567126510209049,
+     "landing_x": 0.3599592296356967
+    },
+    {
+     "seed": 70024,
+     "target_x": 0.3753607302363931,
+     "outcome": "landed",
+     "distance": 0.014864067783953572,
+     "landing_x": 0.37928858815686656
+    },
+    {
+     "seed": 70025,
+     "target_x": 0.3587430754896396,
+     "outcome": "landed",
+     "distance": 0.0038027462730820315,
+     "landing_x": 0.35934305238281156
+    },
+    {
+     "seed": 70026,
+     "target_x": 0.4158448941364762,
+     "outcome": "landed",
+     "distance": 0.003646491659092119,
+     "landing_x": 0.4123351477989616
+    },
+    {
+     "seed": 70027,
+     "target_x": 0.4542525978364959,
+     "outcome": "landed",
+     "distance": 0.01545512861018182,
+     "landing_x": 0.4415507899259387
+    },
+    {
+     "seed": 70028,
+     "target_x": 0.43177985066340246,
+     "outcome": "landed",
+     "distance": 0.028951486703212646,
+     "landing_x": 0.40542560399632455
+    },
+    {
+     "seed": 70029,
+     "target_x": 0.42467354341655555,
+     "outcome": "landed",
+     "distance": 0.022575967409408978,
+     "landing_x": 0.40918107398174
+    },
+    {
+     "seed": 70030,
+     "target_x": 0.39941414323343605,
+     "outcome": "landed",
+     "distance": 0.012093524595420364,
+     "landing_x": 0.4101442587427628
+    },
+    {
+     "seed": 70031,
+     "target_x": 0.425122148480066,
+     "outcome": "landed",
+     "distance": 0.03756039218228606,
+     "landing_x": 0.3894309431853765
+    },
+    {
+     "seed": 70032,
+     "target_x": 0.3516422613309041,
+     "outcome": "landed",
+     "distance": 0.01834437073881116,
+     "landing_x": 0.34579608147829716
+    },
+    {
+     "seed": 70033,
+     "target_x": 0.3461907436729376,
+     "outcome": "drop",
+     "distance": 0.027885260114134478,
+     "landing_x": 0.3206194950957406
+    },
+    {
+     "seed": 70034,
+     "target_x": 0.37818093868270464,
+     "outcome": "landed",
+     "distance": 0.007754518459275648,
+     "landing_x": 0.3764477906933172
+    },
+    {
+     "seed": 70035,
+     "target_x": 0.37892295337645565,
+     "outcome": "landed",
+     "distance": 0.02070961831021882,
+     "landing_x": 0.3771451155682929
+    },
+    {
+     "seed": 70036,
+     "target_x": 0.3805978107438761,
+     "outcome": "drop",
+     "distance": 0.03560331469254696,
+     "landing_x": 0.3450525847500863
+    },
+    {
+     "seed": 70037,
+     "target_x": 0.4462783360441063,
+     "outcome": "landed",
+     "distance": 0.026158527926123838,
+     "landing_x": 0.4210641146551113
+    },
+    {
+     "seed": 70038,
+     "target_x": 0.42067512080079267,
+     "outcome": "landed",
+     "distance": 0.03398149774845304,
+     "landing_x": 0.4090455625833194
+    },
+    {
+     "seed": 70039,
+     "target_x": 0.42723576886129405,
+     "outcome": "landed",
+     "distance": 0.02550803382241856,
+     "landing_x": 0.40326975198824905
+    },
+    {
+     "seed": 70040,
+     "target_x": 0.3723176736326296,
+     "outcome": "drop",
+     "distance": 0.020278680011988338,
+     "landing_x": 0.35271666858226614
+    },
+    {
+     "seed": 70041,
+     "target_x": 0.3497789795609273,
+     "outcome": "landed",
+     "distance": 0.014429768607369059,
+     "landing_x": 0.36200102362295045
+    },
+    {
+     "seed": 70042,
+     "target_x": 0.4136757705827167,
+     "outcome": "landed",
+     "distance": 0.011834784759853379,
+     "landing_x": 0.40534662149615214
+    },
+    {
+     "seed": 70043,
+     "target_x": 0.41246443582531456,
+     "outcome": "landed",
+     "distance": 0.01545734647905129,
+     "landing_x": 0.4173485369021698
+    },
+    {
+     "seed": 70044,
+     "target_x": 0.3647199927887021,
+     "outcome": "drop",
+     "distance": 0.0596317768195764,
+     "landing_x": 0.30558157369189726
+    },
+    {
+     "seed": 70045,
+     "target_x": 0.3908286110618089,
+     "outcome": "landed",
+     "distance": 0.007274880165203503,
+     "landing_x": 0.38447863772993096
+    },
+    {
+     "seed": 70046,
+     "target_x": 0.3614961496370543,
+     "outcome": "landed",
+     "distance": 0.02160127015629167,
+     "landing_x": 0.3678859600341684
+    },
+    {
+     "seed": 70047,
+     "target_x": 0.39445781306418637,
+     "outcome": "landed",
+     "distance": 0.01309988287419726,
+     "landing_x": 0.38984748488242676
+    },
+    {
+     "seed": 70048,
+     "target_x": 0.35628897575810387,
+     "outcome": "landed",
+     "distance": 0.011646366819020083,
+     "landing_x": 0.34498362748176714
+    },
+    {
+     "seed": 70049,
+     "target_x": 0.34830728860198445,
+     "outcome": "landed",
+     "distance": 0.01528827007981575,
+     "landing_x": 0.3622753002789181
+    },
+    {
+     "seed": 70050,
+     "target_x": 0.4548800371564216,
+     "outcome": "landed",
+     "distance": 0.004713348539573999,
+     "landing_x": 0.457286818138133
+    },
+    {
+     "seed": 70051,
+     "target_x": 0.4346166398681116,
+     "outcome": "landed",
+     "distance": 0.005612566354754115,
+     "landing_x": 0.432132017695032
+    },
+    {
+     "seed": 70052,
+     "target_x": 0.41648645492199676,
+     "outcome": "landed",
+     "distance": 0.020016177303354997,
+     "landing_x": 0.39700905874093034
+    },
+    {
+     "seed": 70053,
+     "target_x": 0.4307993033519428,
+     "outcome": "landed",
+     "distance": 0.02922496280266869,
+     "landing_x": 0.4097462096809941
+    },
+    {
+     "seed": 70054,
+     "target_x": 0.35145501276764773,
+     "outcome": "landed",
+     "distance": 0.018581745723737112,
+     "landing_x": 0.3625603592937188
+    },
+    {
+     "seed": 70055,
+     "target_x": 0.36387016331986893,
+     "outcome": "drop",
+     "distance": 0.04423208680916684,
+     "landing_x": 0.31963808080676104
+    },
+    {
+     "seed": 70056,
+     "target_x": 0.35463640701587257,
+     "outcome": "landed",
+     "distance": 0.009014700721439381,
+     "landing_x": 0.36313224537103755
+    },
+    {
+     "seed": 70057,
+     "target_x": 0.35878888901003486,
+     "outcome": "landed",
+     "distance": 0.00827414644885887,
+     "landing_x": 0.36676322377009685
+    },
+    {
+     "seed": 70058,
+     "target_x": 0.41828754038279087,
+     "outcome": "drop",
+     "distance": 0.05182265832792893,
+     "landing_x": 0.3665774560402115
+    },
+    {
+     "seed": 70059,
+     "target_x": 0.3970573176941597,
+     "outcome": "landed",
+     "distance": 0.003046613591616628,
+     "landing_x": 0.39482038249520673
+    },
+    {
+     "seed": 70060,
+     "target_x": 0.4062181326331275,
+     "outcome": "landed",
+     "distance": 0.009985948723490427,
+     "landing_x": 0.40133717326820856
+    },
+    {
+     "seed": 70061,
+     "target_x": 0.3729545345504772,
+     "outcome": "landed",
+     "distance": 0.010609268432924902,
+     "landing_x": 0.3631299884067245
+    },
+    {
+     "seed": 70062,
+     "target_x": 0.4441533199492825,
+     "outcome": "landed",
+     "distance": 0.03522434641477783,
+     "landing_x": 0.41381263292939907
+    },
+    {
+     "seed": 70063,
+     "target_x": 0.4216451198206198,
+     "outcome": "landed",
+     "distance": 0.021296656467992985,
+     "landing_x": 0.4336192261975006
+    },
+    {
+     "seed": 70064,
+     "target_x": 0.4314341310919023,
+     "outcome": "landed",
+     "distance": 0.024776903795393122,
+     "landing_x": 0.40890607616160773
+    },
+    {
+     "seed": 70065,
+     "target_x": 0.4139856211527542,
+     "outcome": "drop",
+     "distance": 0.04162603207000074,
+     "landing_x": 0.3737304359927922
+    },
+    {
+     "seed": 70066,
+     "target_x": 0.3625537594710607,
+     "outcome": "landed",
+     "distance": 0.0022246216602832096,
+     "landing_x": 0.3620867581386483
+    },
+    {
+     "seed": 70067,
+     "target_x": 0.3404259961346477,
+     "outcome": "landed",
+     "distance": 0.016022445614477954,
+     "landing_x": 0.34745643209000693
+    },
+    {
+     "seed": 70068,
+     "target_x": 0.37108148483297093,
+     "outcome": "landed",
+     "distance": 0.018837750721983886,
+     "landing_x": 0.37240943003925997
+    },
+    {
+     "seed": 70069,
+     "target_x": 0.3883462747777039,
+     "outcome": "landed",
+     "distance": 0.0033067891366446284,
+     "landing_x": 0.3900048172025391
+    },
+    {
+     "seed": 70070,
+     "target_x": 0.44046828952793754,
+     "outcome": "landed",
+     "distance": 0.025935007985291844,
+     "landing_x": 0.41827703657222215
+    },
+    {
+     "seed": 70071,
+     "target_x": 0.37596103875413855,
+     "outcome": "landed",
+     "distance": 0.007910133115388313,
+     "landing_x": 0.3714075453284788
+    },
+    {
+     "seed": 70072,
+     "target_x": 0.43355210355171137,
+     "outcome": "landed",
+     "distance": 0.017551190402436634,
+     "landing_x": 0.4166205044991593
+    },
+    {
+     "seed": 70073,
+     "target_x": 0.42915541480625957,
+     "outcome": "drop",
+     "distance": 0.07989424501128513,
+     "landing_x": 0.3509083047838406
+    },
+    {
+     "seed": 70074,
+     "target_x": 0.3766473240581759,
+     "outcome": "landed",
+     "distance": 0.0127511425986866,
+     "landing_x": 0.3643276554721257
+    },
+    {
+     "seed": 70075,
+     "target_x": 0.3388254535058517,
+     "outcome": "landed",
+     "distance": 0.0155428415755811,
+     "landing_x": 0.3533430648523339
+    },
+    {
+     "seed": 70076,
+     "target_x": 0.36269050471611153,
+     "outcome": "landed",
+     "distance": 0.03126037919399508,
+     "landing_x": 0.35561380401458503
+    },
+    {
+     "seed": 70077,
+     "target_x": 0.34092879151754146,
+     "outcome": "landed",
+     "distance": 0.017101173448693635,
+     "landing_x": 0.3577714259027372
+    },
+    {
+     "seed": 70078,
+     "target_x": 0.3867819332878211,
+     "outcome": "landed",
+     "distance": 0.005927556355573201,
+     "landing_x": 0.38417427766290324
+    },
+    {
+     "seed": 70079,
+     "target_x": 0.3629178024316433,
+     "outcome": "landed",
+     "distance": 0.018249886099164503,
+     "landing_x": 0.365967026799984
+    },
+    {
+     "seed": 70080,
+     "target_x": 0.4490663678194619,
+     "outcome": "landed",
+     "distance": 0.03614252726277568,
+     "landing_x": 0.4220787587642701
+    },
+    {
+     "seed": 70081,
+     "target_x": 0.3694059966598447,
+     "outcome": "landed",
+     "distance": 0.022529505347524063,
+     "landing_x": 0.36772460990508427
+    },
+    {
+     "seed": 70082,
+     "target_x": 0.44051400128785984,
+     "outcome": "landed",
+     "distance": 0.02383453628103798,
+     "landing_x": 0.41672489281980807
+    },
+    {
+     "seed": 70083,
+     "target_x": 0.4045451075717415,
+     "outcome": "drop",
+     "distance": 0.023912431531085236,
+     "landing_x": 0.38195372169413416
+    },
+    {
+     "seed": 70084,
+     "target_x": 0.4007451093516756,
+     "outcome": "drop",
+     "distance": 0.06539292951934764,
+     "landing_x": 0.33558467982663504
+    },
+    {
+     "seed": 70085,
+     "target_x": 0.3834860848086588,
+     "outcome": "landed",
+     "distance": 0.011391396178121998,
+     "landing_x": 0.3920863358892974
+    },
+    {
+     "seed": 70086,
+     "target_x": 0.452685433869164,
+     "outcome": "landed",
+     "distance": 0.025088816257952475,
+     "landing_x": 0.42761700272922315
+    },
+    {
+     "seed": 70087,
+     "target_x": 0.3814885250793835,
+     "outcome": "landed",
+     "distance": 0.022005602436344147,
+     "landing_x": 0.3599986565333016
+    },
+    {
+     "seed": 70088,
+     "target_x": 0.42248354525333703,
+     "outcome": "drop",
+     "distance": 0.06198856893725916,
+     "landing_x": 0.3620759725291288
+    },
+    {
+     "seed": 70089,
+     "target_x": 0.44884265939919304,
+     "outcome": "landed",
+     "distance": 0.01913124929647871,
+     "landing_x": 0.447783364612761
+    },
+    {
+     "seed": 70090,
+     "target_x": 0.3594708298483881,
+     "outcome": "landed",
+     "distance": 0.008597927326410954,
+     "landing_x": 0.3679031111060735
+    },
+    {
+     "seed": 70091,
+     "target_x": 0.38317407117678587,
+     "outcome": "landed",
+     "distance": 0.025377416090172262,
+     "landing_x": 0.3680300305851409
+    },
+    {
+     "seed": 70092,
+     "target_x": 0.3502593832849737,
+     "outcome": "landed",
+     "distance": 0.021253406411064157,
+     "landing_x": 0.3701714839068615
+    },
+    {
+     "seed": 70093,
+     "target_x": 0.3494057108096008,
+     "outcome": "landed",
+     "distance": 0.0056682563950188804,
+     "landing_x": 0.34783408973515695
+    },
+    {
+     "seed": 70094,
+     "target_x": 0.4365896579188979,
+     "outcome": "landed",
+     "distance": 0.030185036102352392,
+     "landing_x": 0.4118544034943081
+    },
+    {
+     "seed": 70095,
+     "target_x": 0.4210072245522073,
+     "outcome": "landed",
+     "distance": 0.027561313675414447,
+     "landing_x": 0.39823480784519305
+    },
+    {
+     "seed": 70096,
+     "target_x": 0.3497121059591032,
+     "outcome": "landed",
+     "distance": 0.014924253536156118,
+     "landing_x": 0.35016516858910196
+    },
+    {
+     "seed": 70097,
+     "target_x": 0.4291393884820722,
+     "outcome": "landed",
+     "distance": 0.017933002108341835,
+     "landing_x": 0.4184010057311376
+    },
+    {
+     "seed": 70098,
+     "target_x": 0.39717898328929085,
+     "outcome": "landed",
+     "distance": 0.02308185792934078,
+     "landing_x": 0.37499468539239217
+    },
+    {
+     "seed": 70099,
+     "target_x": 0.37635736828539634,
+     "outcome": "landed",
+     "distance": 0.003058307798106502,
+     "landing_x": 0.3734440518205755
+    },
+    {
+     "seed": 70100,
+     "target_x": 0.40406769599356585,
+     "outcome": "landed",
+     "distance": 0.02409030527200292,
+     "landing_x": 0.396051528527979
+    },
+    {
+     "seed": 70101,
+     "target_x": 0.4169632212626136,
+     "outcome": "landed",
+     "distance": 0.013634568493558607,
+     "landing_x": 0.4041071644822437
+    },
+    {
+     "seed": 70102,
+     "target_x": 0.4224900109042936,
+     "outcome": "drop",
+     "distance": 0.05419061513548161,
+     "landing_x": 0.37022786825549237
+    },
+    {
+     "seed": 70103,
+     "target_x": 0.43860987123147094,
+     "outcome": "landed",
+     "distance": 0.010988426315898149,
+     "landing_x": 0.4279368324726234
+    },
+    {
+     "seed": 70104,
+     "target_x": 0.40168363183146794,
+     "outcome": "drop",
+     "distance": 0.023346956354771842,
+     "landing_x": 0.38186569150930894
+    },
+    {
+     "seed": 70105,
+     "target_x": 0.431136309186231,
+     "outcome": "landed",
+     "distance": 0.019197602519263442,
+     "landing_x": 0.41654030425265076
+    },
+    {
+     "seed": 70106,
+     "target_x": 0.3939988937634146,
+     "outcome": "landed",
+     "distance": 0.01633215137545578,
+     "landing_x": 0.3797151023208102
+    },
+    {
+     "seed": 70107,
+     "target_x": 0.41245873272730393,
+     "outcome": "landed",
+     "distance": 0.016750195629383225,
+     "landing_x": 0.3987181423608503
+    },
+    {
+     "seed": 70108,
+     "target_x": 0.37779468760122675,
+     "outcome": "drop",
+     "distance": 0.05176738144709918,
+     "landing_x": 0.32605589970393656
+    },
+    {
+     "seed": 70109,
+     "target_x": 0.36015997165076197,
+     "outcome": "drop",
+     "distance": 0.029706196452448798,
+     "landing_x": 0.33046740788347084
+    },
+    {
+     "seed": 70110,
+     "target_x": 0.44078969635740817,
+     "outcome": "landed",
+     "distance": 0.027588373980613815,
+     "landing_x": 0.41334579759632806
+    },
+    {
+     "seed": 70111,
+     "target_x": 0.44403609343278866,
+     "outcome": "drop",
+     "distance": 0.11778206539121862,
+     "landing_x": 0.3262873118854742
+    },
+    {
+     "seed": 70112,
+     "target_x": 0.42111403800972164,
+     "outcome": "landed",
+     "distance": 0.024024832440869368,
+     "landing_x": 0.4048265366444218
+    },
+    {
+     "seed": 70113,
+     "target_x": 0.39363379092611156,
+     "outcome": "landed",
+     "distance": 0.009762036323375828,
+     "landing_x": 0.40274784116848017
+    },
+    {
+     "seed": 70114,
+     "target_x": 0.3549794325125593,
+     "outcome": "landed",
+     "distance": 0.010291047771647866,
+     "landing_x": 0.36388622123446246
+    },
+    {
+     "seed": 70115,
+     "target_x": 0.33977037352663536,
+     "outcome": "landed",
+     "distance": 0.0163728875148409,
+     "landing_x": 0.3554594480949963
+    },
+    {
+     "seed": 70116,
+     "target_x": 0.410685570143561,
+     "outcome": "landed",
+     "distance": 0.007186416821915598,
+     "landing_x": 0.40863437743778347
+    },
+    {
+     "seed": 70117,
+     "target_x": 0.4323394058841094,
+     "outcome": "drop",
+     "distance": 0.042477011140318544,
+     "landing_x": 0.39022998467372855
+    },
+    {
+     "seed": 70118,
+     "target_x": 0.44181914610783884,
+     "outcome": "landed",
+     "distance": 0.012779326525930949,
+     "landing_x": 0.43147476323547357
+    },
+    {
+     "seed": 70119,
+     "target_x": 0.44334739015529123,
+     "outcome": "landed",
+     "distance": 0.02795353493250227,
+     "landing_x": 0.4165045460978579
+    },
+    {
+     "seed": 70120,
+     "target_x": 0.35926399519378216,
+     "outcome": "drop",
+     "distance": 0.06476531133579255,
+     "landing_x": 0.29573114465088907
+    },
+    {
+     "seed": 70121,
+     "target_x": 0.4349267466165688,
+     "outcome": "landed",
+     "distance": 0.028036652748253958,
+     "landing_x": 0.41564956453506224
+    },
+    {
+     "seed": 70122,
+     "target_x": 0.443347371876484,
+     "outcome": "landed",
+     "distance": 0.013472667363246246,
+     "landing_x": 0.43587523278484647
+    },
+    {
+     "seed": 70123,
+     "target_x": 0.4422447969483408,
+     "outcome": "landed",
+     "distance": 0.028041643237991465,
+     "landing_x": 0.4145060696932705
+    },
+    {
+     "seed": 70124,
+     "target_x": 0.35941284046248245,
+     "outcome": "landed",
+     "distance": 0.010976772344728616,
+     "landing_x": 0.3534316990003967
+    },
+    {
+     "seed": 70125,
+     "target_x": 0.3765577674103497,
+     "outcome": "drop",
+     "distance": 0.03734879404895379,
+     "landing_x": 0.3398460613469489
+    },
+    {
+     "seed": 70126,
+     "target_x": 0.4018516035410968,
+     "outcome": "landed",
+     "distance": 0.012456814545304902,
+     "landing_x": 0.40292885800389516
+    },
+    {
+     "seed": 70127,
+     "target_x": 0.4194441496910115,
+     "outcome": "landed",
+     "distance": 0.01581405185327876,
+     "landing_x": 0.4075840384372145
+    },
+    {
+     "seed": 70128,
+     "target_x": 0.4200756199274305,
+     "outcome": "landed",
+     "distance": 0.011282872619702632,
+     "landing_x": 0.43114258261294797
+    },
+    {
+     "seed": 70129,
+     "target_x": 0.39601142400582884,
+     "outcome": "landed",
+     "distance": 0.002557780554563886,
+     "landing_x": 0.39457256261578944
+    },
+    {
+     "seed": 70130,
+     "target_x": 0.3747471653524948,
+     "outcome": "landed",
+     "distance": 0.013207893463798939,
+     "landing_x": 0.3789609029383217
+    },
+    {
+     "seed": 70131,
+     "target_x": 0.35656340371120593,
+     "outcome": "landed",
+     "distance": 0.006426390761244174,
+     "landing_x": 0.350269402846545
+    },
+    {
+     "seed": 70132,
+     "target_x": 0.361598286797421,
+     "outcome": "landed",
+     "distance": 0.010617588660551633,
+     "landing_x": 0.3579482127930527
+    },
+    {
+     "seed": 70133,
+     "target_x": 0.4334501340714977,
+     "outcome": "landed",
+     "distance": 0.02753507574862083,
+     "landing_x": 0.4074187823842145
+    },
+    {
+     "seed": 70134,
+     "target_x": 0.4512360630177103,
+     "outcome": "landed",
+     "distance": 0.01581481192236846,
+     "landing_x": 0.44506129925427285
+    },
+    {
+     "seed": 70135,
+     "target_x": 0.33531766532109225,
+     "outcome": "near_mount",
+     "distance": null,
+     "landing_x": null
+    },
+    {
+     "seed": 70136,
+     "target_x": 0.42527050251498755,
+     "outcome": "drop",
+     "distance": 0.09712765988426281,
+     "landing_x": 0.3283808958402042
+    },
+    {
+     "seed": 70137,
+     "target_x": 0.4276241826107139,
+     "outcome": "landed",
+     "distance": 0.02701040316662882,
+     "landing_x": 0.4007735877579448
+    },
+    {
+     "seed": 70138,
+     "target_x": 0.3909133938607962,
+     "outcome": "landed",
+     "distance": 0.014631213514262885,
+     "landing_x": 0.37719428768382657
+    },
+    {
+     "seed": 70139,
+     "target_x": 0.45276902501908534,
+     "outcome": "drop",
+     "distance": 0.04206668988070942,
+     "landing_x": 0.41171348824654713
+    },
+    {
+     "seed": 70140,
+     "target_x": 0.41117636689517945,
+     "outcome": "landed",
+     "distance": 0.026387810642660988,
+     "landing_x": 0.41816983094792703
+    },
+    {
+     "seed": 70141,
+     "target_x": 0.3691247042533983,
+     "outcome": "landed",
+     "distance": 0.002705031938946234,
+     "landing_x": 0.36659676421341175
+    },
+    {
+     "seed": 70142,
+     "target_x": 0.3438899998925732,
+     "outcome": "landed",
+     "distance": 0.02100162772840372,
+     "landing_x": 0.3528497452022228
+    },
+    {
+     "seed": 70143,
+     "target_x": 0.36460898321232366,
+     "outcome": "landed",
+     "distance": 0.004585802721428204,
+     "landing_x": 0.36273912880410925
+    },
+    {
+     "seed": 70144,
+     "target_x": 0.3506583318605474,
+     "outcome": "landed",
+     "distance": 0.01551199069329894,
+     "landing_x": 0.36072379363637075
+    },
+    {
+     "seed": 70145,
+     "target_x": 0.33981315989078387,
+     "outcome": "landed",
+     "distance": 0.0212725644001279,
+     "landing_x": 0.3591516219069822
+    },
+    {
+     "seed": 70146,
+     "target_x": 0.39771647476571037,
+     "outcome": "landed",
+     "distance": 0.015602833595119674,
+     "landing_x": 0.38548398107570386
+    },
+    {
+     "seed": 70147,
+     "target_x": 0.34829276782796703,
+     "outcome": "landed",
+     "distance": 0.02690336996046409,
+     "landing_x": 0.35732682817741274
+    },
+    {
+     "seed": 70148,
+     "target_x": 0.3539687158013347,
+     "outcome": "landed",
+     "distance": 0.008356859617305541,
+     "landing_x": 0.36083899491765514
+    },
+    {
+     "seed": 70149,
+     "target_x": 0.39412038067539107,
+     "outcome": "landed",
+     "distance": 0.010537620579507731,
+     "landing_x": 0.3858053410741347
+    },
+    {
+     "seed": 70150,
+     "target_x": 0.35661830637629033,
+     "outcome": "landed",
+     "distance": 0.03535514361257632,
+     "landing_x": 0.36478070859525524
+    },
+    {
+     "seed": 70151,
+     "target_x": 0.3712562362454467,
+     "outcome": "landed",
+     "distance": 0.008847665378974707,
+     "landing_x": 0.3627165727954445
+    },
+    {
+     "seed": 70152,
+     "target_x": 0.36622756640158616,
+     "outcome": "landed",
+     "distance": 0.006569497222656641,
+     "landing_x": 0.3600731145949589
+    },
+    {
+     "seed": 70153,
+     "target_x": 0.3675098024868186,
+     "outcome": "drop",
+     "distance": 0.04000987238991815,
+     "landing_x": 0.3325304556636865
+    },
+    {
+     "seed": 70154,
+     "target_x": 0.414629671965514,
+     "outcome": "drop",
+     "distance": 0.10794078674257294,
+     "landing_x": 0.30693984336719726
+    },
+    {
+     "seed": 70155,
+     "target_x": 0.4433272294429962,
+     "outcome": "drop",
+     "distance": 0.03989390193428251,
+     "landing_x": 0.4058009877683461
+    },
+    {
+     "seed": 70156,
+     "target_x": 0.39477977041734436,
+     "outcome": "landed",
+     "distance": 0.02475615132534032,
+     "landing_x": 0.389287586804401
+    },
+    {
+     "seed": 70157,
+     "target_x": 0.35238329439449034,
+     "outcome": "landed",
+     "distance": 0.02618608671191029,
+     "landing_x": 0.37077404018996063
+    },
+    {
+     "seed": 70158,
+     "target_x": 0.41586738536795637,
+     "outcome": "landed",
+     "distance": 0.010846329565569442,
+     "landing_x": 0.4050483020657779
+    },
+    {
+     "seed": 70159,
+     "target_x": 0.3631595944971818,
+     "outcome": "landed",
+     "distance": 0.014863841450539105,
+     "landing_x": 0.36357069520844837
+    },
+    {
+     "seed": 70160,
+     "target_x": 0.42791467935319755,
+     "outcome": "landed",
+     "distance": 0.03126036377880991,
+     "landing_x": 0.40352160154862465
+    },
+    {
+     "seed": 70161,
+     "target_x": 0.3565791366287078,
+     "outcome": "drop",
+     "distance": 0.06226461606653035,
+     "landing_x": 0.29665488645472504
+    },
+    {
+     "seed": 70162,
+     "target_x": 0.365847229661281,
+     "outcome": "landed",
+     "distance": 0.00195672490918446,
+     "landing_x": 0.3652195420235597
+    },
+    {
+     "seed": 70163,
+     "target_x": 0.39164634769361123,
+     "outcome": "drop",
+     "distance": 0.02905264157133943,
+     "landing_x": 0.36325086655415323
+    },
+    {
+     "seed": 70164,
+     "target_x": 0.3556903444944757,
+     "outcome": "drop",
+     "distance": 0.03301437919470472,
+     "landing_x": 0.3227195266673678
+    },
+    {
+     "seed": 70165,
+     "target_x": 0.3676191968173729,
+     "outcome": "landed",
+     "distance": 0.018687451260123295,
+     "landing_x": 0.3605568443826537
+    },
+    {
+     "seed": 70166,
+     "target_x": 0.4401111946450898,
+     "outcome": "landed",
+     "distance": 0.019084765388758963,
+     "landing_x": 0.423109624872367
+    },
+    {
+     "seed": 70167,
+     "target_x": 0.4126599322752589,
+     "outcome": "landed",
+     "distance": 0.015461698751842525,
+     "landing_x": 0.4058069488154837
+    },
+    {
+     "seed": 70168,
+     "target_x": 0.4416636044648291,
+     "outcome": "landed",
+     "distance": 0.02458628281392629,
+     "landing_x": 0.419052034992166
+    },
+    {
+     "seed": 70169,
+     "target_x": 0.38316231869020007,
+     "outcome": "landed",
+     "distance": 0.015199811071837294,
+     "landing_x": 0.3746376992472603
+    },
+    {
+     "seed": 70170,
+     "target_x": 0.3878617127711447,
+     "outcome": "landed",
+     "distance": 0.020920567833057506,
+     "landing_x": 0.3702635638182576
+    },
+    {
+     "seed": 70171,
+     "target_x": 0.42876270451635,
+     "outcome": "drop",
+     "distance": 0.11055525106010508,
+     "landing_x": 0.3183886300353573
+    },
+    {
+     "seed": 70172,
+     "target_x": 0.3435275925396243,
+     "outcome": "landed",
+     "distance": 0.035280414018801616,
+     "landing_x": 0.37880444198650826
+    },
+    {
+     "seed": 70173,
+     "target_x": 0.3564035892682684,
+     "outcome": "landed",
+     "distance": 0.0045897307334047815,
+     "landing_x": 0.3603560189658433
+    },
+    {
+     "seed": 70174,
+     "target_x": 0.3696470582462337,
+     "outcome": "landed",
+     "distance": 0.013978879010350937,
+     "landing_x": 0.3677582486496761
+    },
+    {
+     "seed": 70175,
+     "target_x": 0.34848532140266186,
+     "outcome": "landed",
+     "distance": 0.03385220881682168,
+     "landing_x": 0.35639255486854954
+    },
+    {
+     "seed": 70176,
+     "target_x": 0.4481153620527343,
+     "outcome": "landed",
+     "distance": 0.02369509806717767,
+     "landing_x": 0.425529160146412
+    },
+    {
+     "seed": 70177,
+     "target_x": 0.3479110251280455,
+     "outcome": "near_mount",
+     "distance": null,
+     "landing_x": null
+    },
+    {
+     "seed": 70178,
+     "target_x": 0.4051429005879258,
+     "outcome": "landed",
+     "distance": 0.02163621391170804,
+     "landing_x": 0.4002266019507066
+    },
+    {
+     "seed": 70179,
+     "target_x": 0.44575397210776807,
+     "outcome": "landed",
+     "distance": 0.034303602929204154,
+     "landing_x": 0.4137397624326526
+    },
+    {
+     "seed": 70180,
+     "target_x": 0.3923662118970941,
+     "outcome": "landed",
+     "distance": 0.0032661456985401357,
+     "landing_x": 0.3912857114093632
+    },
+    {
+     "seed": 70181,
+     "target_x": 0.3601095450742719,
+     "outcome": "landed",
+     "distance": 0.006102592392070541,
+     "landing_x": 0.3656368191583815
+    },
+    {
+     "seed": 70182,
+     "target_x": 0.37679911834356294,
+     "outcome": "landed",
+     "distance": 0.020818671820169176,
+     "landing_x": 0.37314850639643793
+    },
+    {
+     "seed": 70183,
+     "target_x": 0.45031137139764943,
+     "outcome": "landed",
+     "distance": 0.012978240139721752,
+     "landing_x": 0.4506685007803991
+    },
+    {
+     "seed": 70184,
+     "target_x": 0.3996800419561949,
+     "outcome": "landed",
+     "distance": 0.010490240735832669,
+     "landing_x": 0.39524376637987524
+    },
+    {
+     "seed": 70185,
+     "target_x": 0.3586492237314174,
+     "outcome": "drop",
+     "distance": 0.018643669128966978,
+     "landing_x": 0.34050473889224675
+    },
+    {
+     "seed": 70186,
+     "target_x": 0.39712595763581665,
+     "outcome": "landed",
+     "distance": 0.03389480631145767,
+     "landing_x": 0.39830076725982194
+    },
+    {
+     "seed": 70187,
+     "target_x": 0.3721886708082511,
+     "outcome": "landed",
+     "distance": 0.006428819358834149,
+     "landing_x": 0.3751731302941204
+    },
+    {
+     "seed": 70188,
+     "target_x": 0.3542321790528301,
+     "outcome": "landed",
+     "distance": 0.016380030632344205,
+     "landing_x": 0.3460579804847768
+    },
+    {
+     "seed": 70189,
+     "target_x": 0.37800522931541497,
+     "outcome": "drop",
+     "distance": 0.04713883108700153,
+     "landing_x": 0.33448372350149613
+    },
+    {
+     "seed": 70190,
+     "target_x": 0.445721253151146,
+     "outcome": "landed",
+     "distance": 0.00741275176883259,
+     "landing_x": 0.45275160376032475
+    },
+    {
+     "seed": 70191,
+     "target_x": 0.3672892299657742,
+     "outcome": "landed",
+     "distance": 0.0015457765230596806,
+     "landing_x": 0.36575083058067126
+    },
+    {
+     "seed": 70192,
+     "target_x": 0.35328266173996953,
+     "outcome": "landed",
+     "distance": 0.021597598068346515,
+     "landing_x": 0.36173294884663926
+    },
+    {
+     "seed": 70193,
+     "target_x": 0.43425953705989356,
+     "outcome": "landed",
+     "distance": 0.027687510183156332,
+     "landing_x": 0.4078873481941088
+    },
+    {
+     "seed": 70194,
+     "target_x": 0.41235823807486743,
+     "outcome": "landed",
+     "distance": 0.014164892939268333,
+     "landing_x": 0.4078048707252609
+    },
+    {
+     "seed": 70195,
+     "target_x": 0.3818132962514854,
+     "outcome": "drop",
+     "distance": 0.05253859649947098,
+     "landing_x": 0.3440872165657786
+    },
+    {
+     "seed": 70196,
+     "target_x": 0.41125240272479335,
+     "outcome": "landed",
+     "distance": 0.029381506671887565,
+     "landing_x": 0.41084365463554834
+    },
+    {
+     "seed": 70197,
+     "target_x": 0.4035173691348881,
+     "outcome": "drop",
+     "distance": 0.06425915215408215,
+     "landing_x": 0.3394008793616432
+    },
+    {
+     "seed": 70198,
+     "target_x": 0.445946054494115,
+     "outcome": "landed",
+     "distance": 0.038705943667569936,
+     "landing_x": 0.40811075462794594
+    },
+    {
+     "seed": 70199,
+     "target_x": 0.40712954864822726,
+     "outcome": "landed",
+     "distance": 0.010528017798984863,
+     "landing_x": 0.40437798891811166
+    },
+    {
+     "seed": 70200,
+     "target_x": 0.3566670508225818,
+     "outcome": "landed",
+     "distance": 0.008768312802122221,
+     "landing_x": 0.36344279063457335
+    },
+    {
+     "seed": 70201,
+     "target_x": 0.4331825523553863,
+     "outcome": "landed",
+     "distance": 0.00785140736256137,
+     "landing_x": 0.4310027790759244
+    },
+    {
+     "seed": 70202,
+     "target_x": 0.4031669426428936,
+     "outcome": "landed",
+     "distance": 0.02314081167751079,
+     "landing_x": 0.4026517085142859
+    },
+    {
+     "seed": 70203,
+     "target_x": 0.4434623537520784,
+     "outcome": "landed",
+     "distance": 0.01550103906272894,
+     "landing_x": 0.4280401941841752
+    },
+    {
+     "seed": 70204,
+     "target_x": 0.3665460476554406,
+     "outcome": "landed",
+     "distance": 0.006457245466047612,
+     "landing_x": 0.36633702291193126
+    },
+    {
+     "seed": 70205,
+     "target_x": 0.4453308739353633,
+     "outcome": "landed",
+     "distance": 0.01799481386165346,
+     "landing_x": 0.4276587566274496
+    },
+    {
+     "seed": 70206,
+     "target_x": 0.4247584434871564,
+     "outcome": "landed",
+     "distance": 0.025713190097895043,
+     "landing_x": 0.3995816682456197
+    },
+    {
+     "seed": 70207,
+     "target_x": 0.4462058360437481,
+     "outcome": "landed",
+     "distance": 0.01868136345924389,
+     "landing_x": 0.428950698820091
+    },
+    {
+     "seed": 70208,
+     "target_x": 0.41475477887789036,
+     "outcome": "drop",
+     "distance": 0.05715667492647751,
+     "landing_x": 0.3579529445720703
+    },
+    {
+     "seed": 70209,
+     "target_x": 0.4489131995548685,
+     "outcome": "landed",
+     "distance": 0.020269753492889987,
+     "landing_x": 0.43798717469507276
+    },
+    {
+     "seed": 70210,
+     "target_x": 0.42331516236351696,
+     "outcome": "landed",
+     "distance": 0.03982040012452652,
+     "landing_x": 0.3960086446677922
+    },
+    {
+     "seed": 70211,
+     "target_x": 0.36298284891732724,
+     "outcome": "landed",
+     "distance": 0.004365491972162285,
+     "landing_x": 0.3616559584164902
+    },
+    {
+     "seed": 70212,
+     "target_x": 0.34543305596510193,
+     "outcome": "landed",
+     "distance": 0.016538814828951615,
+     "landing_x": 0.36029035266239123
+    },
+    {
+     "seed": 70213,
+     "target_x": 0.45377176145780296,
+     "outcome": "landed",
+     "distance": 0.013495164029037603,
+     "landing_x": 0.44621982082815664
+    },
+    {
+     "seed": 70214,
+     "target_x": 0.36544846592573554,
+     "outcome": "landed",
+     "distance": 0.015465777929756216,
+     "landing_x": 0.3651942268247846
+    },
+    {
+     "seed": 70215,
+     "target_x": 0.3821135066295298,
+     "outcome": "drop",
+     "distance": 0.048949736729439586,
+     "landing_x": 0.334034291106185
+    },
+    {
+     "seed": 70216,
+     "target_x": 0.4520708651803784,
+     "outcome": "landed",
+     "distance": 0.027877241042111884,
+     "landing_x": 0.428226721308142
+    },
+    {
+     "seed": 70217,
+     "target_x": 0.4444050610400442,
+     "outcome": "landed",
+     "distance": 0.019239605914496794,
+     "landing_x": 0.43824699486351204
+    },
+    {
+     "seed": 70218,
+     "target_x": 0.38327934635870514,
+     "outcome": "landed",
+     "distance": 0.013927688354780383,
+     "landing_x": 0.38189104794564216
+    },
+    {
+     "seed": 70219,
+     "target_x": 0.3918084702023254,
+     "outcome": "landed",
+     "distance": 0.013906526713461058,
+     "landing_x": 0.3998338496468597
+    },
+    {
+     "seed": 70220,
+     "target_x": 0.3557382931299057,
+     "outcome": "landed",
+     "distance": 0.015264257289712702,
+     "landing_x": 0.35902329687538004
+    },
+    {
+     "seed": 70221,
+     "target_x": 0.43140783960828927,
+     "outcome": "landed",
+     "distance": 0.029328126771782547,
+     "landing_x": 0.402885923265706
+    },
+    {
+     "seed": 70222,
+     "target_x": 0.35675797830768324,
+     "outcome": "landed",
+     "distance": 0.004609629930362148,
+     "landing_x": 0.3585645953935691
+    },
+    {
+     "seed": 70223,
+     "target_x": 0.4125628404318379,
+     "outcome": "drop",
+     "distance": 0.055556891733629966,
+     "landing_x": 0.3651472863748788
+    },
+    {
+     "seed": 70224,
+     "target_x": 0.385290629949273,
+     "outcome": "landed",
+     "distance": 0.009596518591326625,
+     "landing_x": 0.37597788121422676
+    },
+    {
+     "seed": 70225,
+     "target_x": 0.35870945301347035,
+     "outcome": "landed",
+     "distance": 0.012448636007480045,
+     "landing_x": 0.35450954000406165
+    },
+    {
+     "seed": 70226,
+     "target_x": 0.36681155654373837,
+     "outcome": "landed",
+     "distance": 0.01533069084958562,
+     "landing_x": 0.3595163605304805
+    },
+    {
+     "seed": 70227,
+     "target_x": 0.41098974346980555,
+     "outcome": "landed",
+     "distance": 0.01161122282287747,
+     "landing_x": 0.4021559566006712
+    },
+    {
+     "seed": 70228,
+     "target_x": 0.4438498588931114,
+     "outcome": "landed",
+     "distance": 0.009286483362354369,
+     "landing_x": 0.44247345187612447
+    },
+    {
+     "seed": 70229,
+     "target_x": 0.4525408660861212,
+     "outcome": "landed",
+     "distance": 0.007120662890152511,
+     "landing_x": 0.45665174845861656
+    },
+    {
+     "seed": 70230,
+     "target_x": 0.3722218046190756,
+     "outcome": "landed",
+     "distance": 0.01592131809665739,
+     "landing_x": 0.36794386872472734
+    },
+    {
+     "seed": 70231,
+     "target_x": 0.3998845262168425,
+     "outcome": "landed",
+     "distance": 0.008030116741066459,
+     "landing_x": 0.4013174327752609
+    },
+    {
+     "seed": 70232,
+     "target_x": 0.39749706107516847,
+     "outcome": "landed",
+     "distance": 0.02197679755405437,
+     "landing_x": 0.384759942586311
+    },
+    {
+     "seed": 70233,
+     "target_x": 0.3437419859042358,
+     "outcome": "landed",
+     "distance": 0.01724842791917249,
+     "landing_x": 0.36079454461369875
+    },
+    {
+     "seed": 70234,
+     "target_x": 0.44596918242632455,
+     "outcome": "landed",
+     "distance": 0.00740841976473473,
+     "landing_x": 0.4507880319487789
+    },
+    {
+     "seed": 70235,
+     "target_x": 0.42962836992448994,
+     "outcome": "landed",
+     "distance": 0.03774887499038453,
+     "landing_x": 0.39294716504141164
+    },
+    {
+     "seed": 70236,
+     "target_x": 0.3539238475194519,
+     "outcome": "drop",
+     "distance": 0.02755142015102121,
+     "landing_x": 0.3316643076565264
+    },
+    {
+     "seed": 70237,
+     "target_x": 0.42167013254203684,
+     "outcome": "landed",
+     "distance": 0.0400716427930346,
+     "landing_x": 0.3839383960054483
+    },
+    {
+     "seed": 70238,
+     "target_x": 0.4172671613144746,
+     "outcome": "landed",
+     "distance": 0.009430340898638988,
+     "landing_x": 0.40799275078587965
+    },
+    {
+     "seed": 70239,
+     "target_x": 0.4052222766280089,
+     "outcome": "landed",
+     "distance": 0.021120854328153325,
+     "landing_x": 0.3905705794087074
+    },
+    {
+     "seed": 70240,
+     "target_x": 0.3362426108883597,
+     "outcome": "landed",
+     "distance": 0.02487804519031831,
+     "landing_x": 0.3487732121809302
+    },
+    {
+     "seed": 70241,
+     "target_x": 0.3440353049532944,
+     "outcome": "landed",
+     "distance": 0.021760225386929073,
+     "landing_x": 0.35793999278663124
+    },
+    {
+     "seed": 70242,
+     "target_x": 0.4445373958733444,
+     "outcome": "landed",
+     "distance": 0.01662431303114254,
+     "landing_x": 0.4377483952477297
+    },
+    {
+     "seed": 70243,
+     "target_x": 0.4286925571538589,
+     "outcome": "drop",
+     "distance": 0.04115385512090852,
+     "landing_x": 0.38779620118747377
+    },
+    {
+     "seed": 70244,
+     "target_x": 0.44204920026413946,
+     "outcome": "landed",
+     "distance": 0.021725021498489778,
+     "landing_x": 0.4384691013517549
+    },
+    {
+     "seed": 70245,
+     "target_x": 0.4433192602368571,
+     "outcome": "landed",
+     "distance": 0.02817105417944159,
+     "landing_x": 0.42282160340246194
+    },
+    {
+     "seed": 70246,
+     "target_x": 0.4267797259224328,
+     "outcome": "landed",
+     "distance": 0.024516466655823577,
+     "landing_x": 0.40546378588295146
+    },
+    {
+     "seed": 70247,
+     "target_x": 0.45141931840855365,
+     "outcome": "landed",
+     "distance": 0.020993960560222992,
+     "landing_x": 0.4313865704031312
+    },
+    {
+     "seed": 70248,
+     "target_x": 0.41859295674431307,
+     "outcome": "landed",
+     "distance": 0.014711863803645933,
+     "landing_x": 0.4041721551326387
+    },
+    {
+     "seed": 70249,
+     "target_x": 0.3589446220118798,
+     "outcome": "drop",
+     "distance": 0.02404881609633265,
+     "landing_x": 0.3398435501630054
+    },
+    {
+     "seed": 70250,
+     "target_x": 0.44618303943257626,
+     "outcome": "landed",
+     "distance": 0.029062607586571178,
+     "landing_x": 0.4256580598464617
+    },
+    {
+     "seed": 70251,
+     "target_x": 0.4297013099863366,
+     "outcome": "landed",
+     "distance": 0.02622007064667261,
+     "landing_x": 0.4117431547024391
+    },
+    {
+     "seed": 70252,
+     "target_x": 0.373515288107043,
+     "outcome": "landed",
+     "distance": 0.017514292143413372,
+     "landing_x": 0.36958741481391294
+    },
+    {
+     "seed": 70253,
+     "target_x": 0.39086481869774625,
+     "outcome": "landed",
+     "distance": 0.01396433306822048,
+     "landing_x": 0.37881273173327357
+    },
+    {
+     "seed": 70254,
+     "target_x": 0.4292555728436006,
+     "outcome": "landed",
+     "distance": 0.033290112983010246,
+     "landing_x": 0.4039361014044872
+    },
+    {
+     "seed": 70255,
+     "target_x": 0.34380693663564205,
+     "outcome": "landed",
+     "distance": 0.02153456120158714,
+     "landing_x": 0.36533735408584256
+    },
+    {
+     "seed": 70256,
+     "target_x": 0.3359920889653838,
+     "outcome": "landed",
+     "distance": 0.026034269820788193,
+     "landing_x": 0.35719771920077953
+    },
+    {
+     "seed": 70257,
+     "target_x": 0.37992559666877107,
+     "outcome": "landed",
+     "distance": 0.009402901401440095,
+     "landing_x": 0.38102825924913747
+    },
+    {
+     "seed": 70258,
+     "target_x": 0.3686647426595247,
+     "outcome": "landed",
+     "distance": 0.019035837218289126,
+     "landing_x": 0.3681724562238909
+    },
+    {
+     "seed": 70259,
+     "target_x": 0.42206477497075867,
+     "outcome": "drop",
+     "distance": 0.0385645667592743,
+     "landing_x": 0.38891850583292104
+    },
+    {
+     "seed": 70260,
+     "target_x": 0.3534253662808759,
+     "outcome": "landed",
+     "distance": 0.003570422923914122,
+     "landing_x": 0.3530052295827826
+    },
+    {
+     "seed": 70261,
+     "target_x": 0.43043510822483805,
+     "outcome": "landed",
+     "distance": 0.023500560373234582,
+     "landing_x": 0.4073348489423636
+    },
+    {
+     "seed": 70262,
+     "target_x": 0.3962873784074513,
+     "outcome": "landed",
+     "distance": 0.007771050611001017,
+     "landing_x": 0.39114805289264337
+    },
+    {
+     "seed": 70263,
+     "target_x": 0.3617984610863932,
+     "outcome": "near_mount",
+     "distance": null,
+     "landing_x": null
+    },
+    {
+     "seed": 70264,
+     "target_x": 0.38767128465753287,
+     "outcome": "landed",
+     "distance": 0.016057615198582217,
+     "landing_x": 0.3840728214841162
+    },
+    {
+     "seed": 70265,
+     "target_x": 0.4528591264033074,
+     "outcome": "drop",
+     "distance": 0.09269452670736006,
+     "landing_x": 0.36036595196780485
+    },
+    {
+     "seed": 70266,
+     "target_x": 0.3503978802223692,
+     "outcome": "landed",
+     "distance": 0.010289996400213244,
+     "landing_x": 0.35732979575628887
+    },
+    {
+     "seed": 70267,
+     "target_x": 0.40259130101673996,
+     "outcome": "landed",
+     "distance": 0.018647358697078776,
+     "landing_x": 0.3897718186695375
+    },
+    {
+     "seed": 70268,
+     "target_x": 0.4324107628677592,
+     "outcome": "landed",
+     "distance": 0.02254755227642255,
+     "landing_x": 0.4159829689179993
+    },
+    {
+     "seed": 70269,
+     "target_x": 0.3887846548698477,
+     "outcome": "landed",
+     "distance": 0.037244990473738956,
+     "landing_x": 0.37876584190051554
+    },
+    {
+     "seed": 70270,
+     "target_x": 0.4342556018872893,
+     "outcome": "landed",
+     "distance": 0.02572553811821361,
+     "landing_x": 0.408549218900758
+    },
+    {
+     "seed": 70271,
+     "target_x": 0.448776516367749,
+     "outcome": "drop",
+     "distance": 0.03513598419344773,
+     "landing_x": 0.4172087758376446
+    },
+    {
+     "seed": 70272,
+     "target_x": 0.45364223815311805,
+     "outcome": "drop",
+     "distance": 0.1024677673509193,
+     "landing_x": 0.35162578042526876
+    },
+    {
+     "seed": 70273,
+     "target_x": 0.4266151298075342,
+     "outcome": "landed",
+     "distance": 0.02824841715579815,
+     "landing_x": 0.39895908296418525
+    },
+    {
+     "seed": 70274,
+     "target_x": 0.3935311961582252,
+     "outcome": "landed",
+     "distance": 0.011093798407536524,
+     "landing_x": 0.39186411894704587
+    },
+    {
+     "seed": 70275,
+     "target_x": 0.4462957718613371,
+     "outcome": "landed",
+     "distance": 0.008966313214929618,
+     "landing_x": 0.4420303382673819
+    },
+    {
+     "seed": 70276,
+     "target_x": 0.4520353183577565,
+     "outcome": "landed",
+     "distance": 0.022129506465764042,
+     "landing_x": 0.4301485386071323
+    },
+    {
+     "seed": 70277,
+     "target_x": 0.39041139505987665,
+     "outcome": "landed",
+     "distance": 0.006928045311038571,
+     "landing_x": 0.385714955489703
+    },
+    {
+     "seed": 70278,
+     "target_x": 0.4024404683454612,
+     "outcome": "landed",
+     "distance": 0.012305764035208938,
+     "landing_x": 0.3964202978970603
+    },
+    {
+     "seed": 70279,
+     "target_x": 0.4186781592684754,
+     "outcome": "landed",
+     "distance": 0.03043829578152962,
+     "landing_x": 0.38844650813752457
+    },
+    {
+     "seed": 70280,
+     "target_x": 0.44976482499810344,
+     "outcome": "landed",
+     "distance": 0.02815065784584224,
+     "landing_x": 0.42180607346828597
+    },
+    {
+     "seed": 70281,
+     "target_x": 0.39155301115242214,
+     "outcome": "landed",
+     "distance": 0.0032016948522884635,
+     "landing_x": 0.3909909499547073
+    },
+    {
+     "seed": 70282,
+     "target_x": 0.4386596828370412,
+     "outcome": "landed",
+     "distance": 0.027223705069808424,
+     "landing_x": 0.4131147505381637
+    },
+    {
+     "seed": 70283,
+     "target_x": 0.36680123899615336,
+     "outcome": "landed",
+     "distance": 0.001564934326899771,
+     "landing_x": 0.36799774705096944
+    },
+    {
+     "seed": 70284,
+     "target_x": 0.3684360689812074,
+     "outcome": "landed",
+     "distance": 0.02043072647052177,
+     "landing_x": 0.3511272327768705
+    },
+    {
+     "seed": 70285,
+     "target_x": 0.38183718862312555,
+     "outcome": "landed",
+     "distance": 0.018905320473019512,
+     "landing_x": 0.3798829837545736
+    },
+    {
+     "seed": 70286,
+     "target_x": 0.4140429748021144,
+     "outcome": "drop",
+     "distance": 0.04481912637671865,
+     "landing_x": 0.3693877501488925
+    },
+    {
+     "seed": 70287,
+     "target_x": 0.3467861217727371,
+     "outcome": "drop",
+     "distance": 0.013774830003580008,
+     "landing_x": 0.3334615516681432
+    },
+    {
+     "seed": 70288,
+     "target_x": 0.38538570368190783,
+     "outcome": "drop",
+     "distance": 0.03805194654175576,
+     "landing_x": 0.35151647667695074
+    },
+    {
+     "seed": 70289,
+     "target_x": 0.44367212786984683,
+     "outcome": "landed",
+     "distance": 0.021674438501472396,
+     "landing_x": 0.4304918556246086
+    },
+    {
+     "seed": 70290,
+     "target_x": 0.38722055266154987,
+     "outcome": "landed",
+     "distance": 0.024108956389868215,
+     "landing_x": 0.3631127015767421
+    },
+    {
+     "seed": 70291,
+     "target_x": 0.3829894819665127,
+     "outcome": "landed",
+     "distance": 0.0142258207460422,
+     "landing_x": 0.37640452194197127
+    },
+    {
+     "seed": 70292,
+     "target_x": 0.3555401145693641,
+     "outcome": "drop",
+     "distance": 0.029898579273356988,
+     "landing_x": 0.3274559569882044
+    },
+    {
+     "seed": 70293,
+     "target_x": 0.33713936857702714,
+     "outcome": "landed",
+     "distance": 0.013237390271887467,
+     "landing_x": 0.3500332826311148
+    },
+    {
+     "seed": 70294,
+     "target_x": 0.3515352581769975,
+     "outcome": "landed",
+     "distance": 0.004069866728990494,
+     "landing_x": 0.3551736068067677
+    },
+    {
+     "seed": 70295,
+     "target_x": 0.4388117651426321,
+     "outcome": "landed",
+     "distance": 0.011492817663476325,
+     "landing_x": 0.43457973751949447
+    },
+    {
+     "seed": 70296,
+     "target_x": 0.3669383405241637,
+     "outcome": "landed",
+     "distance": 0.003697871037215754,
+     "landing_x": 0.3692889119427429
+    },
+    {
+     "seed": 70297,
+     "target_x": 0.42086699450279025,
+     "outcome": "drop",
+     "distance": 0.038033437020562486,
+     "landing_x": 0.3849175416846358
+    },
+    {
+     "seed": 70298,
+     "target_x": 0.36110192509369404,
+     "outcome": "landed",
+     "distance": 0.013456753205034463,
+     "landing_x": 0.35476846800647505
+    },
+    {
+     "seed": 70299,
+     "target_x": 0.35319164984562695,
+     "outcome": "landed",
+     "distance": 0.004951074410618614,
+     "landing_x": 0.35732263014396337
+    }
+   ]
+  },
+  "none": {
+   "criteria": {
+    "episodes": 300,
+    "throw_share": 1.0,
+    "slope": 0.7588288342880611,
+    "within_3cm_all": 0.9866666666666667,
+    "middle_31_35": 1.0,
+    "edge_27_31": 0.9611650485436893,
+    "edge_35_39": 1.0,
+    "safety_failures": 0.0,
+    "median_distance_cm_throws": 1.1372431887515986,
+    "outcomes": {
+     "landed": 300
+    },
+    "a": false,
+    "b": true,
+    "c": true,
+    "d": true,
+    "pass": false,
+    "bins": [
+     {
+      "bin_cm": "27-29",
+      "episodes": 45,
+      "throws": 45,
+      "within_3cm": 41
+     },
+     {
+      "bin_cm": "29-31",
+      "episodes": 58,
+      "throws": 58,
+      "within_3cm": 58
+     },
+     {
+      "bin_cm": "31-33",
+      "episodes": 48,
+      "throws": 48,
+      "within_3cm": 48
+     },
+     {
+      "bin_cm": "33-35",
+      "episodes": 40,
+      "throws": 40,
+      "within_3cm": 40
+     },
+     {
+      "bin_cm": "35-37",
+      "episodes": 52,
+      "throws": 52,
+      "within_3cm": 52
+     },
+     {
+      "bin_cm": "37-39",
+      "episodes": 57,
+      "throws": 57,
+      "within_3cm": 57
+     }
+    ],
+    "e": true
+   },
+   "episodes": [
+    {
+     "seed": 70000,
+     "target_x": 0.37418919031291104,
+     "outcome": "landed",
+     "distance": 0.007820897881395313,
+     "landing_x": 0.37755954011331894
+    },
+    {
+     "seed": 70001,
+     "target_x": 0.3831050618138618,
+     "outcome": "landed",
+     "distance": 0.008251027031249128,
+     "landing_x": 0.38808016208235563
+    },
+    {
+     "seed": 70002,
+     "target_x": 0.4460965416349876,
+     "outcome": "landed",
+     "distance": 0.011795607837841176,
+     "landing_x": 0.4452162302010441
+    },
+    {
+     "seed": 70003,
+     "target_x": 0.4134855345806781,
+     "outcome": "landed",
+     "distance": 0.021261045576675065,
+     "landing_x": 0.3953021669939142
+    },
+    {
+     "seed": 70004,
+     "target_x": 0.4470481844784228,
+     "outcome": "landed",
+     "distance": 0.010567251430038005,
+     "landing_x": 0.43923311959968886
+    },
+    {
+     "seed": 70005,
+     "target_x": 0.4440643689458223,
+     "outcome": "landed",
+     "distance": 0.012044804543157876,
+     "landing_x": 0.44127576145992053
+    },
+    {
+     "seed": 70006,
+     "target_x": 0.3511944058292084,
+     "outcome": "landed",
+     "distance": 0.011540474815929763,
+     "landing_x": 0.3627341557468097
+    },
+    {
+     "seed": 70007,
+     "target_x": 0.33836686704234603,
+     "outcome": "landed",
+     "distance": 0.014958600303022151,
+     "landing_x": 0.35272761644934597
+    },
+    {
+     "seed": 70008,
+     "target_x": 0.3968567369009776,
+     "outcome": "landed",
+     "distance": 0.009823882622256449,
+     "landing_x": 0.395770817015631
+    },
+    {
+     "seed": 70009,
+     "target_x": 0.4392746960931779,
+     "outcome": "landed",
+     "distance": 0.01352358517036699,
+     "landing_x": 0.43025957052696556
+    },
+    {
+     "seed": 70010,
+     "target_x": 0.40631127826999314,
+     "outcome": "landed",
+     "distance": 0.00984961005102744,
+     "landing_x": 0.4083617206619282
+    },
+    {
+     "seed": 70011,
+     "target_x": 0.35451418266999657,
+     "outcome": "landed",
+     "distance": 0.01627107565205683,
+     "landing_x": 0.3692320106148046
+    },
+    {
+     "seed": 70012,
+     "target_x": 0.36653755916056163,
+     "outcome": "landed",
+     "distance": 0.011552309657248608,
+     "landing_x": 0.37083372291311956
+    },
+    {
+     "seed": 70013,
+     "target_x": 0.34763686510098807,
+     "outcome": "landed",
+     "distance": 0.027224012289679068,
+     "landing_x": 0.3739223156392467
+    },
+    {
+     "seed": 70014,
+     "target_x": 0.34572211103821077,
+     "outcome": "landed",
+     "distance": 0.023011107180798376,
+     "landing_x": 0.367424041081536
+    },
+    {
+     "seed": 70015,
+     "target_x": 0.3822640776996527,
+     "outcome": "landed",
+     "distance": 0.006887327651301185,
+     "landing_x": 0.38318404367560505
+    },
+    {
+     "seed": 70016,
+     "target_x": 0.42339412778524493,
+     "outcome": "landed",
+     "distance": 0.01610545739690533,
+     "landing_x": 0.4099719041326519
+    },
+    {
+     "seed": 70017,
+     "target_x": 0.44036972290043863,
+     "outcome": "landed",
+     "distance": 0.013495383253386666,
+     "landing_x": 0.4314581873947018
+    },
+    {
+     "seed": 70018,
+     "target_x": 0.3902377290638487,
+     "outcome": "landed",
+     "distance": 0.012877980378477065,
+     "landing_x": 0.39115922818743437
+    },
+    {
+     "seed": 70019,
+     "target_x": 0.390808196206353,
+     "outcome": "landed",
+     "distance": 0.005760986577396074,
+     "landing_x": 0.39208312348180063
+    },
+    {
+     "seed": 70020,
+     "target_x": 0.35076087285656243,
+     "outcome": "landed",
+     "distance": 0.027116001491117495,
+     "landing_x": 0.37683440277392904
+    },
+    {
+     "seed": 70021,
+     "target_x": 0.39350009636730826,
+     "outcome": "landed",
+     "distance": 0.006259282672379153,
+     "landing_x": 0.3969734786307616
+    },
+    {
+     "seed": 70022,
+     "target_x": 0.45046578425920625,
+     "outcome": "landed",
+     "distance": 0.017229151892053138,
+     "landing_x": 0.43449004645270584
+    },
+    {
+     "seed": 70023,
+     "target_x": 0.36130611835590964,
+     "outcome": "landed",
+     "distance": 0.012542603782539713,
+     "landing_x": 0.3717281963380966
+    },
+    {
+     "seed": 70024,
+     "target_x": 0.3753607302363931,
+     "outcome": "landed",
+     "distance": 0.011446862330230687,
+     "landing_x": 0.3795165647116594
+    },
+    {
+     "seed": 70025,
+     "target_x": 0.3587430754896396,
+     "outcome": "landed",
+     "distance": 0.01833900911991153,
+     "landing_x": 0.3755987376249527
+    },
+    {
+     "seed": 70026,
+     "target_x": 0.4158448941364762,
+     "outcome": "landed",
+     "distance": 0.009283628796727674,
+     "landing_x": 0.41354263603435715
+    },
+    {
+     "seed": 70027,
+     "target_x": 0.4542525978364959,
+     "outcome": "landed",
+     "distance": 0.006807284372594074,
+     "landing_x": 0.44983220782919536
+    },
+    {
+     "seed": 70028,
+     "target_x": 0.43177985066340246,
+     "outcome": "landed",
+     "distance": 0.019743244249668487,
+     "landing_x": 0.4125909953058204
+    },
+    {
+     "seed": 70029,
+     "target_x": 0.42467354341655555,
+     "outcome": "landed",
+     "distance": 0.00789692192879718,
+     "landing_x": 0.4189808846145178
+    },
+    {
+     "seed": 70030,
+     "target_x": 0.39941414323343605,
+     "outcome": "landed",
+     "distance": 0.010045861321962413,
+     "landing_x": 0.4076819832823051
+    },
+    {
+     "seed": 70031,
+     "target_x": 0.425122148480066,
+     "outcome": "landed",
+     "distance": 0.019030641709097462,
+     "landing_x": 0.40723441290065104
+    },
+    {
+     "seed": 70032,
+     "target_x": 0.3516422613309041,
+     "outcome": "landed",
+     "distance": 0.021504155486744725,
+     "landing_x": 0.37141270989412084
+    },
+    {
+     "seed": 70033,
+     "target_x": 0.3461907436729376,
+     "outcome": "landed",
+     "distance": 0.0027343314947917466,
+     "landing_x": 0.34718023258402847
+    },
+    {
+     "seed": 70034,
+     "target_x": 0.37818093868270464,
+     "outcome": "landed",
+     "distance": 0.006826884774029537,
+     "landing_x": 0.3761490496166022
+    },
+    {
+     "seed": 70035,
+     "target_x": 0.37892295337645565,
+     "outcome": "landed",
+     "distance": 0.007276399883640078,
+     "landing_x": 0.38249257992805813
+    },
+    {
+     "seed": 70036,
+     "target_x": 0.3805978107438761,
+     "outcome": "landed",
+     "distance": 0.01409294675740552,
+     "landing_x": 0.37169798057912695
+    },
+    {
+     "seed": 70037,
+     "target_x": 0.4462783360441063,
+     "outcome": "landed",
+     "distance": 0.011882497141054401,
+     "landing_x": 0.43581889047485445
+    },
+    {
+     "seed": 70038,
+     "target_x": 0.42067512080079267,
+     "outcome": "landed",
+     "distance": 0.010540483692733147,
+     "landing_x": 0.42097599247953454
+    },
+    {
+     "seed": 70039,
+     "target_x": 0.42723576886129405,
+     "outcome": "landed",
+     "distance": 0.0167991463291969,
+     "landing_x": 0.41153211018223507
+    },
+    {
+     "seed": 70040,
+     "target_x": 0.3723176736326296,
+     "outcome": "landed",
+     "distance": 0.007882520915807673,
+     "landing_x": 0.37186416822526375
+    },
+    {
+     "seed": 70041,
+     "target_x": 0.3497789795609273,
+     "outcome": "landed",
+     "distance": 0.012587992081323735,
+     "landing_x": 0.3623395798809325
+    },
+    {
+     "seed": 70042,
+     "target_x": 0.4136757705827167,
+     "outcome": "landed",
+     "distance": 0.006035552579152589,
+     "landing_x": 0.41754347601602515
+    },
+    {
+     "seed": 70043,
+     "target_x": 0.41246443582531456,
+     "outcome": "landed",
+     "distance": 0.006746682424494249,
+     "landing_x": 0.4163648099354513
+    },
+    {
+     "seed": 70044,
+     "target_x": 0.3647199927887021,
+     "outcome": "landed",
+     "distance": 0.01192685105219257,
+     "landing_x": 0.3738914641353213
+    },
+    {
+     "seed": 70045,
+     "target_x": 0.3908286110618089,
+     "outcome": "landed",
+     "distance": 0.006604608876176169,
+     "landing_x": 0.39050166485126275
+    },
+    {
+     "seed": 70046,
+     "target_x": 0.3614961496370543,
+     "outcome": "landed",
+     "distance": 0.014849809054368102,
+     "landing_x": 0.3745927948219446
+    },
+    {
+     "seed": 70047,
+     "target_x": 0.39445781306418637,
+     "outcome": "landed",
+     "distance": 0.007292494909931925,
+     "landing_x": 0.39766567840507405
+    },
+    {
+     "seed": 70048,
+     "target_x": 0.35628897575810387,
+     "outcome": "landed",
+     "distance": 0.01884773698845539,
+     "landing_x": 0.3735700443281855
+    },
+    {
+     "seed": 70049,
+     "target_x": 0.34830728860198445,
+     "outcome": "landed",
+     "distance": 0.015070268419327073,
+     "landing_x": 0.36333387676360857
+    },
+    {
+     "seed": 70050,
+     "target_x": 0.4548800371564216,
+     "outcome": "landed",
+     "distance": 0.011833863516627541,
+     "landing_x": 0.45143950142357414
+    },
+    {
+     "seed": 70051,
+     "target_x": 0.4346166398681116,
+     "outcome": "landed",
+     "distance": 0.010940431762656678,
+     "landing_x": 0.4252738362633106
+    },
+    {
+     "seed": 70052,
+     "target_x": 0.41648645492199676,
+     "outcome": "landed",
+     "distance": 0.020373864124474728,
+     "landing_x": 0.3985711486902987
+    },
+    {
+     "seed": 70053,
+     "target_x": 0.4307993033519428,
+     "outcome": "landed",
+     "distance": 0.01573195488364109,
+     "landing_x": 0.4173065466848613
+    },
+    {
+     "seed": 70054,
+     "target_x": 0.35145501276764773,
+     "outcome": "landed",
+     "distance": 0.017974046602347728,
+     "landing_x": 0.36565113884127437
+    },
+    {
+     "seed": 70055,
+     "target_x": 0.36387016331986893,
+     "outcome": "landed",
+     "distance": 0.008968722204117738,
+     "landing_x": 0.37038222180192726
+    },
+    {
+     "seed": 70056,
+     "target_x": 0.35463640701587257,
+     "outcome": "landed",
+     "distance": 0.016393188565186508,
+     "landing_x": 0.36939422828528756
+    },
+    {
+     "seed": 70057,
+     "target_x": 0.35878888901003486,
+     "outcome": "landed",
+     "distance": 0.010485287181567115,
+     "landing_x": 0.3649188247844354
+    },
+    {
+     "seed": 70058,
+     "target_x": 0.41828754038279087,
+     "outcome": "landed",
+     "distance": 0.006600780089205977,
+     "landing_x": 0.4154745243612936
+    },
+    {
+     "seed": 70059,
+     "target_x": 0.3970573176941597,
+     "outcome": "landed",
+     "distance": 0.010427991860267318,
+     "landing_x": 0.3989514060612861
+    },
+    {
+     "seed": 70060,
+     "target_x": 0.4062181326331275,
+     "outcome": "landed",
+     "distance": 0.013538157367597763,
+     "landing_x": 0.413577382580461
+    },
+    {
+     "seed": 70061,
+     "target_x": 0.3729545345504772,
+     "outcome": "landed",
+     "distance": 0.011425655329531716,
+     "landing_x": 0.3733340391596732
+    },
+    {
+     "seed": 70062,
+     "target_x": 0.4441533199492825,
+     "outcome": "landed",
+     "distance": 0.007630205024835671,
+     "landing_x": 0.43900202581908027
+    },
+    {
+     "seed": 70063,
+     "target_x": 0.4216451198206198,
+     "outcome": "landed",
+     "distance": 0.005830501327624469,
+     "landing_x": 0.42123176929742856
+    },
+    {
+     "seed": 70064,
+     "target_x": 0.4314341310919023,
+     "outcome": "landed",
+     "distance": 0.008550605275808539,
+     "landing_x": 0.42611486660919207
+    },
+    {
+     "seed": 70065,
+     "target_x": 0.4139856211527542,
+     "outcome": "landed",
+     "distance": 0.01298594895105477,
+     "landing_x": 0.4022487234306266
+    },
+    {
+     "seed": 70066,
+     "target_x": 0.3625537594710607,
+     "outcome": "landed",
+     "distance": 0.017761188011598924,
+     "landing_x": 0.374135126500877
+    },
+    {
+     "seed": 70067,
+     "target_x": 0.3404259961346477,
+     "outcome": "landed",
+     "distance": 0.021329435799705997,
+     "landing_x": 0.35856745434641
+    },
+    {
+     "seed": 70068,
+     "target_x": 0.37108148483297093,
+     "outcome": "landed",
+     "distance": 0.012547363726906948,
+     "landing_x": 0.37471496094064954
+    },
+    {
+     "seed": 70069,
+     "target_x": 0.3883462747777039,
+     "outcome": "landed",
+     "distance": 0.010605824209529711,
+     "landing_x": 0.38532237089421467
+    },
+    {
+     "seed": 70070,
+     "target_x": 0.44046828952793754,
+     "outcome": "landed",
+     "distance": 0.012956044030571762,
+     "landing_x": 0.4319682208279662
+    },
+    {
+     "seed": 70071,
+     "target_x": 0.37596103875413855,
+     "outcome": "landed",
+     "distance": 0.0072594865630266235,
+     "landing_x": 0.37720417758911545
+    },
+    {
+     "seed": 70072,
+     "target_x": 0.43355210355171137,
+     "outcome": "landed",
+     "distance": 0.02060531216501167,
+     "landing_x": 0.41366237883103935
+    },
+    {
+     "seed": 70073,
+     "target_x": 0.42915541480625957,
+     "outcome": "landed",
+     "distance": 0.02038673128719237,
+     "landing_x": 0.4109493652736166
+    },
+    {
+     "seed": 70074,
+     "target_x": 0.3766473240581759,
+     "outcome": "landed",
+     "distance": 0.007313895366133947,
+     "landing_x": 0.3787723920451081
+    },
+    {
+     "seed": 70075,
+     "target_x": 0.3388254535058517,
+     "outcome": "landed",
+     "distance": 0.012759921998390473,
+     "landing_x": 0.35126527739203084
+    },
+    {
+     "seed": 70076,
+     "target_x": 0.36269050471611153,
+     "outcome": "landed",
+     "distance": 0.011751663861946213,
+     "landing_x": 0.3720008036187305
+    },
+    {
+     "seed": 70077,
+     "target_x": 0.34092879151754146,
+     "outcome": "landed",
+     "distance": 0.03073825846587819,
+     "landing_x": 0.3706580046709993
+    },
+    {
+     "seed": 70078,
+     "target_x": 0.3867819332878211,
+     "outcome": "landed",
+     "distance": 0.013054753845947216,
+     "landing_x": 0.3877442070294028
+    },
+    {
+     "seed": 70079,
+     "target_x": 0.3629178024316433,
+     "outcome": "landed",
+     "distance": 0.012430775322341521,
+     "landing_x": 0.3725255663479836
+    },
+    {
+     "seed": 70080,
+     "target_x": 0.4490663678194619,
+     "outcome": "landed",
+     "distance": 0.011743315667265835,
+     "landing_x": 0.4383247599907394
+    },
+    {
+     "seed": 70081,
+     "target_x": 0.3694059966598447,
+     "outcome": "landed",
+     "distance": 0.013951180416799061,
+     "landing_x": 0.37620186384613796
+    },
+    {
+     "seed": 70082,
+     "target_x": 0.44051400128785984,
+     "outcome": "landed",
+     "distance": 0.008435301580005442,
+     "landing_x": 0.4346045201190564
+    },
+    {
+     "seed": 70083,
+     "target_x": 0.4045451075717415,
+     "outcome": "landed",
+     "distance": 0.010087267159153427,
+     "landing_x": 0.4067450193822056
+    },
+    {
+     "seed": 70084,
+     "target_x": 0.4007451093516756,
+     "outcome": "landed",
+     "distance": 0.005968538849232354,
+     "landing_x": 0.40241905826232793
+    },
+    {
+     "seed": 70085,
+     "target_x": 0.3834860848086588,
+     "outcome": "landed",
+     "distance": 0.015229526449704874,
+     "landing_x": 0.3907858931471778
+    },
+    {
+     "seed": 70086,
+     "target_x": 0.452685433869164,
+     "outcome": "landed",
+     "distance": 0.01940109701928482,
+     "landing_x": 0.4358063640620055
+    },
+    {
+     "seed": 70087,
+     "target_x": 0.3814885250793835,
+     "outcome": "landed",
+     "distance": 0.013465576632015147,
+     "landing_x": 0.3745117459037441
+    },
+    {
+     "seed": 70088,
+     "target_x": 0.42248354525333703,
+     "outcome": "landed",
+     "distance": 0.015057119148960681,
+     "landing_x": 0.4126094228391547
+    },
+    {
+     "seed": 70089,
+     "target_x": 0.44884265939919304,
+     "outcome": "landed",
+     "distance": 0.011319208445500259,
+     "landing_x": 0.4585437064209125
+    },
+    {
+     "seed": 70090,
+     "target_x": 0.3594708298483881,
+     "outcome": "landed",
+     "distance": 0.013836241626715746,
+     "landing_x": 0.370941556777141
+    },
+    {
+     "seed": 70091,
+     "target_x": 0.38317407117678587,
+     "outcome": "landed",
+     "distance": 0.009154268624477272,
+     "landing_x": 0.37696864959534515
+    },
+    {
+     "seed": 70092,
+     "target_x": 0.3502593832849737,
+     "outcome": "landed",
+     "distance": 0.0225646335757443,
+     "landing_x": 0.3717161127875593
+    },
+    {
+     "seed": 70093,
+     "target_x": 0.3494057108096008,
+     "outcome": "landed",
+     "distance": 0.01194490577509696,
+     "landing_x": 0.35903657114885273
+    },
+    {
+     "seed": 70094,
+     "target_x": 0.4365896579188979,
+     "outcome": "landed",
+     "distance": 0.014210685898551031,
+     "landing_x": 0.4262093673243109
+    },
+    {
+     "seed": 70095,
+     "target_x": 0.4210072245522073,
+     "outcome": "landed",
+     "distance": 0.015213487075574105,
+     "landing_x": 0.41008678032707696
+    },
+    {
+     "seed": 70096,
+     "target_x": 0.3497121059591032,
+     "outcome": "landed",
+     "distance": 0.025993647325526333,
+     "landing_x": 0.374858415035015
+    },
+    {
+     "seed": 70097,
+     "target_x": 0.4291393884820722,
+     "outcome": "landed",
+     "distance": 0.019769423293865666,
+     "landing_x": 0.41008840091809423
+    },
+    {
+     "seed": 70098,
+     "target_x": 0.39717898328929085,
+     "outcome": "landed",
+     "distance": 0.010195520758650546,
+     "landing_x": 0.39708070064594403
+    },
+    {
+     "seed": 70099,
+     "target_x": 0.37635736828539634,
+     "outcome": "landed",
+     "distance": 0.006031815431555137,
+     "landing_x": 0.3749246677186344
+    },
+    {
+     "seed": 70100,
+     "target_x": 0.40406769599356585,
+     "outcome": "landed",
+     "distance": 0.006240983071665739,
+     "landing_x": 0.40562049692458507
+    },
+    {
+     "seed": 70101,
+     "target_x": 0.4169632212626136,
+     "outcome": "landed",
+     "distance": 0.010332237966004442,
+     "landing_x": 0.41116523842732916
+    },
+    {
+     "seed": 70102,
+     "target_x": 0.4224900109042936,
+     "outcome": "landed",
+     "distance": 0.014285263036207056,
+     "landing_x": 0.41204365102316487
+    },
+    {
+     "seed": 70103,
+     "target_x": 0.43860987123147094,
+     "outcome": "landed",
+     "distance": 0.015703447484154292,
+     "landing_x": 0.42637181883042197
+    },
+    {
+     "seed": 70104,
+     "target_x": 0.40168363183146794,
+     "outcome": "landed",
+     "distance": 0.009594015981831433,
+     "landing_x": 0.4004947449139118
+    },
+    {
+     "seed": 70105,
+     "target_x": 0.431136309186231,
+     "outcome": "landed",
+     "distance": 0.018931686937769077,
+     "landing_x": 0.4150420125849319
+    },
+    {
+     "seed": 70106,
+     "target_x": 0.3939988937634146,
+     "outcome": "landed",
+     "distance": 0.0038842622675270104,
+     "landing_x": 0.39212295431606875
+    },
+    {
+     "seed": 70107,
+     "target_x": 0.41245873272730393,
+     "outcome": "landed",
+     "distance": 0.01457868752243715,
+     "landing_x": 0.4022720371678584
+    },
+    {
+     "seed": 70108,
+     "target_x": 0.37779468760122675,
+     "outcome": "landed",
+     "distance": 0.010799672615992418,
+     "landing_x": 0.38242571398691744
+    },
+    {
+     "seed": 70109,
+     "target_x": 0.36015997165076197,
+     "outcome": "landed",
+     "distance": 0.007405983160398896,
+     "landing_x": 0.36297569611165575
+    },
+    {
+     "seed": 70110,
+     "target_x": 0.44078969635740817,
+     "outcome": "landed",
+     "distance": 0.011812483291516577,
+     "landing_x": 0.43271842792267273
+    },
+    {
+     "seed": 70111,
+     "target_x": 0.44403609343278866,
+     "outcome": "landed",
+     "distance": 0.009295152647358116,
+     "landing_x": 0.4450988635101697
+    },
+    {
+     "seed": 70112,
+     "target_x": 0.42111403800972164,
+     "outcome": "landed",
+     "distance": 0.011015665884268607,
+     "landing_x": 0.41468558309828163
+    },
+    {
+     "seed": 70113,
+     "target_x": 0.39363379092611156,
+     "outcome": "landed",
+     "distance": 0.006446390441200795,
+     "landing_x": 0.39697508526812303
+    },
+    {
+     "seed": 70114,
+     "target_x": 0.3549794325125593,
+     "outcome": "landed",
+     "distance": 0.015568202996082497,
+     "landing_x": 0.36807581943395273
+    },
+    {
+     "seed": 70115,
+     "target_x": 0.33977037352663536,
+     "outcome": "landed",
+     "distance": 0.018841080290673485,
+     "landing_x": 0.35782780050462065
+    },
+    {
+     "seed": 70116,
+     "target_x": 0.410685570143561,
+     "outcome": "landed",
+     "distance": 0.008219500716344256,
+     "landing_x": 0.4162926262742202
+    },
+    {
+     "seed": 70117,
+     "target_x": 0.4323394058841094,
+     "outcome": "landed",
+     "distance": 0.019577725659678274,
+     "landing_x": 0.4157426910076299
+    },
+    {
+     "seed": 70118,
+     "target_x": 0.44181914610783884,
+     "outcome": "landed",
+     "distance": 0.004979088779899121,
+     "landing_x": 0.4414341137654183
+    },
+    {
+     "seed": 70119,
+     "target_x": 0.44334739015529123,
+     "outcome": "landed",
+     "distance": 0.009883358760313078,
+     "landing_x": 0.44294275817792317
+    },
+    {
+     "seed": 70120,
+     "target_x": 0.35926399519378216,
+     "outcome": "landed",
+     "distance": 0.013346937443909707,
+     "landing_x": 0.36553288155397834
+    },
+    {
+     "seed": 70121,
+     "target_x": 0.4349267466165688,
+     "outcome": "landed",
+     "distance": 0.018433155009592583,
+     "landing_x": 0.41734696447896386
+    },
+    {
+     "seed": 70122,
+     "target_x": 0.443347371876484,
+     "outcome": "landed",
+     "distance": 0.009719640588467042,
+     "landing_x": 0.43547353379067055
+    },
+    {
+     "seed": 70123,
+     "target_x": 0.4422447969483408,
+     "outcome": "landed",
+     "distance": 0.011127286321031195,
+     "landing_x": 0.4387433696245657
+    },
+    {
+     "seed": 70124,
+     "target_x": 0.35941284046248245,
+     "outcome": "landed",
+     "distance": 0.006762497947169306,
+     "landing_x": 0.36271580793060343
+    },
+    {
+     "seed": 70125,
+     "target_x": 0.3765577674103497,
+     "outcome": "landed",
+     "distance": 0.008445117360718634,
+     "landing_x": 0.38205478033469875
+    },
+    {
+     "seed": 70126,
+     "target_x": 0.4018516035410968,
+     "outcome": "landed",
+     "distance": 0.008107285484301058,
+     "landing_x": 0.4073586868415079
+    },
+    {
+     "seed": 70127,
+     "target_x": 0.4194441496910115,
+     "outcome": "landed",
+     "distance": 0.005714923823976414,
+     "landing_x": 0.4201693843659269
+    },
+    {
+     "seed": 70128,
+     "target_x": 0.4200756199274305,
+     "outcome": "landed",
+     "distance": 0.004146140048336341,
+     "landing_x": 0.41901879803132297
+    },
+    {
+     "seed": 70129,
+     "target_x": 0.39601142400582884,
+     "outcome": "landed",
+     "distance": 0.006932227703884619,
+     "landing_x": 0.3963575675721504
+    },
+    {
+     "seed": 70130,
+     "target_x": 0.3747471653524948,
+     "outcome": "landed",
+     "distance": 0.007048661719406491,
+     "landing_x": 0.3779719883262027
+    },
+    {
+     "seed": 70131,
+     "target_x": 0.35656340371120593,
+     "outcome": "landed",
+     "distance": 0.022401435044706153,
+     "landing_x": 0.3777146200538538
+    },
+    {
+     "seed": 70132,
+     "target_x": 0.361598286797421,
+     "outcome": "landed",
+     "distance": 0.01028205652057873,
+     "landing_x": 0.3690020552859812
+    },
+    {
+     "seed": 70133,
+     "target_x": 0.4334501340714977,
+     "outcome": "landed",
+     "distance": 0.006195574794534271,
+     "landing_x": 0.43162908462892857
+    },
+    {
+     "seed": 70134,
+     "target_x": 0.4512360630177103,
+     "outcome": "landed",
+     "distance": 0.015049533390293232,
+     "landing_x": 0.43740682747536463
+    },
+    {
+     "seed": 70135,
+     "target_x": 0.33531766532109225,
+     "outcome": "landed",
+     "distance": 0.01924021467254924,
+     "landing_x": 0.35386395934764125
+    },
+    {
+     "seed": 70136,
+     "target_x": 0.42527050251498755,
+     "outcome": "landed",
+     "distance": 0.011782343293706652,
+     "landing_x": 0.41490989440107684
+    },
+    {
+     "seed": 70137,
+     "target_x": 0.4276241826107139,
+     "outcome": "landed",
+     "distance": 0.018972326544798346,
+     "landing_x": 0.4092955719110137
+    },
+    {
+     "seed": 70138,
+     "target_x": 0.3909133938607962,
+     "outcome": "landed",
+     "distance": 0.011082407665494495,
+     "landing_x": 0.3931587405313173
+    },
+    {
+     "seed": 70139,
+     "target_x": 0.45276902501908534,
+     "outcome": "landed",
+     "distance": 0.01738935028889086,
+     "landing_x": 0.4364114735529522
+    },
+    {
+     "seed": 70140,
+     "target_x": 0.41117636689517945,
+     "outcome": "landed",
+     "distance": 0.010412400839886782,
+     "landing_x": 0.4111643802822397
+    },
+    {
+     "seed": 70141,
+     "target_x": 0.3691247042533983,
+     "outcome": "landed",
+     "distance": 0.007087151249076828,
+     "landing_x": 0.3709861771047516
+    },
+    {
+     "seed": 70142,
+     "target_x": 0.3438899998925732,
+     "outcome": "landed",
+     "distance": 0.010801838178757787,
+     "landing_x": 0.35432772868501156
+    },
+    {
+     "seed": 70143,
+     "target_x": 0.36460898321232366,
+     "outcome": "landed",
+     "distance": 0.008872473474343334,
+     "landing_x": 0.3632567998096376
+    },
+    {
+     "seed": 70144,
+     "target_x": 0.3506583318605474,
+     "outcome": "landed",
+     "distance": 0.024593149485951885,
+     "landing_x": 0.37418696259216117
+    },
+    {
+     "seed": 70145,
+     "target_x": 0.33981315989078387,
+     "outcome": "landed",
+     "distance": 0.02154264656331148,
+     "landing_x": 0.36068449629455485
+    },
+    {
+     "seed": 70146,
+     "target_x": 0.39771647476571037,
+     "outcome": "landed",
+     "distance": 0.010786145959268393,
+     "landing_x": 0.3993513284282155
+    },
+    {
+     "seed": 70147,
+     "target_x": 0.34829276782796703,
+     "outcome": "landed",
+     "distance": 0.009602950026267843,
+     "landing_x": 0.35739231451645787
+    },
+    {
+     "seed": 70148,
+     "target_x": 0.3539687158013347,
+     "outcome": "landed",
+     "distance": 0.01062211254319534,
+     "landing_x": 0.3635000233988747
+    },
+    {
+     "seed": 70149,
+     "target_x": 0.39412038067539107,
+     "outcome": "landed",
+     "distance": 0.008032098282726595,
+     "landing_x": 0.39903893522692896
+    },
+    {
+     "seed": 70150,
+     "target_x": 0.35661830637629033,
+     "outcome": "landed",
+     "distance": 0.0057386369908502596,
+     "landing_x": 0.36003206029140805
+    },
+    {
+     "seed": 70151,
+     "target_x": 0.3712562362454467,
+     "outcome": "landed",
+     "distance": 0.008824181685155932,
+     "landing_x": 0.373540350642531
+    },
+    {
+     "seed": 70152,
+     "target_x": 0.36622756640158616,
+     "outcome": "landed",
+     "distance": 0.008397287297741848,
+     "landing_x": 0.3651408829112261
+    },
+    {
+     "seed": 70153,
+     "target_x": 0.3675098024868186,
+     "outcome": "landed",
+     "distance": 0.0014342081743948464,
+     "landing_x": 0.3683216757601446
+    },
+    {
+     "seed": 70154,
+     "target_x": 0.414629671965514,
+     "outcome": "landed",
+     "distance": 0.010324361597548933,
+     "landing_x": 0.4093899688516454
+    },
+    {
+     "seed": 70155,
+     "target_x": 0.4433272294429962,
+     "outcome": "landed",
+     "distance": 0.013226049655581058,
+     "landing_x": 0.4338295327179916
+    },
+    {
+     "seed": 70156,
+     "target_x": 0.39477977041734436,
+     "outcome": "landed",
+     "distance": 0.0067173521067791725,
+     "landing_x": 0.398807355309884
+    },
+    {
+     "seed": 70157,
+     "target_x": 0.35238329439449034,
+     "outcome": "landed",
+     "distance": 0.01622084310482991,
+     "landing_x": 0.36826750986828066
+    },
+    {
+     "seed": 70158,
+     "target_x": 0.41586738536795637,
+     "outcome": "landed",
+     "distance": 0.00911333744746121,
+     "landing_x": 0.4128087518456878
+    },
+    {
+     "seed": 70159,
+     "target_x": 0.3631595944971818,
+     "outcome": "landed",
+     "distance": 0.002530971825468333,
+     "landing_x": 0.3620048697769784
+    },
+    {
+     "seed": 70160,
+     "target_x": 0.42791467935319755,
+     "outcome": "landed",
+     "distance": 0.01567766552335278,
+     "landing_x": 0.417287657059787
+    },
+    {
+     "seed": 70161,
+     "target_x": 0.3565791366287078,
+     "outcome": "landed",
+     "distance": 0.018070681619780943,
+     "landing_x": 0.3727700883862527
+    },
+    {
+     "seed": 70162,
+     "target_x": 0.365847229661281,
+     "outcome": "landed",
+     "distance": 0.0059684151562717416,
+     "landing_x": 0.36788990141032574
+    },
+    {
+     "seed": 70163,
+     "target_x": 0.39164634769361123,
+     "outcome": "landed",
+     "distance": 0.010287374292540714,
+     "landing_x": 0.3884873535762938
+    },
+    {
+     "seed": 70164,
+     "target_x": 0.3556903444944757,
+     "outcome": "landed",
+     "distance": 0.018093527576591936,
+     "landing_x": 0.3724298308879718
+    },
+    {
+     "seed": 70165,
+     "target_x": 0.3676191968173729,
+     "outcome": "landed",
+     "distance": 0.009838657254003251,
+     "landing_x": 0.36845810604508417
+    },
+    {
+     "seed": 70166,
+     "target_x": 0.4401111946450898,
+     "outcome": "landed",
+     "distance": 0.007354154974993797,
+     "landing_x": 0.43546208228724087
+    },
+    {
+     "seed": 70167,
+     "target_x": 0.4126599322752589,
+     "outcome": "landed",
+     "distance": 0.005160992616974767,
+     "landing_x": 0.40953369765270514
+    },
+    {
+     "seed": 70168,
+     "target_x": 0.4416636044648291,
+     "outcome": "landed",
+     "distance": 0.012348428450694147,
+     "landing_x": 0.4386368350076752
+    },
+    {
+     "seed": 70169,
+     "target_x": 0.38316231869020007,
+     "outcome": "landed",
+     "distance": 0.006336768910207237,
+     "landing_x": 0.38186004176784155
+    },
+    {
+     "seed": 70170,
+     "target_x": 0.3878617127711447,
+     "outcome": "landed",
+     "distance": 0.006988476024706941,
+     "landing_x": 0.38542530903350797
+    },
+    {
+     "seed": 70171,
+     "target_x": 0.42876270451635,
+     "outcome": "landed",
+     "distance": 0.01625419278147249,
+     "landing_x": 0.413171340196934
+    },
+    {
+     "seed": 70172,
+     "target_x": 0.3435275925396243,
+     "outcome": "landed",
+     "distance": 0.015098430460699508,
+     "landing_x": 0.3558763773174765
+    },
+    {
+     "seed": 70173,
+     "target_x": 0.3564035892682684,
+     "outcome": "landed",
+     "distance": 0.00813308621241524,
+     "landing_x": 0.35781377099154094
+    },
+    {
+     "seed": 70174,
+     "target_x": 0.3696470582462337,
+     "outcome": "landed",
+     "distance": 0.009202149583936918,
+     "landing_x": 0.3760447083212702
+    },
+    {
+     "seed": 70175,
+     "target_x": 0.34848532140266186,
+     "outcome": "landed",
+     "distance": 0.011299053673059318,
+     "landing_x": 0.35977831710166447
+    },
+    {
+     "seed": 70176,
+     "target_x": 0.4481153620527343,
+     "outcome": "landed",
+     "distance": 0.019825242817576937,
+     "landing_x": 0.430750596055777
+    },
+    {
+     "seed": 70177,
+     "target_x": 0.3479110251280455,
+     "outcome": "landed",
+     "distance": 0.026749742853383083,
+     "landing_x": 0.3732207371290756
+    },
+    {
+     "seed": 70178,
+     "target_x": 0.4051429005879258,
+     "outcome": "landed",
+     "distance": 0.007364167024412818,
+     "landing_x": 0.41006248153753017
+    },
+    {
+     "seed": 70179,
+     "target_x": 0.44575397210776807,
+     "outcome": "landed",
+     "distance": 0.00951667226082373,
+     "landing_x": 0.43687672273142664
+    },
+    {
+     "seed": 70180,
+     "target_x": 0.3923662118970941,
+     "outcome": "landed",
+     "distance": 0.006215036580989654,
+     "landing_x": 0.39309417542604314
+    },
+    {
+     "seed": 70181,
+     "target_x": 0.3601095450742719,
+     "outcome": "landed",
+     "distance": 0.01647277993609265,
+     "landing_x": 0.3748127463576301
+    },
+    {
+     "seed": 70182,
+     "target_x": 0.37679911834356294,
+     "outcome": "landed",
+     "distance": 0.011499384754867682,
+     "landing_x": 0.3756535897824535
+    },
+    {
+     "seed": 70183,
+     "target_x": 0.45031137139764943,
+     "outcome": "landed",
+     "distance": 0.007066438406661767,
+     "landing_x": 0.45636570398041004
+    },
+    {
+     "seed": 70184,
+     "target_x": 0.3996800419561949,
+     "outcome": "landed",
+     "distance": 0.0058332357306073515,
+     "landing_x": 0.4032849957556446
+    },
+    {
+     "seed": 70185,
+     "target_x": 0.3586492237314174,
+     "outcome": "landed",
+     "distance": 0.010723298231916353,
+     "landing_x": 0.36387227058996185
+    },
+    {
+     "seed": 70186,
+     "target_x": 0.39712595763581665,
+     "outcome": "landed",
+     "distance": 0.009314022670606902,
+     "landing_x": 0.39664334477782603
+    },
+    {
+     "seed": 70187,
+     "target_x": 0.3721886708082511,
+     "outcome": "landed",
+     "distance": 0.011126845422332545,
+     "landing_x": 0.3766049275381533
+    },
+    {
+     "seed": 70188,
+     "target_x": 0.3542321790528301,
+     "outcome": "landed",
+     "distance": 0.02161117515941128,
+     "landing_x": 0.3715592759665721
+    },
+    {
+     "seed": 70189,
+     "target_x": 0.37800522931541497,
+     "outcome": "landed",
+     "distance": 0.009965195282311245,
+     "landing_x": 0.3858306268841252
+    },
+    {
+     "seed": 70190,
+     "target_x": 0.445721253151146,
+     "outcome": "landed",
+     "distance": 0.0032437925455255845,
+     "landing_x": 0.44573642447921663
+    },
+    {
+     "seed": 70191,
+     "target_x": 0.3672892299657742,
+     "outcome": "landed",
+     "distance": 0.010678368412947434,
+     "landing_x": 0.3696111425528575
+    },
+    {
+     "seed": 70192,
+     "target_x": 0.35328266173996953,
+     "outcome": "landed",
+     "distance": 0.012381912330997055,
+     "landing_x": 0.3607386662812412
+    },
+    {
+     "seed": 70193,
+     "target_x": 0.43425953705989356,
+     "outcome": "landed",
+     "distance": 0.011190853128229995,
+     "landing_x": 0.4252195627804769
+    },
+    {
+     "seed": 70194,
+     "target_x": 0.41235823807486743,
+     "outcome": "landed",
+     "distance": 0.00786378921905902,
+     "landing_x": 0.4183897096972386
+    },
+    {
+     "seed": 70195,
+     "target_x": 0.3818132962514854,
+     "outcome": "landed",
+     "distance": 0.009909600773235229,
+     "landing_x": 0.37393860641195936
+    },
+    {
+     "seed": 70196,
+     "target_x": 0.41125240272479335,
+     "outcome": "landed",
+     "distance": 0.010288692178851888,
+     "landing_x": 0.4065532072635416
+    },
+    {
+     "seed": 70197,
+     "target_x": 0.4035173691348881,
+     "outcome": "landed",
+     "distance": 0.009450260585645182,
+     "landing_x": 0.4027250866693806
+    },
+    {
+     "seed": 70198,
+     "target_x": 0.445946054494115,
+     "outcome": "landed",
+     "distance": 0.012319518144529487,
+     "landing_x": 0.4390544461398988
+    },
+    {
+     "seed": 70199,
+     "target_x": 0.40712954864822726,
+     "outcome": "landed",
+     "distance": 0.00876669232157408,
+     "landing_x": 0.41312195326425305
+    },
+    {
+     "seed": 70200,
+     "target_x": 0.3566670508225818,
+     "outcome": "landed",
+     "distance": 0.01832405176726238,
+     "landing_x": 0.37384592724496296
+    },
+    {
+     "seed": 70201,
+     "target_x": 0.4331825523553863,
+     "outcome": "landed",
+     "distance": 0.01514900550747882,
+     "landing_x": 0.4192251471442915
+    },
+    {
+     "seed": 70202,
+     "target_x": 0.4031669426428936,
+     "outcome": "landed",
+     "distance": 0.015086317895635646,
+     "landing_x": 0.4131891634771937
+    },
+    {
+     "seed": 70203,
+     "target_x": 0.4434623537520784,
+     "outcome": "landed",
+     "distance": 0.01738412835399031,
+     "landing_x": 0.4285411245359431
+    },
+    {
+     "seed": 70204,
+     "target_x": 0.3665460476554406,
+     "outcome": "landed",
+     "distance": 0.01412441089069323,
+     "landing_x": 0.37328699336220594
+    },
+    {
+     "seed": 70205,
+     "target_x": 0.4453308739353633,
+     "outcome": "landed",
+     "distance": 0.008718790922326055,
+     "landing_x": 0.4526516317275762
+    },
+    {
+     "seed": 70206,
+     "target_x": 0.4247584434871564,
+     "outcome": "landed",
+     "distance": 0.016227304212437045,
+     "landing_x": 0.41277719562827636
+    },
+    {
+     "seed": 70207,
+     "target_x": 0.4462058360437481,
+     "outcome": "landed",
+     "distance": 0.008967572902139516,
+     "landing_x": 0.4464325239078092
+    },
+    {
+     "seed": 70208,
+     "target_x": 0.41475477887789036,
+     "outcome": "landed",
+     "distance": 0.020156278192060832,
+     "landing_x": 0.39726175559032
+    },
+    {
+     "seed": 70209,
+     "target_x": 0.4489131995548685,
+     "outcome": "landed",
+     "distance": 0.01298894730132133,
+     "landing_x": 0.44064571321532964
+    },
+    {
+     "seed": 70210,
+     "target_x": 0.42331516236351696,
+     "outcome": "landed",
+     "distance": 0.014438559488146598,
+     "landing_x": 0.40961828498692
+    },
+    {
+     "seed": 70211,
+     "target_x": 0.36298284891732724,
+     "outcome": "landed",
+     "distance": 0.009170371060047732,
+     "landing_x": 0.36894737105427794
+    },
+    {
+     "seed": 70212,
+     "target_x": 0.34543305596510193,
+     "outcome": "landed",
+     "distance": 0.014904575193158815,
+     "landing_x": 0.36033571426746974
+    },
+    {
+     "seed": 70213,
+     "target_x": 0.45377176145780296,
+     "outcome": "landed",
+     "distance": 0.00454208202349346,
+     "landing_x": 0.45672931766819586
+    },
+    {
+     "seed": 70214,
+     "target_x": 0.36544846592573554,
+     "outcome": "landed",
+     "distance": 0.004321533806906486,
+     "landing_x": 0.36673244943172534
+    },
+    {
+     "seed": 70215,
+     "target_x": 0.3821135066295298,
+     "outcome": "landed",
+     "distance": 0.01000290318533491,
+     "landing_x": 0.3900338285810352
+    },
+    {
+     "seed": 70216,
+     "target_x": 0.4520708651803784,
+     "outcome": "landed",
+     "distance": 0.01850716472881228,
+     "landing_x": 0.43786503451007786
+    },
+    {
+     "seed": 70217,
+     "target_x": 0.4444050610400442,
+     "outcome": "landed",
+     "distance": 0.00930452948352003,
+     "landing_x": 0.4464310387092781
+    },
+    {
+     "seed": 70218,
+     "target_x": 0.38327934635870514,
+     "outcome": "landed",
+     "distance": 0.009089404604218249,
+     "landing_x": 0.38987959929276006
+    },
+    {
+     "seed": 70219,
+     "target_x": 0.3918084702023254,
+     "outcome": "landed",
+     "distance": 0.006662080570686099,
+     "landing_x": 0.3942947990782899
+    },
+    {
+     "seed": 70220,
+     "target_x": 0.3557382931299057,
+     "outcome": "landed",
+     "distance": 0.0018190652128268394,
+     "landing_x": 0.35594635563726756
+    },
+    {
+     "seed": 70221,
+     "target_x": 0.43140783960828927,
+     "outcome": "landed",
+     "distance": 0.014079406811337408,
+     "landing_x": 0.4186614694568574
+    },
+    {
+     "seed": 70222,
+     "target_x": 0.35675797830768324,
+     "outcome": "landed",
+     "distance": 0.019950299851446175,
+     "landing_x": 0.3752262898080026
+    },
+    {
+     "seed": 70223,
+     "target_x": 0.4125628404318379,
+     "outcome": "landed",
+     "distance": 0.015320706233732004,
+     "landing_x": 0.4006784900783587
+    },
+    {
+     "seed": 70224,
+     "target_x": 0.385290629949273,
+     "outcome": "landed",
+     "distance": 0.01230096883357854,
+     "landing_x": 0.38185376953075656
+    },
+    {
+     "seed": 70225,
+     "target_x": 0.35870945301347035,
+     "outcome": "landed",
+     "distance": 0.012849899201495804,
+     "landing_x": 0.3686369773262731
+    },
+    {
+     "seed": 70226,
+     "target_x": 0.36681155654373837,
+     "outcome": "landed",
+     "distance": 0.01090031430856304,
+     "landing_x": 0.36884473668313306
+    },
+    {
+     "seed": 70227,
+     "target_x": 0.41098974346980555,
+     "outcome": "landed",
+     "distance": 0.006780425341507733,
+     "landing_x": 0.4156799342836069
+    },
+    {
+     "seed": 70228,
+     "target_x": 0.4438498588931114,
+     "outcome": "landed",
+     "distance": 0.012956777989550625,
+     "landing_x": 0.4355801391199656
+    },
+    {
+     "seed": 70229,
+     "target_x": 0.4525408660861212,
+     "outcome": "landed",
+     "distance": 0.009333929983749233,
+     "landing_x": 0.4524469720266114
+    },
+    {
+     "seed": 70230,
+     "target_x": 0.3722218046190756,
+     "outcome": "landed",
+     "distance": 0.0036018003383204403,
+     "landing_x": 0.37188242057751514
+    },
+    {
+     "seed": 70231,
+     "target_x": 0.3998845262168425,
+     "outcome": "landed",
+     "distance": 0.014567930914433284,
+     "landing_x": 0.4095385950711019
+    },
+    {
+     "seed": 70232,
+     "target_x": 0.39749706107516847,
+     "outcome": "landed",
+     "distance": 0.008293132623684564,
+     "landing_x": 0.3951732709900722
+    },
+    {
+     "seed": 70233,
+     "target_x": 0.3437419859042358,
+     "outcome": "landed",
+     "distance": 0.021336705286004856,
+     "landing_x": 0.3641394011071335
+    },
+    {
+     "seed": 70234,
+     "target_x": 0.44596918242632455,
+     "outcome": "landed",
+     "distance": 0.006193154559997785,
+     "landing_x": 0.4476901363404973
+    },
+    {
+     "seed": 70235,
+     "target_x": 0.42962836992448994,
+     "outcome": "landed",
+     "distance": 0.02789991346857555,
+     "landing_x": 0.40321802957241465
+    },
+    {
+     "seed": 70236,
+     "target_x": 0.3539238475194519,
+     "outcome": "landed",
+     "distance": 0.009412620557038376,
+     "landing_x": 0.3630561592843134
+    },
+    {
+     "seed": 70237,
+     "target_x": 0.42167013254203684,
+     "outcome": "landed",
+     "distance": 0.016898691755394296,
+     "landing_x": 0.40864929940279116
+    },
+    {
+     "seed": 70238,
+     "target_x": 0.4172671613144746,
+     "outcome": "landed",
+     "distance": 0.00997967793485208,
+     "landing_x": 0.41320428467662385
+    },
+    {
+     "seed": 70239,
+     "target_x": 0.4052222766280089,
+     "outcome": "landed",
+     "distance": 0.009398707614924564,
+     "landing_x": 0.40337054628172897
+    },
+    {
+     "seed": 70240,
+     "target_x": 0.3362426108883597,
+     "outcome": "landed",
+     "distance": 0.019104994633265603,
+     "landing_x": 0.3553333277578466
+    },
+    {
+     "seed": 70241,
+     "target_x": 0.3440353049532944,
+     "outcome": "landed",
+     "distance": 0.0332832979178531,
+     "landing_x": 0.37642324361723795
+    },
+    {
+     "seed": 70242,
+     "target_x": 0.4445373958733444,
+     "outcome": "landed",
+     "distance": 0.014208948998016124,
+     "landing_x": 0.43467567694347287
+    },
+    {
+     "seed": 70243,
+     "target_x": 0.4286925571538589,
+     "outcome": "landed",
+     "distance": 0.026044935961837132,
+     "landing_x": 0.40436057946485643
+    },
+    {
+     "seed": 70244,
+     "target_x": 0.44204920026413946,
+     "outcome": "landed",
+     "distance": 0.00459346233972794,
+     "landing_x": 0.4427949824232177
+    },
+    {
+     "seed": 70245,
+     "target_x": 0.4433192602368571,
+     "outcome": "landed",
+     "distance": 0.016377956194816627,
+     "landing_x": 0.43022451957374225
+    },
+    {
+     "seed": 70246,
+     "target_x": 0.4267797259224328,
+     "outcome": "landed",
+     "distance": 0.00606565280369573,
+     "landing_x": 0.42345759641129455
+    },
+    {
+     "seed": 70247,
+     "target_x": 0.45141931840855365,
+     "outcome": "landed",
+     "distance": 0.006464359216465319,
+     "landing_x": 0.44897422460670766
+    },
+    {
+     "seed": 70248,
+     "target_x": 0.41859295674431307,
+     "outcome": "landed",
+     "distance": 0.013720487772552479,
+     "landing_x": 0.40811185719113385
+    },
+    {
+     "seed": 70249,
+     "target_x": 0.3589446220118798,
+     "outcome": "landed",
+     "distance": 0.003449157977189035,
+     "landing_x": 0.36036768880170644
+    },
+    {
+     "seed": 70250,
+     "target_x": 0.44618303943257626,
+     "outcome": "landed",
+     "distance": 0.01906272013266146,
+     "landing_x": 0.429678421243878
+    },
+    {
+     "seed": 70251,
+     "target_x": 0.4297013099863366,
+     "outcome": "landed",
+     "distance": 0.01633243042196116,
+     "landing_x": 0.41445063405506516
+    },
+    {
+     "seed": 70252,
+     "target_x": 0.373515288107043,
+     "outcome": "landed",
+     "distance": 0.006743289597789463,
+     "landing_x": 0.37615873623004953
+    },
+    {
+     "seed": 70253,
+     "target_x": 0.39086481869774625,
+     "outcome": "landed",
+     "distance": 0.010493545831787654,
+     "landing_x": 0.3880715465134694
+    },
+    {
+     "seed": 70254,
+     "target_x": 0.4292555728436006,
+     "outcome": "landed",
+     "distance": 0.011949932744098748,
+     "landing_x": 0.41884719316617575
+    },
+    {
+     "seed": 70255,
+     "target_x": 0.34380693663564205,
+     "outcome": "landed",
+     "distance": 0.034892232106707895,
+     "landing_x": 0.37771657783699203
+    },
+    {
+     "seed": 70256,
+     "target_x": 0.3359920889653838,
+     "outcome": "landed",
+     "distance": 0.04295955729278842,
+     "landing_x": 0.378137167751393
+    },
+    {
+     "seed": 70257,
+     "target_x": 0.37992559666877107,
+     "outcome": "landed",
+     "distance": 0.009726065405628655,
+     "landing_x": 0.3870574210534272
+    },
+    {
+     "seed": 70258,
+     "target_x": 0.3686647426595247,
+     "outcome": "landed",
+     "distance": 0.007715963267231586,
+     "landing_x": 0.36988224692960825
+    },
+    {
+     "seed": 70259,
+     "target_x": 0.42206477497075867,
+     "outcome": "landed",
+     "distance": 0.013389172666304449,
+     "landing_x": 0.409916198406542
+    },
+    {
+     "seed": 70260,
+     "target_x": 0.3534253662808759,
+     "outcome": "landed",
+     "distance": 0.020447715941096952,
+     "landing_x": 0.37206940854609966
+    },
+    {
+     "seed": 70261,
+     "target_x": 0.43043510822483805,
+     "outcome": "landed",
+     "distance": 0.026174803638415307,
+     "landing_x": 0.4058722503710757
+    },
+    {
+     "seed": 70262,
+     "target_x": 0.3962873784074513,
+     "outcome": "landed",
+     "distance": 0.009684577101446427,
+     "landing_x": 0.3957999122406285
+    },
+    {
+     "seed": 70263,
+     "target_x": 0.3617984610863932,
+     "outcome": "landed",
+     "distance": 0.0012908273619627092,
+     "landing_x": 0.3613918703690658
+    },
+    {
+     "seed": 70264,
+     "target_x": 0.38767128465753287,
+     "outcome": "landed",
+     "distance": 0.01152376939421081,
+     "landing_x": 0.3833012939324765
+    },
+    {
+     "seed": 70265,
+     "target_x": 0.4528591264033074,
+     "outcome": "landed",
+     "distance": 0.01825759351239862,
+     "landing_x": 0.4376535044289191
+    },
+    {
+     "seed": 70266,
+     "target_x": 0.3503978802223692,
+     "outcome": "landed",
+     "distance": 0.023308838478696525,
+     "landing_x": 0.37227404279688553
+    },
+    {
+     "seed": 70267,
+     "target_x": 0.40259130101673996,
+     "outcome": "landed",
+     "distance": 0.006812108274642856,
+     "landing_x": 0.4066230992736776
+    },
+    {
+     "seed": 70268,
+     "target_x": 0.4324107628677592,
+     "outcome": "landed",
+     "distance": 0.015742569172261765,
+     "landing_x": 0.41956735395980577
+    },
+    {
+     "seed": 70269,
+     "target_x": 0.3887846548698477,
+     "outcome": "landed",
+     "distance": 0.006696225766803437,
+     "landing_x": 0.38818387850737507
+    },
+    {
+     "seed": 70270,
+     "target_x": 0.4342556018872893,
+     "outcome": "landed",
+     "distance": 0.006601766461349988,
+     "landing_x": 0.43243656696791405
+    },
+    {
+     "seed": 70271,
+     "target_x": 0.448776516367749,
+     "outcome": "landed",
+     "distance": 0.005050885355037749,
+     "landing_x": 0.4483830848897903
+    },
+    {
+     "seed": 70272,
+     "target_x": 0.45364223815311805,
+     "outcome": "landed",
+     "distance": 0.006753120248899001,
+     "landing_x": 0.45238341327942094
+    },
+    {
+     "seed": 70273,
+     "target_x": 0.4266151298075342,
+     "outcome": "landed",
+     "distance": 0.01811718023375076,
+     "landing_x": 0.40939541914832345
+    },
+    {
+     "seed": 70274,
+     "target_x": 0.3935311961582252,
+     "outcome": "landed",
+     "distance": 0.006289494072225891,
+     "landing_x": 0.39599283891932524
+    },
+    {
+     "seed": 70275,
+     "target_x": 0.4462957718613371,
+     "outcome": "landed",
+     "distance": 0.013796652432592782,
+     "landing_x": 0.4361711616174613
+    },
+    {
+     "seed": 70276,
+     "target_x": 0.4520353183577565,
+     "outcome": "landed",
+     "distance": 0.014440981656749965,
+     "landing_x": 0.43886222985747547
+    },
+    {
+     "seed": 70277,
+     "target_x": 0.39041139505987665,
+     "outcome": "landed",
+     "distance": 0.012020091673402058,
+     "landing_x": 0.39212698331756424
+    },
+    {
+     "seed": 70278,
+     "target_x": 0.4024404683454612,
+     "outcome": "landed",
+     "distance": 0.011518227133597845,
+     "landing_x": 0.4033374187911088
+    },
+    {
+     "seed": 70279,
+     "target_x": 0.4186781592684754,
+     "outcome": "landed",
+     "distance": 0.01638094750590315,
+     "landing_x": 0.40328645924451184
+    },
+    {
+     "seed": 70280,
+     "target_x": 0.44976482499810344,
+     "outcome": "landed",
+     "distance": 0.01992275327440804,
+     "landing_x": 0.4321869851413857
+    },
+    {
+     "seed": 70281,
+     "target_x": 0.39155301115242214,
+     "outcome": "landed",
+     "distance": 0.012107678385902258,
+     "landing_x": 0.3926668227057758
+    },
+    {
+     "seed": 70282,
+     "target_x": 0.4386596828370412,
+     "outcome": "landed",
+     "distance": 0.005997566701715669,
+     "landing_x": 0.43771078447679174
+    },
+    {
+     "seed": 70283,
+     "target_x": 0.36680123899615336,
+     "outcome": "landed",
+     "distance": 0.008701339513317356,
+     "landing_x": 0.3724062113480559
+    },
+    {
+     "seed": 70284,
+     "target_x": 0.3684360689812074,
+     "outcome": "landed",
+     "distance": 0.007665439527862058,
+     "landing_x": 0.36743648130696277
+    },
+    {
+     "seed": 70285,
+     "target_x": 0.38183718862312555,
+     "outcome": "landed",
+     "distance": 0.0061978494786258664,
+     "landing_x": 0.38278218638237166
+    },
+    {
+     "seed": 70286,
+     "target_x": 0.4140429748021144,
+     "outcome": "landed",
+     "distance": 0.008258185100019407,
+     "landing_x": 0.4091760445678083
+    },
+    {
+     "seed": 70287,
+     "target_x": 0.3467861217727371,
+     "outcome": "landed",
+     "distance": 0.02082804768284622,
+     "landing_x": 0.36416825465099073
+    },
+    {
+     "seed": 70288,
+     "target_x": 0.38538570368190783,
+     "outcome": "landed",
+     "distance": 0.011604850480838287,
+     "landing_x": 0.3948600534201403
+    },
+    {
+     "seed": 70289,
+     "target_x": 0.44367212786984683,
+     "outcome": "landed",
+     "distance": 0.012019237289669228,
+     "landing_x": 0.4372780976187014
+    },
+    {
+     "seed": 70290,
+     "target_x": 0.38722055266154987,
+     "outcome": "landed",
+     "distance": 0.012270275631500821,
+     "landing_x": 0.38699562199572207
+    },
+    {
+     "seed": 70291,
+     "target_x": 0.3829894819665127,
+     "outcome": "landed",
+     "distance": 0.008997120474231358,
+     "landing_x": 0.37684431741370017
+    },
+    {
+     "seed": 70292,
+     "target_x": 0.3555401145693641,
+     "outcome": "landed",
+     "distance": 0.005831288451794193,
+     "landing_x": 0.36083953772189903
+    },
+    {
+     "seed": 70293,
+     "target_x": 0.33713936857702714,
+     "outcome": "landed",
+     "distance": 0.017422177561450154,
+     "landing_x": 0.35258438725031954
+    },
+    {
+     "seed": 70294,
+     "target_x": 0.3515352581769975,
+     "outcome": "landed",
+     "distance": 0.026544967458266174,
+     "landing_x": 0.37703801596309355
+    },
+    {
+     "seed": 70295,
+     "target_x": 0.4388117651426321,
+     "outcome": "landed",
+     "distance": 0.008878794344562528,
+     "landing_x": 0.43239434598498183
+    },
+    {
+     "seed": 70296,
+     "target_x": 0.3669383405241637,
+     "outcome": "landed",
+     "distance": 0.007970122055560844,
+     "landing_x": 0.3696963779746326
+    },
+    {
+     "seed": 70297,
+     "target_x": 0.42086699450279025,
+     "outcome": "landed",
+     "distance": 0.012082965445756658,
+     "landing_x": 0.4127940044973283
+    },
+    {
+     "seed": 70298,
+     "target_x": 0.36110192509369404,
+     "outcome": "landed",
+     "distance": 0.01288633230936857,
+     "landing_x": 0.3716069642848853
+    },
+    {
+     "seed": 70299,
+     "target_x": 0.35319164984562695,
+     "outcome": "landed",
+     "distance": 0.013144770711212493,
+     "landing_x": 0.3663273101546785
+    }
+   ]
+  },
+  "strong": {
+   "criteria": {
+    "episodes": 300,
+    "throw_share": 0.43666666666666665,
+    "slope": 0.7537065085459025,
+    "within_3cm_all": 0.3433333333333333,
+    "middle_31_35": 0.375,
+    "edge_27_31": 0.3786407766990291,
+    "edge_35_39": 0.28440366972477066,
+    "safety_failures": 0.0033333333333333335,
+    "median_distance_cm_throws": 1.9813961176074466,
+    "outcomes": {
+     "drop": 148,
+     "hit_tray": 20,
+     "landed": 131,
+     "near_mount": 1
+    },
+    "a": false,
+    "b": false,
+    "c": false,
+    "d": true,
+    "pass": false,
+    "bins": [
+     {
+      "bin_cm": "27-29",
+      "episodes": 45,
+      "throws": 20,
+      "within_3cm": 18
+     },
+     {
+      "bin_cm": "29-31",
+      "episodes": 58,
+      "throws": 24,
+      "within_3cm": 21
+     },
+     {
+      "bin_cm": "31-33",
+      "episodes": 48,
+      "throws": 20,
+      "within_3cm": 16
+     },
+     {
+      "bin_cm": "33-35",
+      "episodes": 40,
+      "throws": 19,
+      "within_3cm": 17
+     },
+     {
+      "bin_cm": "35-37",
+      "episodes": 52,
+      "throws": 22,
+      "within_3cm": 13
+     },
+     {
+      "bin_cm": "37-39",
+      "episodes": 57,
+      "throws": 26,
+      "within_3cm": 18
+     }
+    ],
+    "e": false
+   },
+   "episodes": [
+    {
+     "seed": 70000,
+     "target_x": 0.37418919031291104,
+     "outcome": "landed",
+     "distance": 0.004119002665868032,
+     "landing_x": 0.37166118938975257
+    },
+    {
+     "seed": 70001,
+     "target_x": 0.3831050618138618,
+     "outcome": "landed",
+     "distance": 0.012875246432379913,
+     "landing_x": 0.3949299170518178
+    },
+    {
+     "seed": 70002,
+     "target_x": 0.4460965416349876,
+     "outcome": "hit_tray",
+     "distance": null,
+     "landing_x": null
+    },
+    {
+     "seed": 70003,
+     "target_x": 0.4134855345806781,
+     "outcome": "landed",
+     "distance": 0.038224456333416736,
+     "landing_x": 0.39049298203674
+    },
+    {
+     "seed": 70004,
+     "target_x": 0.4470481844784228,
+     "outcome": "landed",
+     "distance": 0.03284894051972642,
+     "landing_x": 0.4143756065486188
+    },
+    {
+     "seed": 70005,
+     "target_x": 0.4440643689458223,
+     "outcome": "drop",
+     "distance": 0.08814176734402304,
+     "landing_x": 0.3607639350898816
+    },
+    {
+     "seed": 70006,
+     "target_x": 0.3511944058292084,
+     "outcome": "drop",
+     "distance": 0.010057692130715092,
+     "landing_x": 0.3426851467045929
+    },
+    {
+     "seed": 70007,
+     "target_x": 0.33836686704234603,
+     "outcome": "drop",
+     "distance": 0.00775872801554893,
+     "landing_x": 0.3315310867284989
+    },
+    {
+     "seed": 70008,
+     "target_x": 0.3968567369009776,
+     "outcome": "drop",
+     "distance": 0.08246426079878195,
+     "landing_x": 0.31448500817924124
+    },
+    {
+     "seed": 70009,
+     "target_x": 0.4392746960931779,
+     "outcome": "drop",
+     "distance": 0.07148932817131406,
+     "landing_x": 0.37145541091566503
+    },
+    {
+     "seed": 70010,
+     "target_x": 0.40631127826999314,
+     "outcome": "drop",
+     "distance": 0.08160544762685909,
+     "landing_x": 0.32616032886690915
+    },
+    {
+     "seed": 70011,
+     "target_x": 0.35451418266999657,
+     "outcome": "drop",
+     "distance": 0.02494353229200211,
+     "landing_x": 0.33680755844769167
+    },
+    {
+     "seed": 70012,
+     "target_x": 0.36653755916056163,
+     "outcome": "landed",
+     "distance": 0.01562017345154647,
+     "landing_x": 0.36136359634866455
+    },
+    {
+     "seed": 70013,
+     "target_x": 0.34763686510098807,
+     "outcome": "drop",
+     "distance": 0.026604375404734412,
+     "landing_x": 0.32166645237362196
+    },
+    {
+     "seed": 70014,
+     "target_x": 0.34572211103821077,
+     "outcome": "near_mount",
+     "distance": null,
+     "landing_x": null
+    },
+    {
+     "seed": 70015,
+     "target_x": 0.3822640776996527,
+     "outcome": "hit_tray",
+     "distance": null,
+     "landing_x": null
+    },
+    {
+     "seed": 70016,
+     "target_x": 0.42339412778524493,
+     "outcome": "landed",
+     "distance": 0.024814314800285387,
+     "landing_x": 0.4047316374009626
+    },
+    {
+     "seed": 70017,
+     "target_x": 0.44036972290043863,
+     "outcome": "landed",
+     "distance": 0.014246282025013485,
+     "landing_x": 0.4403847862402901
+    },
+    {
+     "seed": 70018,
+     "target_x": 0.3902377290638487,
+     "outcome": "drop",
+     "distance": 0.05584347392748886,
+     "landing_x": 0.33525555020339226
+    },
+    {
+     "seed": 70019,
+     "target_x": 0.390808196206353,
+     "outcome": "landed",
+     "distance": 0.009952626108722419,
+     "landing_x": 0.3829073272871328
+    },
+    {
+     "seed": 70020,
+     "target_x": 0.35076087285656243,
+     "outcome": "landed",
+     "distance": 0.0259689706991167,
+     "landing_x": 0.37659672826947266
+    },
+    {
+     "seed": 70021,
+     "target_x": 0.39350009636730826,
+     "outcome": "drop",
+     "distance": 0.054464957822351424,
+     "landing_x": 0.33933019590552194
+    },
+    {
+     "seed": 70022,
+     "target_x": 0.45046578425920625,
+     "outcome": "hit_tray",
+     "distance": null,
+     "landing_x": null
+    },
+    {
+     "seed": 70023,
+     "target_x": 0.36130611835590964,
+     "outcome": "hit_tray",
+     "distance": null,
+     "landing_x": null
+    },
+    {
+     "seed": 70024,
+     "target_x": 0.3753607302363931,
+     "outcome": "landed",
+     "distance": 0.006492387424047268,
+     "landing_x": 0.3694444088984397
+    },
+    {
+     "seed": 70025,
+     "target_x": 0.3587430754896396,
+     "outcome": "landed",
+     "distance": 0.03064953791366189,
+     "landing_x": 0.34822640281306616
+    },
+    {
+     "seed": 70026,
+     "target_x": 0.4158448941364762,
+     "outcome": "landed",
+     "distance": 0.012282596009331855,
+     "landing_x": 0.42421364050075566
+    },
+    {
+     "seed": 70027,
+     "target_x": 0.4542525978364959,
+     "outcome": "landed",
+     "distance": 0.021982025785074716,
+     "landing_x": 0.43346850095839573
+    },
+    {
+     "seed": 70028,
+     "target_x": 0.43177985066340246,
+     "outcome": "landed",
+     "distance": 0.02885862246522152,
+     "landing_x": 0.4068835545506669
+    },
+    {
+     "seed": 70029,
+     "target_x": 0.42467354341655555,
+     "outcome": "drop",
+     "distance": 0.0510108583070254,
+     "landing_x": 0.3774811144098391
+    },
+    {
+     "seed": 70030,
+     "target_x": 0.39941414323343605,
+     "outcome": "landed",
+     "distance": 0.011185831759589123,
+     "landing_x": 0.40603165557523013
+    },
+    {
+     "seed": 70031,
+     "target_x": 0.425122148480066,
+     "outcome": "drop",
+     "distance": 0.05805700893769876,
+     "landing_x": 0.3672359348718177
+    },
+    {
+     "seed": 70032,
+     "target_x": 0.3516422613309041,
+     "outcome": "drop",
+     "distance": 0.0251338121636734,
+     "landing_x": 0.33091790128243903
+    },
+    {
+     "seed": 70033,
+     "target_x": 0.3461907436729376,
+     "outcome": "drop",
+     "distance": 0.03548816651420571,
+     "landing_x": 0.3145950901479758
+    },
+    {
+     "seed": 70034,
+     "target_x": 0.37818093868270464,
+     "outcome": "drop",
+     "distance": 0.04512527286614658,
+     "landing_x": 0.33799578997188584
+    },
+    {
+     "seed": 70035,
+     "target_x": 0.37892295337645565,
+     "outcome": "landed",
+     "distance": 0.01918713165242809,
+     "landing_x": 0.3861179912760404
+    },
+    {
+     "seed": 70036,
+     "target_x": 0.3805978107438761,
+     "outcome": "hit_tray",
+     "distance": null,
+     "landing_x": null
+    },
+    {
+     "seed": 70037,
+     "target_x": 0.4462783360441063,
+     "outcome": "landed",
+     "distance": 0.03323514231759819,
+     "landing_x": 0.41955219572828034
+    },
+    {
+     "seed": 70038,
+     "target_x": 0.42067512080079267,
+     "outcome": "drop",
+     "distance": 0.03669484968517153,
+     "landing_x": 0.3996514437435382
+    },
+    {
+     "seed": 70039,
+     "target_x": 0.42723576886129405,
+     "outcome": "drop",
+     "distance": 0.13340644979966307,
+     "landing_x": 0.2948108666278864
+    },
+    {
+     "seed": 70040,
+     "target_x": 0.3723176736326296,
+     "outcome": "drop",
+     "distance": 0.03247915545663492,
+     "landing_x": 0.34866992397979657
+    },
+    {
+     "seed": 70041,
+     "target_x": 0.3497789795609273,
+     "outcome": "landed",
+     "distance": 0.020161745391560577,
+     "landing_x": 0.36565843536847176
+    },
+    {
+     "seed": 70042,
+     "target_x": 0.4136757705827167,
+     "outcome": "landed",
+     "distance": 0.018055700407111276,
+     "landing_x": 0.4023820646155603
+    },
+    {
+     "seed": 70043,
+     "target_x": 0.41246443582531456,
+     "outcome": "landed",
+     "distance": 0.019962252174368676,
+     "landing_x": 0.4320471823539351
+    },
+    {
+     "seed": 70044,
+     "target_x": 0.3647199927887021,
+     "outcome": "drop",
+     "distance": 0.07245029093245163,
+     "landing_x": 0.29514645196727846
+    },
+    {
+     "seed": 70045,
+     "target_x": 0.3908286110618089,
+     "outcome": "drop",
+     "distance": 0.09688479745560817,
+     "landing_x": 0.2940238440420802
+    },
+    {
+     "seed": 70046,
+     "target_x": 0.3614961496370543,
+     "outcome": "landed",
+     "distance": 0.01372327689163819,
+     "landing_x": 0.3581572170400726
+    },
+    {
+     "seed": 70047,
+     "target_x": 0.39445781306418637,
+     "outcome": "landed",
+     "distance": 0.024326662015893372,
+     "landing_x": 0.3737019063857685
+    },
+    {
+     "seed": 70048,
+     "target_x": 0.35628897575810387,
+     "outcome": "drop",
+     "distance": 0.02179120665190496,
+     "landing_x": 0.33495375420891416
+    },
+    {
+     "seed": 70049,
+     "target_x": 0.34830728860198445,
+     "outcome": "landed",
+     "distance": 0.01924708328012582,
+     "landing_x": 0.34979816760973836
+    },
+    {
+     "seed": 70050,
+     "target_x": 0.4548800371564216,
+     "outcome": "landed",
+     "distance": 0.024700850958207385,
+     "landing_x": 0.4454393150338373
+    },
+    {
+     "seed": 70051,
+     "target_x": 0.4346166398681116,
+     "outcome": "landed",
+     "distance": 0.00890228566263634,
+     "landing_x": 0.4332161026279964
+    },
+    {
+     "seed": 70052,
+     "target_x": 0.41648645492199676,
+     "outcome": "landed",
+     "distance": 0.02122935315907581,
+     "landing_x": 0.39629521948001617
+    },
+    {
+     "seed": 70053,
+     "target_x": 0.4307993033519428,
+     "outcome": "drop",
+     "distance": 0.10848723513693935,
+     "landing_x": 0.3224431980792582
+    },
+    {
+     "seed": 70054,
+     "target_x": 0.35145501276764773,
+     "outcome": "landed",
+     "distance": 0.032163938027717526,
+     "landing_x": 0.3419771087370766
+    },
+    {
+     "seed": 70055,
+     "target_x": 0.36387016331986893,
+     "outcome": "drop",
+     "distance": 0.06776651967448302,
+     "landing_x": 0.2975864069378481
+    },
+    {
+     "seed": 70056,
+     "target_x": 0.35463640701587257,
+     "outcome": "landed",
+     "distance": 0.008080245890138291,
+     "landing_x": 0.35715373059058353
+    },
+    {
+     "seed": 70057,
+     "target_x": 0.35878888901003486,
+     "outcome": "landed",
+     "distance": 0.009638252804371809,
+     "landing_x": 0.36471333905859743
+    },
+    {
+     "seed": 70058,
+     "target_x": 0.41828754038279087,
+     "outcome": "hit_tray",
+     "distance": null,
+     "landing_x": null
+    },
+    {
+     "seed": 70059,
+     "target_x": 0.3970573176941597,
+     "outcome": "landed",
+     "distance": 0.00562409599254255,
+     "landing_x": 0.392596436609542
+    },
+    {
+     "seed": 70060,
+     "target_x": 0.4062181326331275,
+     "outcome": "landed",
+     "distance": 0.012562860705307224,
+     "landing_x": 0.404965615866007
+    },
+    {
+     "seed": 70061,
+     "target_x": 0.3729545345504772,
+     "outcome": "drop",
+     "distance": 0.040655208434583624,
+     "landing_x": 0.33800742246793336
+    },
+    {
+     "seed": 70062,
+     "target_x": 0.4441533199492825,
+     "outcome": "drop",
+     "distance": 0.1462732446961658,
+     "landing_x": 0.29834007337780005
+    },
+    {
+     "seed": 70063,
+     "target_x": 0.4216451198206198,
+     "outcome": "landed",
+     "distance": 0.035401907607371476,
+     "landing_x": 0.4204741156000172
+    },
+    {
+     "seed": 70064,
+     "target_x": 0.4314341310919023,
+     "outcome": "landed",
+     "distance": 0.030406754481835996,
+     "landing_x": 0.4119345843785727
+    },
+    {
+     "seed": 70065,
+     "target_x": 0.4139856211527542,
+     "outcome": "drop",
+     "distance": 0.10076703342886308,
+     "landing_x": 0.3132223890971164
+    },
+    {
+     "seed": 70066,
+     "target_x": 0.3625537594710607,
+     "outcome": "landed",
+     "distance": 0.018005574552473574,
+     "landing_x": 0.36512224145408034
+    },
+    {
+     "seed": 70067,
+     "target_x": 0.3404259961346477,
+     "outcome": "drop",
+     "distance": 0.017124384862608883,
+     "landing_x": 0.34744481678883027
+    },
+    {
+     "seed": 70068,
+     "target_x": 0.37108148483297093,
+     "outcome": "landed",
+     "distance": 0.03067388106398177,
+     "landing_x": 0.3686557726588744
+    },
+    {
+     "seed": 70069,
+     "target_x": 0.3883462747777039,
+     "outcome": "landed",
+     "distance": 0.007713696216714142,
+     "landing_x": 0.395736727721621
+    },
+    {
+     "seed": 70070,
+     "target_x": 0.44046828952793754,
+     "outcome": "drop",
+     "distance": 0.09956447746678354,
+     "landing_x": 0.34103232528937844
+    },
+    {
+     "seed": 70071,
+     "target_x": 0.37596103875413855,
+     "outcome": "drop",
+     "distance": 0.09320934665587863,
+     "landing_x": 0.2827594174250016
+    },
+    {
+     "seed": 70072,
+     "target_x": 0.43355210355171137,
+     "outcome": "landed",
+     "distance": 0.019813961176074465,
+     "landing_x": 0.4140288730159166
+    },
+    {
+     "seed": 70073,
+     "target_x": 0.42915541480625957,
+     "outcome": "drop",
+     "distance": 0.10782367810686709,
+     "landing_x": 0.32705000836073445
+    },
+    {
+     "seed": 70074,
+     "target_x": 0.3766473240581759,
+     "outcome": "drop",
+     "distance": 0.03148450552390185,
+     "landing_x": 0.34607479632541266
+    },
+    {
+     "seed": 70075,
+     "target_x": 0.3388254535058517,
+     "outcome": "drop",
+     "distance": 0.02088920605103775,
+     "landing_x": 0.3179546101436806
+    },
+    {
+     "seed": 70076,
+     "target_x": 0.36269050471611153,
+     "outcome": "landed",
+     "distance": 0.04508297442010979,
+     "landing_x": 0.3502878765828304
+    },
+    {
+     "seed": 70077,
+     "target_x": 0.34092879151754146,
+     "outcome": "drop",
+     "distance": 0.00522548739843091,
+     "landing_x": 0.34192477724919373
+    },
+    {
+     "seed": 70078,
+     "target_x": 0.3867819332878211,
+     "outcome": "drop",
+     "distance": 0.035653845288812956,
+     "landing_x": 0.3582037672497569
+    },
+    {
+     "seed": 70079,
+     "target_x": 0.3629178024316433,
+     "outcome": "landed",
+     "distance": 0.01873231360676779,
+     "landing_x": 0.3676237630182169
+    },
+    {
+     "seed": 70080,
+     "target_x": 0.4490663678194619,
+     "outcome": "drop",
+     "distance": 0.04910720433304655,
+     "landing_x": 0.40048697094662417
+    },
+    {
+     "seed": 70081,
+     "target_x": 0.3694059966598447,
+     "outcome": "landed",
+     "distance": 0.018654294165403054,
+     "landing_x": 0.35087884024271543
+    },
+    {
+     "seed": 70082,
+     "target_x": 0.44051400128785984,
+     "outcome": "landed",
+     "distance": 0.030184453441422364,
+     "landing_x": 0.4106960662924465
+    },
+    {
+     "seed": 70083,
+     "target_x": 0.4045451075717415,
+     "outcome": "drop",
+     "distance": 0.038515636917271646,
+     "landing_x": 0.36822410615111767
+    },
+    {
+     "seed": 70084,
+     "target_x": 0.4007451093516756,
+     "outcome": "hit_tray",
+     "distance": null,
+     "landing_x": null
+    },
+    {
+     "seed": 70085,
+     "target_x": 0.3834860848086588,
+     "outcome": "drop",
+     "distance": 0.05848268148841185,
+     "landing_x": 0.32500693339526454
+    },
+    {
+     "seed": 70086,
+     "target_x": 0.452685433869164,
+     "outcome": "drop",
+     "distance": 0.0744704521498723,
+     "landing_x": 0.37835871757780737
+    },
+    {
+     "seed": 70087,
+     "target_x": 0.3814885250793835,
+     "outcome": "drop",
+     "distance": 0.0602546546159054,
+     "landing_x": 0.3300760450933221
+    },
+    {
+     "seed": 70088,
+     "target_x": 0.42248354525333703,
+     "outcome": "drop",
+     "distance": 0.08152106638805692,
+     "landing_x": 0.34191029191319333
+    },
+    {
+     "seed": 70089,
+     "target_x": 0.44884265939919304,
+     "outcome": "landed",
+     "distance": 0.0428206141882996,
+     "landing_x": 0.42571422823640387
+    },
+    {
+     "seed": 70090,
+     "target_x": 0.3594708298483881,
+     "outcome": "drop",
+     "distance": 0.06701185421459747,
+     "landing_x": 0.29274134436472504
+    },
+    {
+     "seed": 70091,
+     "target_x": 0.38317407117678587,
+     "outcome": "landed",
+     "distance": 0.03680005763131242,
+     "landing_x": 0.3692283185579742
+    },
+    {
+     "seed": 70092,
+     "target_x": 0.3502593832849737,
+     "outcome": "landed",
+     "distance": 0.025080283770735234,
+     "landing_x": 0.36059447375314485
+    },
+    {
+     "seed": 70093,
+     "target_x": 0.3494057108096008,
+     "outcome": "landed",
+     "distance": 0.01037475501171797,
+     "landing_x": 0.3489642218850592
+    },
+    {
+     "seed": 70094,
+     "target_x": 0.4365896579188979,
+     "outcome": "hit_tray",
+     "distance": null,
+     "landing_x": null
+    },
+    {
+     "seed": 70095,
+     "target_x": 0.4210072245522073,
+     "outcome": "drop",
+     "distance": 0.049110918089721005,
+     "landing_x": 0.3788244135924745
+    },
+    {
+     "seed": 70096,
+     "target_x": 0.3497121059591032,
+     "outcome": "drop",
+     "distance": 0.02852385481028728,
+     "landing_x": 0.32673485605050945
+    },
+    {
+     "seed": 70097,
+     "target_x": 0.4291393884820722,
+     "outcome": "drop",
+     "distance": 0.06643056384059394,
+     "landing_x": 0.36304831830413603
+    },
+    {
+     "seed": 70098,
+     "target_x": 0.39717898328929085,
+     "outcome": "landed",
+     "distance": 0.011630945850851546,
+     "landing_x": 0.38559161775846573
+    },
+    {
+     "seed": 70099,
+     "target_x": 0.37635736828539634,
+     "outcome": "landed",
+     "distance": 0.011871083488115039,
+     "landing_x": 0.37406606074211585
+    },
+    {
+     "seed": 70100,
+     "target_x": 0.40406769599356585,
+     "outcome": "drop",
+     "distance": 0.025491742312267644,
+     "landing_x": 0.37857687515991656
+    },
+    {
+     "seed": 70101,
+     "target_x": 0.4169632212626136,
+     "outcome": "drop",
+     "distance": 0.030049256769901153,
+     "landing_x": 0.39329606332575384
+    },
+    {
+     "seed": 70102,
+     "target_x": 0.4224900109042936,
+     "outcome": "drop",
+     "distance": 0.04240653281787805,
+     "landing_x": 0.38263050434830165
+    },
+    {
+     "seed": 70103,
+     "target_x": 0.43860987123147094,
+     "outcome": "landed",
+     "distance": 0.019395859823897035,
+     "landing_x": 0.4196513771831364
+    },
+    {
+     "seed": 70104,
+     "target_x": 0.40168363183146794,
+     "outcome": "drop",
+     "distance": 0.03260875328639813,
+     "landing_x": 0.39371683974073424
+    },
+    {
+     "seed": 70105,
+     "target_x": 0.431136309186231,
+     "outcome": "drop",
+     "distance": 0.06915000896383355,
+     "landing_x": 0.3630288600947885
+    },
+    {
+     "seed": 70106,
+     "target_x": 0.3939988937634146,
+     "outcome": "drop",
+     "distance": 0.026493531501150865,
+     "landing_x": 0.3704191287982136
+    },
+    {
+     "seed": 70107,
+     "target_x": 0.41245873272730393,
+     "outcome": "drop",
+     "distance": 0.1031406913449024,
+     "landing_x": 0.30993764350455716
+    },
+    {
+     "seed": 70108,
+     "target_x": 0.37779468760122675,
+     "outcome": "drop",
+     "distance": 0.07810417384655621,
+     "landing_x": 0.30532333443095194
+    },
+    {
+     "seed": 70109,
+     "target_x": 0.36015997165076197,
+     "outcome": "hit_tray",
+     "distance": null,
+     "landing_x": null
+    },
+    {
+     "seed": 70110,
+     "target_x": 0.44078969635740817,
+     "outcome": "drop",
+     "distance": 0.1052259370569309,
+     "landing_x": 0.33558938784566084
+    },
+    {
+     "seed": 70111,
+     "target_x": 0.44403609343278866,
+     "outcome": "drop",
+     "distance": 0.144569191250334,
+     "landing_x": 0.2997928354726436
+    },
+    {
+     "seed": 70112,
+     "target_x": 0.42111403800972164,
+     "outcome": "drop",
+     "distance": 0.030686201751003814,
+     "landing_x": 0.3909070864790796
+    },
+    {
+     "seed": 70113,
+     "target_x": 0.39363379092611156,
+     "outcome": "landed",
+     "distance": 0.011122135249017614,
+     "landing_x": 0.38874621436571133
+    },
+    {
+     "seed": 70114,
+     "target_x": 0.3549794325125593,
+     "outcome": "drop",
+     "distance": 0.01801790183032645,
+     "landing_x": 0.3378134201322097
+    },
+    {
+     "seed": 70115,
+     "target_x": 0.33977037352663536,
+     "outcome": "landed",
+     "distance": 0.020031669876054356,
+     "landing_x": 0.3571590313862857
+    },
+    {
+     "seed": 70116,
+     "target_x": 0.410685570143561,
+     "outcome": "landed",
+     "distance": 0.009412261794406785,
+     "landing_x": 0.4107228333004324
+    },
+    {
+     "seed": 70117,
+     "target_x": 0.4323394058841094,
+     "outcome": "drop",
+     "distance": 0.104171184977701,
+     "landing_x": 0.32840517632839933
+    },
+    {
+     "seed": 70118,
+     "target_x": 0.44181914610783884,
+     "outcome": "landed",
+     "distance": 0.028575945565665433,
+     "landing_x": 0.41800897876330695
+    },
+    {
+     "seed": 70119,
+     "target_x": 0.44334739015529123,
+     "outcome": "landed",
+     "distance": 0.019805440374522264,
+     "landing_x": 0.44396287236476173
+    },
+    {
+     "seed": 70120,
+     "target_x": 0.35926399519378216,
+     "outcome": "drop",
+     "distance": 0.07495056151585773,
+     "landing_x": 0.28595369287022904
+    },
+    {
+     "seed": 70121,
+     "target_x": 0.4349267466165688,
+     "outcome": "landed",
+     "distance": 0.04051887523235592,
+     "landing_x": 0.39447457038551564
+    },
+    {
+     "seed": 70122,
+     "target_x": 0.443347371876484,
+     "outcome": "landed",
+     "distance": 0.012065759384978489,
+     "landing_x": 0.43965526818900186
+    },
+    {
+     "seed": 70123,
+     "target_x": 0.4422447969483408,
+     "outcome": "drop",
+     "distance": 0.05627012446565056,
+     "landing_x": 0.3916152796709804
+    },
+    {
+     "seed": 70124,
+     "target_x": 0.35941284046248245,
+     "outcome": "drop",
+     "distance": 0.045260264840821615,
+     "landing_x": 0.3141599058878279
+    },
+    {
+     "seed": 70125,
+     "target_x": 0.3765577674103497,
+     "outcome": "drop",
+     "distance": 0.04533044093932523,
+     "landing_x": 0.3317384883396959
+    },
+    {
+     "seed": 70126,
+     "target_x": 0.4018516035410968,
+     "outcome": "landed",
+     "distance": 0.017088234567931945,
+     "landing_x": 0.4064500048584219
+    },
+    {
+     "seed": 70127,
+     "target_x": 0.4194441496910115,
+     "outcome": "landed",
+     "distance": 0.01817212324620805,
+     "landing_x": 0.40523377405772354
+    },
+    {
+     "seed": 70128,
+     "target_x": 0.4200756199274305,
+     "outcome": "drop",
+     "distance": 0.13478318835487968,
+     "landing_x": 0.2853402293035206
+    },
+    {
+     "seed": 70129,
+     "target_x": 0.39601142400582884,
+     "outcome": "landed",
+     "distance": 0.003484987760517991,
+     "landing_x": 0.3930047256715131
+    },
+    {
+     "seed": 70130,
+     "target_x": 0.3747471653524948,
+     "outcome": "landed",
+     "distance": 0.015171288461188304,
+     "landing_x": 0.37905833764653873
+    },
+    {
+     "seed": 70131,
+     "target_x": 0.35656340371120593,
+     "outcome": "landed",
+     "distance": 0.008634923937387528,
+     "landing_x": 0.34924820758681235
+    },
+    {
+     "seed": 70132,
+     "target_x": 0.361598286797421,
+     "outcome": "drop",
+     "distance": 0.045218637538981844,
+     "landing_x": 0.32414507269217047
+    },
+    {
+     "seed": 70133,
+     "target_x": 0.4334501340714977,
+     "outcome": "drop",
+     "distance": 0.08149633971819448,
+     "landing_x": 0.3529051398974534
+    },
+    {
+     "seed": 70134,
+     "target_x": 0.4512360630177103,
+     "outcome": "drop",
+     "distance": 0.05485923597316961,
+     "landing_x": 0.39717229475212845
+    },
+    {
+     "seed": 70135,
+     "target_x": 0.33531766532109225,
+     "outcome": "drop",
+     "distance": 0.018374774530589347,
+     "landing_x": 0.34927480710887737
+    },
+    {
+     "seed": 70136,
+     "target_x": 0.42527050251498755,
+     "outcome": "drop",
+     "distance": 0.12025702660709015,
+     "landing_x": 0.30628223035498087
+    },
+    {
+     "seed": 70137,
+     "target_x": 0.4276241826107139,
+     "outcome": "landed",
+     "distance": 0.03743957762305501,
+     "landing_x": 0.39318204596781203
+    },
+    {
+     "seed": 70138,
+     "target_x": 0.3909133938607962,
+     "outcome": "drop",
+     "distance": 0.03468002897111399,
+     "landing_x": 0.3565794474859977
+    },
+    {
+     "seed": 70139,
+     "target_x": 0.45276902501908534,
+     "outcome": "drop",
+     "distance": 0.06601988955691371,
+     "landing_x": 0.3867698735734265
+    },
+    {
+     "seed": 70140,
+     "target_x": 0.41117636689517945,
+     "outcome": "drop",
+     "distance": 0.06013251055847639,
+     "landing_x": 0.35551348849961784
+    },
+    {
+     "seed": 70141,
+     "target_x": 0.3691247042533983,
+     "outcome": "landed",
+     "distance": 0.02774516185238672,
+     "landing_x": 0.37706513603026154
+    },
+    {
+     "seed": 70142,
+     "target_x": 0.3438899998925732,
+     "outcome": "drop",
+     "distance": 0.013430733586444555,
+     "landing_x": 0.3362453782759698
+    },
+    {
+     "seed": 70143,
+     "target_x": 0.36460898321232366,
+     "outcome": "drop",
+     "distance": 0.08162161592800686,
+     "landing_x": 0.28300314221708456
+    },
+    {
+     "seed": 70144,
+     "target_x": 0.3506583318605474,
+     "outcome": "landed",
+     "distance": 0.010230050911593234,
+     "landing_x": 0.35952359341135703
+    },
+    {
+     "seed": 70145,
+     "target_x": 0.33981315989078387,
+     "outcome": "landed",
+     "distance": 0.018012575750427164,
+     "landing_x": 0.35719030052269923
+    },
+    {
+     "seed": 70146,
+     "target_x": 0.39771647476571037,
+     "outcome": "drop",
+     "distance": 0.11472550358937098,
+     "landing_x": 0.2832052259002616
+    },
+    {
+     "seed": 70147,
+     "target_x": 0.34829276782796703,
+     "outcome": "landed",
+     "distance": 0.0171182848106473,
+     "landing_x": 0.34678721628839687
+    },
+    {
+     "seed": 70148,
+     "target_x": 0.3539687158013347,
+     "outcome": "landed",
+     "distance": 0.011246944679978417,
+     "landing_x": 0.3608280698925048
+    },
+    {
+     "seed": 70149,
+     "target_x": 0.39412038067539107,
+     "outcome": "drop",
+     "distance": 0.09665244532495393,
+     "landing_x": 0.2975848926576951
+    },
+    {
+     "seed": 70150,
+     "target_x": 0.35661830637629033,
+     "outcome": "drop",
+     "distance": 0.04622952458764471,
+     "landing_x": 0.3261348744117884
+    },
+    {
+     "seed": 70151,
+     "target_x": 0.3712562362454467,
+     "outcome": "drop",
+     "distance": 0.05157073991244771,
+     "landing_x": 0.3264889743838028
+    },
+    {
+     "seed": 70152,
+     "target_x": 0.36622756640158616,
+     "outcome": "landed",
+     "distance": 0.01095787539193219,
+     "landing_x": 0.3554491282625876
+    },
+    {
+     "seed": 70153,
+     "target_x": 0.3675098024868186,
+     "outcome": "landed",
+     "distance": 0.021736555516696805,
+     "landing_x": 0.3459138661186024
+    },
+    {
+     "seed": 70154,
+     "target_x": 0.414629671965514,
+     "outcome": "drop",
+     "distance": 0.1318777735409163,
+     "landing_x": 0.2842580357245473
+    },
+    {
+     "seed": 70155,
+     "target_x": 0.4433272294429962,
+     "outcome": "drop",
+     "distance": 0.08843364627423224,
+     "landing_x": 0.35539535116520204
+    },
+    {
+     "seed": 70156,
+     "target_x": 0.39477977041734436,
+     "outcome": "drop",
+     "distance": 0.06548877267357889,
+     "landing_x": 0.3294605873432391
+    },
+    {
+     "seed": 70157,
+     "target_x": 0.35238329439449034,
+     "outcome": "drop",
+     "distance": 0.027973888450442696,
+     "landing_x": 0.32448613087173506
+    },
+    {
+     "seed": 70158,
+     "target_x": 0.41586738536795637,
+     "outcome": "landed",
+     "distance": 0.015597363796267071,
+     "landing_x": 0.4062663731797558
+    },
+    {
+     "seed": 70159,
+     "target_x": 0.3631595944971818,
+     "outcome": "drop",
+     "distance": 0.06819083096886619,
+     "landing_x": 0.3017323063789384
+    },
+    {
+     "seed": 70160,
+     "target_x": 0.42791467935319755,
+     "outcome": "drop",
+     "distance": 0.07216715531357883,
+     "landing_x": 0.35576388426969835
+    },
+    {
+     "seed": 70161,
+     "target_x": 0.3565791366287078,
+     "outcome": "hit_tray",
+     "distance": null,
+     "landing_x": null
+    },
+    {
+     "seed": 70162,
+     "target_x": 0.365847229661281,
+     "outcome": "drop",
+     "distance": 0.05622015256717241,
+     "landing_x": 0.31040139499656416
+    },
+    {
+     "seed": 70163,
+     "target_x": 0.39164634769361123,
+     "outcome": "drop",
+     "distance": 0.06311430824063576,
+     "landing_x": 0.3286423685260132
+    },
+    {
+     "seed": 70164,
+     "target_x": 0.3556903444944757,
+     "outcome": "drop",
+     "distance": 0.0624551746642038,
+     "landing_x": 0.29324135514987165
+    },
+    {
+     "seed": 70165,
+     "target_x": 0.3676191968173729,
+     "outcome": "drop",
+     "distance": 0.062221812501596425,
+     "landing_x": 0.3056556381159822
+    },
+    {
+     "seed": 70166,
+     "target_x": 0.4401111946450898,
+     "outcome": "drop",
+     "distance": 0.026455109407419613,
+     "landing_x": 0.4155247013110994
+    },
+    {
+     "seed": 70167,
+     "target_x": 0.4126599322752589,
+     "outcome": "landed",
+     "distance": 0.03705839156096258,
+     "landing_x": 0.39797283223662727
+    },
+    {
+     "seed": 70168,
+     "target_x": 0.4416636044648291,
+     "outcome": "landed",
+     "distance": 0.02015066884490687,
+     "landing_x": 0.42348445823117414
+    },
+    {
+     "seed": 70169,
+     "target_x": 0.38316231869020007,
+     "outcome": "landed",
+     "distance": 0.007056170960556257,
+     "landing_x": 0.37752286849877076
+    },
+    {
+     "seed": 70170,
+     "target_x": 0.3878617127711447,
+     "outcome": "drop",
+     "distance": 0.06856134620862141,
+     "landing_x": 0.3201095019999053
+    },
+    {
+     "seed": 70171,
+     "target_x": 0.42876270451635,
+     "outcome": "drop",
+     "distance": 0.13754295295720295,
+     "landing_x": 0.29139407977807624
+    },
+    {
+     "seed": 70172,
+     "target_x": 0.3435275925396243,
+     "outcome": "drop",
+     "distance": 0.03445782877909283,
+     "landing_x": 0.30907284970875565
+    },
+    {
+     "seed": 70173,
+     "target_x": 0.3564035892682684,
+     "outcome": "landed",
+     "distance": 0.0031024482716857983,
+     "landing_x": 0.35936703415624593
+    },
+    {
+     "seed": 70174,
+     "target_x": 0.3696470582462337,
+     "outcome": "drop",
+     "distance": 0.08438427069220089,
+     "landing_x": 0.28554782050912203
+    },
+    {
+     "seed": 70175,
+     "target_x": 0.34848532140266186,
+     "outcome": "drop",
+     "distance": 0.045943431009827514,
+     "landing_x": 0.305481891965323
+    },
+    {
+     "seed": 70176,
+     "target_x": 0.4481153620527343,
+     "outcome": "drop",
+     "distance": 0.0709497530485562,
+     "landing_x": 0.3775056918099955
+    },
+    {
+     "seed": 70177,
+     "target_x": 0.3479110251280455,
+     "outcome": "drop",
+     "distance": 0.012596951857175662,
+     "landing_x": 0.3361584154033145
+    },
+    {
+     "seed": 70178,
+     "target_x": 0.4051429005879258,
+     "outcome": "drop",
+     "distance": 0.038275517950847805,
+     "landing_x": 0.3975602483253739
+    },
+    {
+     "seed": 70179,
+     "target_x": 0.44575397210776807,
+     "outcome": "drop",
+     "distance": 0.14173098454412736,
+     "landing_x": 0.30691393245031323
+    },
+    {
+     "seed": 70180,
+     "target_x": 0.3923662118970941,
+     "outcome": "landed",
+     "distance": 0.0038561758539368443,
+     "landing_x": 0.39185233350661774
+    },
+    {
+     "seed": 70181,
+     "target_x": 0.3601095450742719,
+     "outcome": "landed",
+     "distance": 0.00910406214370653,
+     "landing_x": 0.35984328684502476
+    },
+    {
+     "seed": 70182,
+     "target_x": 0.37679911834356294,
+     "outcome": "drop",
+     "distance": 0.06240606826608041,
+     "landing_x": 0.31539603942375494
+    },
+    {
+     "seed": 70183,
+     "target_x": 0.45031137139764943,
+     "outcome": "landed",
+     "distance": 0.01908553965941533,
+     "landing_x": 0.4450541306405656
+    },
+    {
+     "seed": 70184,
+     "target_x": 0.3996800419561949,
+     "outcome": "landed",
+     "distance": 0.009969153148906944,
+     "landing_x": 0.3957903918858266
+    },
+    {
+     "seed": 70185,
+     "target_x": 0.3586492237314174,
+     "outcome": "hit_tray",
+     "distance": null,
+     "landing_x": null
+    },
+    {
+     "seed": 70186,
+     "target_x": 0.39712595763581665,
+     "outcome": "drop",
+     "distance": 0.09560470830399108,
+     "landing_x": 0.30620807195327526
+    },
+    {
+     "seed": 70187,
+     "target_x": 0.3721886708082511,
+     "outcome": "drop",
+     "distance": 0.06766516086718057,
+     "landing_x": 0.3045751002730697
+    },
+    {
+     "seed": 70188,
+     "target_x": 0.3542321790528301,
+     "outcome": "drop",
+     "distance": 0.027865828233300798,
+     "landing_x": 0.32707741979817845
+    },
+    {
+     "seed": 70189,
+     "target_x": 0.37800522931541497,
+     "outcome": "drop",
+     "distance": 0.07898572990966443,
+     "landing_x": 0.3129292386926955
+    },
+    {
+     "seed": 70190,
+     "target_x": 0.445721253151146,
+     "outcome": "drop",
+     "distance": 0.09517940879501738,
+     "landing_x": 0.35079506862222315
+    },
+    {
+     "seed": 70191,
+     "target_x": 0.3672892299657742,
+     "outcome": "landed",
+     "distance": 0.014167169463371702,
+     "landing_x": 0.3540487586378016
+    },
+    {
+     "seed": 70192,
+     "target_x": 0.35328266173996953,
+     "outcome": "landed",
+     "distance": 0.015471563540006847,
+     "landing_x": 0.3590636970591404
+    },
+    {
+     "seed": 70193,
+     "target_x": 0.43425953705989356,
+     "outcome": "hit_tray",
+     "distance": null,
+     "landing_x": null
+    },
+    {
+     "seed": 70194,
+     "target_x": 0.41235823807486743,
+     "outcome": "hit_tray",
+     "distance": null,
+     "landing_x": null
+    },
+    {
+     "seed": 70195,
+     "target_x": 0.3818132962514854,
+     "outcome": "drop",
+     "distance": 0.06896367481602127,
+     "landing_x": 0.3423244318245429
+    },
+    {
+     "seed": 70196,
+     "target_x": 0.41125240272479335,
+     "outcome": "landed",
+     "distance": 0.021671408801266293,
+     "landing_x": 0.408739001461555
+    },
+    {
+     "seed": 70197,
+     "target_x": 0.4035173691348881,
+     "outcome": "hit_tray",
+     "distance": null,
+     "landing_x": null
+    },
+    {
+     "seed": 70198,
+     "target_x": 0.445946054494115,
+     "outcome": "drop",
+     "distance": 0.16823417370252655,
+     "landing_x": 0.28424365143732916
+    },
+    {
+     "seed": 70199,
+     "target_x": 0.40712954864822726,
+     "outcome": "landed",
+     "distance": 0.020183123557059618,
+     "landing_x": 0.39857045279867837
+    },
+    {
+     "seed": 70200,
+     "target_x": 0.3566670508225818,
+     "outcome": "drop",
+     "distance": 0.022050835269363443,
+     "landing_x": 0.3370847701241823
+    },
+    {
+     "seed": 70201,
+     "target_x": 0.4331825523553863,
+     "outcome": "landed",
+     "distance": 0.005601086889520442,
+     "landing_x": 0.43465375245000193
+    },
+    {
+     "seed": 70202,
+     "target_x": 0.4031669426428936,
+     "outcome": "drop",
+     "distance": 0.05721731393363874,
+     "landing_x": 0.3471199908813463
+    },
+    {
+     "seed": 70203,
+     "target_x": 0.4434623537520784,
+     "outcome": "landed",
+     "distance": 0.019827867071502005,
+     "landing_x": 0.4281014601308782
+    },
+    {
+     "seed": 70204,
+     "target_x": 0.3665460476554406,
+     "outcome": "drop",
+     "distance": 0.05956223797643486,
+     "landing_x": 0.31135604057040184
+    },
+    {
+     "seed": 70205,
+     "target_x": 0.4453308739353633,
+     "outcome": "landed",
+     "distance": 0.026436803833378722,
+     "landing_x": 0.4193456888529437
+    },
+    {
+     "seed": 70206,
+     "target_x": 0.4247584434871564,
+     "outcome": "drop",
+     "distance": 0.09975450844045579,
+     "landing_x": 0.3251572889477897
+    },
+    {
+     "seed": 70207,
+     "target_x": 0.4462058360437481,
+     "outcome": "drop",
+     "distance": 0.031658117363361896,
+     "landing_x": 0.4148594744802299
+    },
+    {
+     "seed": 70208,
+     "target_x": 0.41475477887789036,
+     "outcome": "drop",
+     "distance": 0.08495899277747478,
+     "landing_x": 0.3312468839423175
+    },
+    {
+     "seed": 70209,
+     "target_x": 0.4489131995548685,
+     "outcome": "drop",
+     "distance": 0.09826452303792009,
+     "landing_x": 0.3506841533710602
+    },
+    {
+     "seed": 70210,
+     "target_x": 0.42331516236351696,
+     "outcome": "drop",
+     "distance": 0.06549610171896157,
+     "landing_x": 0.36825014459431743
+    },
+    {
+     "seed": 70211,
+     "target_x": 0.36298284891732724,
+     "outcome": "drop",
+     "distance": 0.04727398396519712,
+     "landing_x": 0.3168239215583489
+    },
+    {
+     "seed": 70212,
+     "target_x": 0.34543305596510193,
+     "outcome": "landed",
+     "distance": 0.016337439020587208,
+     "landing_x": 0.3525627733631793
+    },
+    {
+     "seed": 70213,
+     "target_x": 0.45377176145780296,
+     "outcome": "landed",
+     "distance": 0.013234761761740705,
+     "landing_x": 0.4432471362399563
+    },
+    {
+     "seed": 70214,
+     "target_x": 0.36544846592573554,
+     "outcome": "drop",
+     "distance": 0.026233993308088878,
+     "landing_x": 0.3393885416680183
+    },
+    {
+     "seed": 70215,
+     "target_x": 0.3821135066295298,
+     "outcome": "drop",
+     "distance": 0.05914416524889284,
+     "landing_x": 0.32333449910106205
+    },
+    {
+     "seed": 70216,
+     "target_x": 0.4520708651803784,
+     "outcome": "landed",
+     "distance": 0.03424662322605027,
+     "landing_x": 0.41931833485222714
+    },
+    {
+     "seed": 70217,
+     "target_x": 0.4444050610400442,
+     "outcome": "hit_tray",
+     "distance": null,
+     "landing_x": null
+    },
+    {
+     "seed": 70218,
+     "target_x": 0.38327934635870514,
+     "outcome": "landed",
+     "distance": 0.03586558188458751,
+     "landing_x": 0.36757634154377833
+    },
+    {
+     "seed": 70219,
+     "target_x": 0.3918084702023254,
+     "outcome": "landed",
+     "distance": 0.007895974447081965,
+     "landing_x": 0.3892742166309537
+    },
+    {
+     "seed": 70220,
+     "target_x": 0.3557382931299057,
+     "outcome": "landed",
+     "distance": 0.013977089327582664,
+     "landing_x": 0.35141372404299254
+    },
+    {
+     "seed": 70221,
+     "target_x": 0.43140783960828927,
+     "outcome": "landed",
+     "distance": 0.02671145751317052,
+     "landing_x": 0.4122836080888032
+    },
+    {
+     "seed": 70222,
+     "target_x": 0.35675797830768324,
+     "outcome": "hit_tray",
+     "distance": null,
+     "landing_x": null
+    },
+    {
+     "seed": 70223,
+     "target_x": 0.4125628404318379,
+     "outcome": "drop",
+     "distance": 0.07823846754435244,
+     "landing_x": 0.34283201957255605
+    },
+    {
+     "seed": 70224,
+     "target_x": 0.385290629949273,
+     "outcome": "landed",
+     "distance": 0.006858793459298258,
+     "landing_x": 0.3785959638795538
+    },
+    {
+     "seed": 70225,
+     "target_x": 0.35870945301347035,
+     "outcome": "landed",
+     "distance": 0.020337691355659517,
+     "landing_x": 0.3501504577228304
+    },
+    {
+     "seed": 70226,
+     "target_x": 0.36681155654373837,
+     "outcome": "landed",
+     "distance": 0.02944810551294386,
+     "landing_x": 0.34431491266988135
+    },
+    {
+     "seed": 70227,
+     "target_x": 0.41098974346980555,
+     "outcome": "landed",
+     "distance": 0.006454456454030376,
+     "landing_x": 0.4099300090661821
+    },
+    {
+     "seed": 70228,
+     "target_x": 0.4438498588931114,
+     "outcome": "landed",
+     "distance": 0.02168643096442692,
+     "landing_x": 0.42233205110737243
+    },
+    {
+     "seed": 70229,
+     "target_x": 0.4525408660861212,
+     "outcome": "landed",
+     "distance": 0.010278231706601767,
+     "landing_x": 0.4583871684949515
+    },
+    {
+     "seed": 70230,
+     "target_x": 0.3722218046190756,
+     "outcome": "drop",
+     "distance": 0.03254556376638518,
+     "landing_x": 0.3399089094442455
+    },
+    {
+     "seed": 70231,
+     "target_x": 0.3998845262168425,
+     "outcome": "landed",
+     "distance": 0.015082167367218584,
+     "landing_x": 0.40188525406075143
+    },
+    {
+     "seed": 70232,
+     "target_x": 0.39749706107516847,
+     "outcome": "landed",
+     "distance": 0.026626536388650042,
+     "landing_x": 0.3851768686862708
+    },
+    {
+     "seed": 70233,
+     "target_x": 0.3437419859042358,
+     "outcome": "landed",
+     "distance": 0.025172255426540665,
+     "landing_x": 0.36237750509940037
+    },
+    {
+     "seed": 70234,
+     "target_x": 0.44596918242632455,
+     "outcome": "landed",
+     "distance": 0.027855614523920852,
+     "landing_x": 0.4249098415983479
+    },
+    {
+     "seed": 70235,
+     "target_x": 0.42962836992448994,
+     "outcome": "landed",
+     "distance": 0.037831024847278155,
+     "landing_x": 0.3999807156435997
+    },
+    {
+     "seed": 70236,
+     "target_x": 0.3539238475194519,
+     "outcome": "drop",
+     "distance": 0.03797786745248592,
+     "landing_x": 0.32198407303548204
+    },
+    {
+     "seed": 70237,
+     "target_x": 0.42167013254203684,
+     "outcome": "drop",
+     "distance": 0.05455977216922547,
+     "landing_x": 0.3767908043640431
+    },
+    {
+     "seed": 70238,
+     "target_x": 0.4172671613144746,
+     "outcome": "landed",
+     "distance": 0.03400920498246845,
+     "landing_x": 0.3996994932285894
+    },
+    {
+     "seed": 70239,
+     "target_x": 0.4052222766280089,
+     "outcome": "drop",
+     "distance": 0.049766759726186535,
+     "landing_x": 0.35545553524929147
+    },
+    {
+     "seed": 70240,
+     "target_x": 0.3362426108883597,
+     "outcome": "landed",
+     "distance": 0.027679358379002598,
+     "landing_x": 0.3418138621211797
+    },
+    {
+     "seed": 70241,
+     "target_x": 0.3440353049532944,
+     "outcome": "drop",
+     "distance": 0.04895307977656072,
+     "landing_x": 0.309211656359138
+    },
+    {
+     "seed": 70242,
+     "target_x": 0.4445373958733444,
+     "outcome": "drop",
+     "distance": 0.040442269589026345,
+     "landing_x": 0.4045403818776442
+    },
+    {
+     "seed": 70243,
+     "target_x": 0.4286925571538589,
+     "outcome": "drop",
+     "distance": 0.08449048918617089,
+     "landing_x": 0.34461816280177626
+    },
+    {
+     "seed": 70244,
+     "target_x": 0.44204920026413946,
+     "outcome": "drop",
+     "distance": 0.12205403488981517,
+     "landing_x": 0.32028926963734367
+    },
+    {
+     "seed": 70245,
+     "target_x": 0.4433192602368571,
+     "outcome": "drop",
+     "distance": 0.04680133505373587,
+     "landing_x": 0.3975007980426404
+    },
+    {
+     "seed": 70246,
+     "target_x": 0.4267797259224328,
+     "outcome": "drop",
+     "distance": 0.0400964892570338,
+     "landing_x": 0.3968176321109622
+    },
+    {
+     "seed": 70247,
+     "target_x": 0.45141931840855365,
+     "outcome": "landed",
+     "distance": 0.0349589138561107,
+     "landing_x": 0.417310232025224
+    },
+    {
+     "seed": 70248,
+     "target_x": 0.41859295674431307,
+     "outcome": "landed",
+     "distance": 0.01867943866437669,
+     "landing_x": 0.40715094562674486
+    },
+    {
+     "seed": 70249,
+     "target_x": 0.3589446220118798,
+     "outcome": "hit_tray",
+     "distance": null,
+     "landing_x": null
+    },
+    {
+     "seed": 70250,
+     "target_x": 0.44618303943257626,
+     "outcome": "landed",
+     "distance": 0.03798003576496757,
+     "landing_x": 0.42348715473497495
+    },
+    {
+     "seed": 70251,
+     "target_x": 0.4297013099863366,
+     "outcome": "landed",
+     "distance": 0.05761242805859181,
+     "landing_x": 0.38816502187937174
+    },
+    {
+     "seed": 70252,
+     "target_x": 0.373515288107043,
+     "outcome": "landed",
+     "distance": 0.027027035128069234,
+     "landing_x": 0.37061085945252414
+    },
+    {
+     "seed": 70253,
+     "target_x": 0.39086481869774625,
+     "outcome": "landed",
+     "distance": 0.026435006386320885,
+     "landing_x": 0.366291429396013
+    },
+    {
+     "seed": 70254,
+     "target_x": 0.4292555728436006,
+     "outcome": "landed",
+     "distance": 0.03831436054034364,
+     "landing_x": 0.407708401265082
+    },
+    {
+     "seed": 70255,
+     "target_x": 0.34380693663564205,
+     "outcome": "drop",
+     "distance": 0.023680321978230036,
+     "landing_x": 0.32019674758640465
+    },
+    {
+     "seed": 70256,
+     "target_x": 0.3359920889653838,
+     "outcome": "landed",
+     "distance": 0.045510384916828774,
+     "landing_x": 0.37373581569763853
+    },
+    {
+     "seed": 70257,
+     "target_x": 0.37992559666877107,
+     "outcome": "landed",
+     "distance": 0.02091231727953269,
+     "landing_x": 0.3748366271068309
+    },
+    {
+     "seed": 70258,
+     "target_x": 0.3686647426595247,
+     "outcome": "landed",
+     "distance": 0.022425925459699583,
+     "landing_x": 0.3482035046441132
+    },
+    {
+     "seed": 70259,
+     "target_x": 0.42206477497075867,
+     "outcome": "drop",
+     "distance": 0.042373398788540434,
+     "landing_x": 0.3900600705173335
+    },
+    {
+     "seed": 70260,
+     "target_x": 0.3534253662808759,
+     "outcome": "drop",
+     "distance": 0.03534572683921084,
+     "landing_x": 0.3200974215901803
+    },
+    {
+     "seed": 70261,
+     "target_x": 0.43043510822483805,
+     "outcome": "drop",
+     "distance": 0.12835949454364562,
+     "landing_x": 0.3020792692980076
+    },
+    {
+     "seed": 70262,
+     "target_x": 0.3962873784074513,
+     "outcome": "landed",
+     "distance": 0.007459270378000496,
+     "landing_x": 0.39670942348936566
+    },
+    {
+     "seed": 70263,
+     "target_x": 0.3617984610863932,
+     "outcome": "landed",
+     "distance": 0.00872034293622798,
+     "landing_x": 0.35830692377476586
+    },
+    {
+     "seed": 70264,
+     "target_x": 0.38767128465753287,
+     "outcome": "landed",
+     "distance": 0.02543724026443745,
+     "landing_x": 0.3866645032882074
+    },
+    {
+     "seed": 70265,
+     "target_x": 0.4528591264033074,
+     "outcome": "drop",
+     "distance": 0.1457548504737095,
+     "landing_x": 0.30728965707916284
+    },
+    {
+     "seed": 70266,
+     "target_x": 0.3503978802223692,
+     "outcome": "landed",
+     "distance": 0.008952148252165051,
+     "landing_x": 0.3578951234279267
+    },
+    {
+     "seed": 70267,
+     "target_x": 0.40259130101673996,
+     "outcome": "drop",
+     "distance": 0.029768349046307076,
+     "landing_x": 0.3752355072489726
+    },
+    {
+     "seed": 70268,
+     "target_x": 0.4324107628677592,
+     "outcome": "landed",
+     "distance": 0.022253322677210044,
+     "landing_x": 0.4102654074325757
+    },
+    {
+     "seed": 70269,
+     "target_x": 0.3887846548698477,
+     "outcome": "drop",
+     "distance": 0.05475192760332546,
+     "landing_x": 0.33759115608668006
+    },
+    {
+     "seed": 70270,
+     "target_x": 0.4342556018872893,
+     "outcome": "landed",
+     "distance": 0.025688424901557285,
+     "landing_x": 0.40863082427105807
+    },
+    {
+     "seed": 70271,
+     "target_x": 0.448776516367749,
+     "outcome": "drop",
+     "distance": 0.041042302970620864,
+     "landing_x": 0.41525430072190506
+    },
+    {
+     "seed": 70272,
+     "target_x": 0.45364223815311805,
+     "outcome": "hit_tray",
+     "distance": null,
+     "landing_x": null
+    },
+    {
+     "seed": 70273,
+     "target_x": 0.4266151298075342,
+     "outcome": "landed",
+     "distance": 0.046845987733695485,
+     "landing_x": 0.39771878714918185
+    },
+    {
+     "seed": 70274,
+     "target_x": 0.3935311961582252,
+     "outcome": "landed",
+     "distance": 0.009527916693235083,
+     "landing_x": 0.39418968147566835
+    },
+    {
+     "seed": 70275,
+     "target_x": 0.4462957718613371,
+     "outcome": "drop",
+     "distance": 0.13930006798248584,
+     "landing_x": 0.30745241299430465
+    },
+    {
+     "seed": 70276,
+     "target_x": 0.4520353183577565,
+     "outcome": "landed",
+     "distance": 0.026333648521938684,
+     "landing_x": 0.42935412583954013
+    },
+    {
+     "seed": 70277,
+     "target_x": 0.39041139505987665,
+     "outcome": "drop",
+     "distance": 0.036543666057179514,
+     "landing_x": 0.35418487763518597
+    },
+    {
+     "seed": 70278,
+     "target_x": 0.4024404683454612,
+     "outcome": "landed",
+     "distance": 0.007134772847599553,
+     "landing_x": 0.40341062454835247
+    },
+    {
+     "seed": 70279,
+     "target_x": 0.4186781592684754,
+     "outcome": "drop",
+     "distance": 0.11642171245823679,
+     "landing_x": 0.30714386408060956
+    },
+    {
+     "seed": 70280,
+     "target_x": 0.44976482499810344,
+     "outcome": "landed",
+     "distance": 0.04325510285700814,
+     "landing_x": 0.40954580287932457
+    },
+    {
+     "seed": 70281,
+     "target_x": 0.39155301115242214,
+     "outcome": "drop",
+     "distance": 0.06179579034863797,
+     "landing_x": 0.3350402797935538
+    },
+    {
+     "seed": 70282,
+     "target_x": 0.4386596828370412,
+     "outcome": "drop",
+     "distance": 0.1282108256017368,
+     "landing_x": 0.31159805261889567
+    },
+    {
+     "seed": 70283,
+     "target_x": 0.36680123899615336,
+     "outcome": "hit_tray",
+     "distance": null,
+     "landing_x": null
+    },
+    {
+     "seed": 70284,
+     "target_x": 0.3684360689812074,
+     "outcome": "drop",
+     "distance": 0.03900784329577104,
+     "landing_x": 0.3353992253054947
+    },
+    {
+     "seed": 70285,
+     "target_x": 0.38183718862312555,
+     "outcome": "landed",
+     "distance": 0.030465838664486048,
+     "landing_x": 0.3790684732797714
+    },
+    {
+     "seed": 70286,
+     "target_x": 0.4140429748021144,
+     "outcome": "drop",
+     "distance": 0.08525836989600295,
+     "landing_x": 0.3349585062666831
+    },
+    {
+     "seed": 70287,
+     "target_x": 0.3467861217727371,
+     "outcome": "drop",
+     "distance": 0.06053324462042929,
+     "landing_x": 0.28634803886671417
+    },
+    {
+     "seed": 70288,
+     "target_x": 0.38538570368190783,
+     "outcome": "drop",
+     "distance": 0.08927842237905251,
+     "landing_x": 0.296355197439636
+    },
+    {
+     "seed": 70289,
+     "target_x": 0.44367212786984683,
+     "outcome": "landed",
+     "distance": 0.02503767460249539,
+     "landing_x": 0.4374701193353401
+    },
+    {
+     "seed": 70290,
+     "target_x": 0.38722055266154987,
+     "outcome": "landed",
+     "distance": 0.033083625695574964,
+     "landing_x": 0.3594483734196344
+    },
+    {
+     "seed": 70291,
+     "target_x": 0.3829894819665127,
+     "outcome": "drop",
+     "distance": 0.08054855693660949,
+     "landing_x": 0.3024776317478742
+    },
+    {
+     "seed": 70292,
+     "target_x": 0.3555401145693641,
+     "outcome": "drop",
+     "distance": 0.051965880000905754,
+     "landing_x": 0.3035990047635352
+    },
+    {
+     "seed": 70293,
+     "target_x": 0.33713936857702714,
+     "outcome": "landed",
+     "distance": 0.01432742971667359,
+     "landing_x": 0.3511399189002656
+    },
+    {
+     "seed": 70294,
+     "target_x": 0.3515352581769975,
+     "outcome": "drop",
+     "distance": 0.012963374647167014,
+     "landing_x": 0.33866184221493023
+    },
+    {
+     "seed": 70295,
+     "target_x": 0.4388117651426321,
+     "outcome": "landed",
+     "distance": 0.024012282900538855,
+     "landing_x": 0.4267666051661224
+    },
+    {
+     "seed": 70296,
+     "target_x": 0.3669383405241637,
+     "outcome": "drop",
+     "distance": 0.07800317087041883,
+     "landing_x": 0.2945796536512633
+    },
+    {
+     "seed": 70297,
+     "target_x": 0.42086699450279025,
+     "outcome": "drop",
+     "distance": 0.056166683736883605,
+     "landing_x": 0.36525594987193666
+    },
+    {
+     "seed": 70298,
+     "target_x": 0.36110192509369404,
+     "outcome": "hit_tray",
+     "distance": null,
+     "landing_x": null
+    },
+    {
+     "seed": 70299,
+     "target_x": 0.35319164984562695,
+     "outcome": "landed",
+     "distance": 0.00399149237983651,
+     "landing_x": 0.35027518705662963
+    }
+   ]
+  }
+ }
+}
