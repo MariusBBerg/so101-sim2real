@@ -2,6 +2,25 @@
 
 Prediction first, then result. Newest entry at the top.
 
+## 2026-11-20 — Step 4a RESULT: 10/10 in the bowl (PASS, rule ≥ 7); pan-to-aim works with the 1D policy unchanged
+
+All 10 pre-registered throws, all at their pre-registered bowl positions (the user stopped once before throw04 to clear
+space on the left; the script resumed at throw04). Forecast 10.0 (no ball noise) / 8.45 (0.125 g): **consistent**.
+| throw | bowl (cm) | pan goal → read during throw | outcome (user's words) |
+| --- | --- | --- | --- |
+| 00 | (33, 0) | 1381 → 1383–1385 | in, hit far rim |
+| 01 | (33, 0) | 1381 → 1383–1385 | in |
+| 02 | (28, +14) | 1101 → 1103 | in, hit far left |
+| 03 | (32.5, −16.5) | 1667 → 1666–1667 | in, just hit the close rim (maybe placement error) |
+| 04–09 | all five places | within 1–3 counts | in (6/6, no rim noted) |
+**Reading:** pan-to-aim with typed coordinates works: Step 4a passes, go to Step 4b. The pan holds within 4 counts
+(0.35°, ~0.2 cm sideways at 36 cm) through the throw, so pinning the pan in the observation and holding it was enough.
+No early roll-outs again (sessions 2–4: 0/30). No bounce-outs: rice at ~3.5 cm keeps the ball.
+**Margins, descriptively:** 3 of 10 touched a rim (2 far, 1 near), so the real margin inside the 7.4 cm window is
+smaller than "10/10" suggests; with bowl placement by ruler (~±0.5–1 cm) the two cannot be separated. Far-rim touches
+fit session 3's slightly long real throws; one near-rim touch argues against a simple bias. Not measured: landing
+points inside the bowl. Read → write latency mean 9.8–11.9 ms, max 24.8 ms (session 3: 17 / 37 ms).
+
 ## 2026-11-20 — Step 4a PRE-REGISTRATION: v7a seed 2 aimed by pan into the rice bowl (10 throws, ≥ 7 in)
 
 **Question:** does the unchanged 1D policy, aimed by pan, throw into the bowl at side targets on the real arm?

@@ -22,9 +22,9 @@ Active project plan (roadmap stage 4/5 in `STRATEGY.md`). Results go in `LAB_NOT
   (max 37); only 2/8 jittered seats settle at wrist 2800 in the GPU (coarse) cup; the GPU port drifts
   ~1 mm with batch composition in contact-rich phases (tests use 2 mm for v6).
 - **Next: Step 4** (below): rice-filled target cup + pan-to-aim, as the next formal pre-registered test.
-  **Step 4a (2026-11-20): built and pre-registered, real session not yet run.** Sim: no retraining (the ball
-  enters at 72–78°, 7.4 cm window; reachable band ~30–37 cm along the aimed line). Run
-  `python -m experiments.throw.bowl_real` (10 throws, ≥ 7 in). Code: `sim/throw_bowl.py`,
+  **Step 4a DONE (2026-11-20): 10/10 in the bowl (PASS, rule ≥ 7), pan ±25°, policy unchanged.** Sim: no
+  retraining (the ball enters at 72–78°, 7.4 cm window; reachable band ~30–37 cm along the aimed line). 3/10
+  touched a rim. Script `python -m experiments.throw.bowl_real`. Code: `sim/throw_bowl.py`,
   `experiments/throw/bowl_{check,plan,real}.py`. Then Step 4b: sim-trained RGB → (X, Y), checked against a
   red-blob + table homography (at rim height), into the same pan + throw pipeline.
 - **GPU cost levers:** shorter runs (~15M steps: v7a was at 80 % training success by 13M), 1-seed
