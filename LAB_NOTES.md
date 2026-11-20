@@ -2,6 +2,27 @@
 
 Prediction first, then result. Newest entry at the top.
 
+## 2026-11-20 — Real session 3 RESULT: 9/10 hits (forecast 6.7); the real arm throws like the low-noise sim
+
+| target | real (cm) | sim nominal | sim median @ 0.125 g |
+| --- | --- | --- | --- |
+| 33 | 33.5, 34.0 | 33.2 | 32.5 |
+| 28 | **33.5 (miss)**, 30.5 | 32.0 | 29.3 |
+| 38 | 39.0, 39.0 | 38.0 | 36.7 |
+| 31 | 32.2, 32.0 | 31.8 | 30.8 |
+| 35 | 36.7, 35.0 | 34.6 | 34.0 |
+
+y within 0.2 cm on every throw. **Reading (fixed beforehand): 9 is in 4–10, consistent.** The start-pose
+fix carries over: one 28 cm throw now hits (session 2: 0/2). Every landing is long by 0–1.7 cm except
+the 28 cm miss (+5.5), and the real landings sit close to the sim's NOMINAL throws (within ~1.5 cm),
+not to its noisy median, which is shorter because noisy episodes include early releases.
+No early roll-outs again: 0/10 (sessions 2 + 3: 0/20, where the model at 0.125 g expects ~20 %;
+P(0 of 20) ≈ 1 %). **So 0.125 g is too strong for v5/v7a's throws on the real arm**, yet session 1's
+v4 policy lost 4 of 8. One constant noise level cannot explain both. Hypothesis, untested: the real
+disturbance grows with how hard the arm moves (v4's knife-edge throw was more violent), or v4 was
+simply too close to the lip for any noise. The sim gate at 0.125 g is therefore pessimistic for these
+policies. Read → write latency mean 17 ms, max 37 ms (as session 2).
+
 ## 2026-11-20 — Real session 3 PRE-REGISTRATION (descriptive): v7a seed 2 from wrist 2800
 
 **Why:** v7a seed 2 is the best policy so far (78 % within 3 cm under 0.125 g, 80/79 % at the edges,
