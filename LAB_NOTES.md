@@ -2,6 +2,22 @@
 
 Prediction first, then result. Newest entry at the top.
 
+## 2026-11-21 — Step 4b option 2 RESULT: 7/10 in the bowl, camera-guided (PASS, rule ≥ 7); 7 of 8 aimed throws in
+
+`data/throw_4b_throws/throw00–09` (photo + estimate + log each). **By the pre-registered rule: 7/10 = PASS** (v3 + the
+fixed global correction, camera at P1, v7a seed 2 aimed by pan). Misses: throw06 **side** (camera: (24.5, −24.9), far
+right near the table edge), throw07 and throw08 **refused** (estimated 27.2 / 27.8 cm along the line, below the band's
+29.75). Of the 8 throws the system aimed, 7 went in.
+**Placement (the user: "all misses are my fault, I didn't place it in the right place"), checked on the photos:** the
+bowl was placed by eye, and the estimates differ from the listed spots by up to ~10 cm. throw08's photo shows the bowl
+on the robot's LEFT while its spot was on the right: the camera's +7.1 cm was right, and the refusal correct (too close
+to throw at). throw07's photo has the user's arm in the frame (outside training; estimate less trustworthy). So the
+two refusals look like correct refusals of unreachable bowls, not vision failures: an after-the-fact reading, the
+official count stays 7/10. The camera's accuracy itself is NOT measured here (no truth for where the bowl stood); the
+hits only show the error stayed inside the ±3.7 cm entry window.
+**Reading:** camera-guided throwing works end to end with a 4-number real calibration. Not zero-shot (see the
+pre-registration). v4 (random bowl sizes, zero-shot) is training; it gets its own test.
+
 ## 2026-11-21 — Step 4b option 2 PRE-REGISTRATION: camera-guided throws (v3 + a fixed global correction), 10 throws
 
 **Why:** the gate showed a ~13 % scale error; the cause, verified in sim: the model reads distance from the bowl's
