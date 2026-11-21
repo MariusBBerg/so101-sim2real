@@ -44,22 +44,25 @@ def shots(spec=GATE):
 
 
 def live_view(camera, title):
-    """Shows the camera until you press Enter (or q) in the window. Returns False on q."""
-    print("  Live view: check that the robot's base and ALL tape marks are in the frame. "
-          "Press Enter in the window to continue, q to stop.")
-    try:
-        while True:
-            ok, image = camera.cap.read()
-            if ok:
-                cv2.imshow(title, cv2.resize(image, (960, 540)))
-            key = cv2.waitKey(30) & 0xFF
-            if key in (13, 10):
-                return True
-            if key == ord("q"):
-                return False
-    finally:
-        cv2.destroyAllWindows()
-        cv2.waitKey(1)
+    """Framing check in the terminal (2026-11-21: an OpenCV window opened out of view and waited for a key there).
+    Saves a preview frame (not a gate frame, never scored) and opens it in Preview. Returns False on q."""
+    import subprocess
+    preview = config.ROOT / "outputs" / "vision_preview.jpg"
+    preview.parent.mkdir(exist_ok=True)
+    while True:
+        cv2.imwrite(str(preview), camera.frame())
+        subprocess.run(["open", str(preview)], check=False)
+        print(f"  Preview ({title}) opened: check that the robot's base and ALL tape marks are in the frame.")
+        try:
+            answer = input(">>> Enter = framing OK, 'r' + Enter = new preview (after moving the camera), "
+                           "'q' + Enter = stop: ").strip().lower()
+        except (KeyboardInterrupt, EOFError):
+            print()
+            return False
+        if answer.startswith("q"):
+            return False
+        if not answer.startswith("r"):
+            return True
 
 
 def main(spec=GATE):
