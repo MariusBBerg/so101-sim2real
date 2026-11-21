@@ -30,7 +30,8 @@ friction (all gripper / cup / mount geoms), joint friction, servo acceleration, 
 
 Reward per control step (all x REWARD_SCALE): progress PROGRESS_GAIN x (previous - current d) (d = ball to the cup
 seat point, clipped at 0.25 m; potential-based, so hovering pays 0), lift 1.0 x carried x clip(height / 0.08) (carried =
-in_cup or near: within NEAR_SEAT_M of the seat and off the table, the real pinch phase), a one-time MILESTONE_BONUS
+in_cup or near: within NEAR_SEAT_M of the seat and off the table, the real pinch phase; the rate is a ladder since
+run 5: carried 0.3, in the cup and level 0.6, level with the jaw open 1.0), a one-time MILESTONE_BONUS
 the first time the ball is carried > 3 cm (not on seated starts), stall -STALL_PENALTY x the share of saturated torque ticks,
 action rate -0.005, a refused goal -REFUSED_PENALTY. in_cup needs the cup's opening not facing down (tilt < 105 deg).
 Second revision (after run pickup_20261121_162531 hovered for 4.3M steps, never in the cup): potential-based progress
@@ -103,6 +104,7 @@ NEAR_MIN_HEIGHT_M = 0.005                # against the rim while lifted / curled
                                          # and knock-away protection apply; success still needs in_cup
 MILESTONE_HEIGHT_M = 0.03                # once per episode (not seated starts): the ball carried this high, near / in
 MILESTONE_BONUS = 2.0
+LEVEL_SHARE = 0.6                        # run 5: in the cup and level, jaw still closed
 NEAR_SHARE = 0.3                         # the lift reward while only "near" (pinched), x the in-cup rate: holding the
                                          # pinch forever must not pay like the seat (fresh-eyes audit)
 SUCCESS_BONUS = 10.0
@@ -600,8 +602,13 @@ class PickupMJX:
         near = (seat_distance < NEAR_SEAT_M) & (height > NEAR_MIN_HEIGHT_M)
         carried = in_cup | near
         milestone = carried & (height > MILESTONE_HEIGHT_M) & ~state.milestone_paid
+        # Reward ladder (run 5): only the success pose pays the full lift rate. Run 4 (5.2M steps) held the ball in the
+        # cup at 44-63 deg with the jaw clamped (~2570) for the whole episode: that paid the same as the success pose.
+        level = in_cup & (tilt <= math.radians(SUCCESS_TILT_DEG))
+        released = level & (goal[5] >= SUCCESS_GRIPPER_MIN)
+        lift_rate = jnp.where(released, 1.0, jnp.where(level, LEVEL_SHARE, jnp.where(carried, NEAR_SHARE, 0.0)))
         reward = (PROGRESS_GAIN * (state.seat_distance - distance)
-                  + MAX_STEP_REWARD * (in_cup + NEAR_SHARE * (near & ~in_cup)) * jnp.clip(height / 0.08, 0.0, 1.0)
+                  + MAX_STEP_REWARD * lift_rate * jnp.clip(height / 0.08, 0.0, 1.0)
                   + MILESTONE_BONUS * milestone
                   - STALL_PENALTY * saturated - ACTION_RATE_PENALTY * jnp.mean((action - state.prev_action) ** 2)
                   - REFUSED_PENALTY * refused)

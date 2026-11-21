@@ -2,6 +2,20 @@
 
 Prediction first, then result. Newest entry at the top.
 
+## 2026-11-21 — Step 5b run 4: the grasp is learned, then a "hold it tilted and clamped" trap; run 5 (warm start)
+
+**Run 4** (`pickup_20261121_191937`): stopped at 9.2M steps. First carried lift on claw starts 0.59 at 1M, 0.86 at
+9.2M; ball in the seat 0.27 → 0.45 of steps; success 0 for every start kind; timeouts ~0.9.
+**Diagnosis (rollouts of the 5.2M checkpoint, CPU, deterministic, lift offset 0):** pinched starts kept the ball in the
+cup for 126–127 of 150 steps, lifted to 34–45 cm, but **never** at tilt ≤ 20° (held at 44–63°) and **never** with
+the jaw open (goal ~2570, clamped); claw start #300 the same (62 steps in the cup); claw #10 closed on nothing. Cause
+(own design error, also flagged in principle by the fresh-eyes audit for "near"): the full lift rate paid for any
+in-cup state, so holding the ball tilted and clamped paid exactly like the success pose.
+**Run 5** (`pickup_20261121_193932_warm4`): reward ladder for the lift rate: carried 0.3, in the cup and level (≤ 20°) 0.6, level with the
+jaw open (≥ 2900) 1.0 (the success pose; success after 10 steps). Warm start: resumes from run 4's final checkpoint
+(iteration 140: policy, value net and optimizer state; the value net learned the old reward scale, so early value
+targets are off). Everything else as run 4.
+
 ## 2026-11-21 — Step 5b run 3 stopped (claw 0 at 34M); pinched pool; fresh-eyes audit; run 4 launched
 
 **Run 3** (`pickup_20261121_182429`): stopped at 33.8M steps. Seated starts solved (~1.0 success by 9.5M: lift, curl
