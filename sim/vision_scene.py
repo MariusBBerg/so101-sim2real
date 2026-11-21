@@ -35,9 +35,12 @@ CAM_Z_CM = (40.0, 62.0)
 LOOK_X_CM = (8.0, 25.0)       # where the optical axis meets the table (nominal ~15.5 cm)
 LOOK_Y_CM = (-6.0, 6.0)
 ROLL_DEG = (-8.0, 8.0)        # v2 (Neon ablations, verified): wider, with the table yaw and edge-less tables
-FOV_DIAG_DEG = (74.0, 82.0)
+FOV_DIAG_DEG = (68.0, 82.0)   # v3 data: widened (Neon; free while re-rendering)
 TABLE_YAW_DEG = (-25.0, 25.0)  # the real table need not be square to the ruler line (v2: was +-10, never applied)
 EDGELESS_TABLE_P = 0.4        # v2: share of frames with a huge table (no edge in view): camera pose from the robot only
+BOWL_SIZE_SCALE = (0.82, 1.18)  # v3 data (2026-11-21): per-scene bowl width and height scale, so the bowl's apparent
+                                # size carries no distance information (the gate showed the model used it: a real bowl
+                                # that looks ~12 % smaller was placed ~13 % too far; verified in sim)
 MOUNT_HIDDEN_P = 0.5          # v2: the wrist-camera mount looks different on the real arm (verified: +0.9 cm y in sim)
 MIN_VISIBLE = 0.15            # bowl rim points in the frame below this share: label "no bowl visible"
 # Bowl places for training: wider than the throw band (Neon), and past the frame edge (partly visible bowls).
@@ -225,7 +228,10 @@ class VisionScene:
         rice = _add_texture_material(spec, "rice_tex", _noise_texture(rng, 128, [0.85] * 3, [0.12] * 3, "scratch"), [1, 1])
         rice.specular, rice.shininess = 0.6, 0.6
         bowl_mat = spec.add_material(name="bowl_mat", rgba=[0.95, 0.2, 0.12, 1], specular=0.5, shininess=0.5)
-        self.bowl_shape = _add_bowl(spec, bottom_inner=rng.uniform(0.085, 0.10))
+        top = config.THROW_BOWL_INNER_M * rng.uniform(*BOWL_SIZE_SCALE)
+        self.bowl_shape = _add_bowl(spec, top_inner=top, bottom_inner=top * rng.uniform(0.72, 0.9),
+                                    height=config.THROW_BOWL_RIM_M * rng.uniform(*BOWL_SIZE_SCALE),
+                                    corner_radius=min(rng.uniform(0.015, 0.045), top / 2 - 0.005))
         world.add_light(name="key", type=mujoco.mjtLightType.mjLIGHT_SPOT, castshadow=True, pos=[0, 0, 1.5],
                         dir=[0, 0, -1], cutoff=60, exponent=1)
         world.add_light(name="fill", castshadow=False, pos=[0, 0, 2], dir=[0, 0, -1], diffuse=[0.2, 0.2, 0.2])

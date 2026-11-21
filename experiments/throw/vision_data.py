@@ -21,7 +21,9 @@ FRAMES_PER_SCENE = 400
 SPLITS = {"train": range(0, 150), "val": range(10_000, 10_010)}
 JPEG_QUALITY = 88
 WORKERS = 4
-VERSION = "v2"   # v2 (2026-11-20): table on a mocap body (v1's table never moved), mount hidden/varied, wider yaw/roll
+# v2 (2026-11-20): table on a mocap body (v1's table never moved), mount hidden/varied, wider yaw/roll.
+# v3 (2026-11-21): bowl size / height / taper / corner radius per scene, field of view 68-82 deg.
+VERSION = "v3"
 OUT = config.ROOT / "outputs" / f"vision_data_{VERSION}"
 
 

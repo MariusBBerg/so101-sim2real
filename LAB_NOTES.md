@@ -2,6 +2,26 @@
 
 Prediction first, then result. Newest entry at the top.
 
+## 2026-11-21 — Step 4b option 2 PRE-REGISTRATION: camera-guided throws (v3 + a fixed global correction), 10 throws
+
+**Why:** the gate showed a ~13 % scale error; the cause, verified in sim: the model reads distance from the bowl's
+apparent size (a 12 % smaller sim bowl at the same places is estimated 1.1–1.7 cm further out, the real pattern; the
+real bowl's rounder, brighter rim looks ~12 % smaller). Option 1 (retrain with random bowl sizes, v4) is training in
+parallel. Option 2 tests the shortcut now: a 4-number correction fitted on the gate frames.
+**Not zero-shot:** `config.THROW_4B_CORRECTION` (sx 1.1041, bx −2.103, sy 1.1352, by −0.758, truth = (estimate − b)/s)
+was fitted by least squares on the 32 gate frames with a bowl: in-sample 0.73 cm median, max 1.98 cm. Real data
+calibration, so the gate frames are not a test of it; this throw session is.
+**Setup:** `experiments/throw/vision_throw.py`: per throw, the arm at the start pose with the pan straight; the user
+puts the bowl BY EYE near a listed spot (`config.THROW_4B_THROWS["spots_cm"]`: (33, 0), (30, 12), (32, −13), (34, 7),
+(31, −6), (30, 15), (29, −15), (31, 3), (34, −3), (32, 9)); one C920 frame (camera at P1) → frozen v3 head
+(sha256 `9da6d1f6…`) → correction → band check → the 4a aim (pan + policy target, v7a seed 2) → throw. The per-target
+plan (nominal goals for the safety screen, policy steps) is frozen: `data/throw_4b_throws/plan.json`, sha256
+`8574da1f…`. Every screen checks the bowl at the estimate and ±3 cm.
+**Decision rule (fixed now):** hit = the ball ends up in the bowl and stays; a refused estimate counts as a miss.
+**≥ 7/10 = PASS** (camera-guided throwing works with this correction); the 4th miss settles FAIL and stops.
+Miss modes logged (near / far rim, side, bounce-out, cup roll-out, refused). No forecast number (optional, not made).
+**Limits:** one camera pose (P1); a correction for this bowl's look: another bowl or light may need another.
+
 ## 2026-11-21 — Step 4b gate RESULT: FAIL (median 2.06 cm, 10/24 ≤ 2 cm, max 4.57 cm); the error is a ~13 % scale
 
 Frozen v3 model (sha256 `9da6d1f6…80cd`), all 36 frames (captured 10:44–10:58), scored once

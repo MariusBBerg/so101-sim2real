@@ -446,3 +446,21 @@ THROW_4B_VALIDATION = {
               ("VP3", "LOWER: lower the camera ~6 cm and tilt it up a little, so the base and all marks are in view.")),
     "orders": {"VP1": ("V1", "V2", "V3", "V4"), "VP2": ("V3", "V1", "V4", "V2"), "VP3": ("V2", "V4", "V1", "V3")},
 }
+# Step 4b option 2 (2026-11-21): a fixed global correction of the frozen v3 model, fitted by least squares per axis on
+# the 32 gate frames with a bowl (all 4 poses; estimate = s * truth + b). Applied as truth = (estimate - b) / s. In-sample
+# on the gate frames: median 0.72 cm, 24/24 in-band <= 2 cm, max 1.98 cm. It is a REAL-DATA calibration (4 numbers), not
+# zero-shot; tested only by the throw session (THROW_4B_THROWS).
+THROW_4B_CORRECTION = {"sx": 1.1041, "bx": -2.103, "sy": 1.1352, "by": -0.758}
+# Step 4b option 2 throw session (pre-registered in LAB_NOTES before any throw): the camera finds the bowl (frozen v3
+# head + THROW_4B_CORRECTION), the 4a pan-aim + v7a seed 2 throw. Camera at the nominal pose (P1). The bowl is placed
+# BY EYE near each listed spot (rough on purpose: the camera measures it). Hit = the ball ends up in the bowl and stays.
+# A refused estimate (no bowl / out of band) counts as a miss. Rule: >= 7/10; the 4th miss settles FAIL and stops.
+THROW_4B_THROWS = {
+    "dir": DATA_DIR / "throw_4b_throws",
+    "plan_sha256": "8574da1f0c9180739d177d9194a9868b542a797ef9b5b44c8eb86cc82483cdd0",
+    "head_sha256": "9da6d1f696b85b07d030035d15082e767d80be247b45a81c0d7c8ff2214980cd",
+    "correction": THROW_4B_CORRECTION,
+    "spots_cm": ((33, 0), (30, 12), (32, -13), (34, 7), (31, -6), (30, 15), (29, -15), (31, 3), (34, -3), (32, 9)),
+    "screen_margin_cm": 3.0,      # the safety screen checks the bowl at the estimate and +-this in x and y
+    "max_misses": 3,
+}
