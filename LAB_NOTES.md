@@ -2,6 +2,16 @@
 
 Prediction first, then result. Newest entry at the top.
 
+## 2026-11-21 — Step 5b run 5: the cup now levels, the jaw never opens; run 6 (jaw-opening ramp, warm start)
+
+**Run 5** (`pickup_20261121_193932_warm4`, warm from run 4): stopped at ~19.4M steps, success 0 for every kind; first lift
+on claw starts back to 0.85. **Rollouts of the 18.4M checkpoint:** pinched starts kept the ball in the cup 125–129 of
+150 steps and **level** (≤ 20°, down to 5°) for 121–128 steps from step ~22–29, but the jaw goal stayed 2330–2700:
+never the 2900 the success pose needs. Cause (own design): the last rung was a step at 2900, ~300 counts above where
+the jaw sat, with nothing in between; the exploration noise (~±20 counts per step) does not cross that.
+**Run 6** (`pickup_20261121_200622_warm5`): while level, the lift rate ramps 0.6 → 1.0 as the jaw goal opens 2600 → 2900 (success still
+needs ≥ 2900). Warm start from run 5's final checkpoint. Everything else unchanged.
+
 ## 2026-11-21 — Step 5b run 4: the grasp is learned, then a "hold it tilted and clamped" trap; run 5 (warm start)
 
 **Run 4** (`pickup_20261121_191937`): stopped at 9.2M steps. First carried lift on claw starts 0.59 at 1M, 0.86 at
