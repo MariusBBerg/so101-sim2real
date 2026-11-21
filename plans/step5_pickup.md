@@ -126,7 +126,9 @@ Trained 100 % in sim; real data only measures (camera calibration, tests).
 - **Pickup start pose: P2, not v7_start** (user's proposal: start at v7_start, 21 cm up, to avoid a cup graze seen in
   the far + sag video; tested 2026-11-22 on native MuJoCo, fine cup, 64 episodes: **v7_start 45 / 64 = 70 %** (far balls
   1 / 14) vs **P2 59 / 64 = 92 %**: refuted for the current teacher, whose policy and approached pool were built from
-  P2). The C920 photo / anchor can still be at v7_start (Step 4b's pose); then a screened transit move to P2.
+  P2). The C920 photo / anchor can still be at v7_start (Step 4b's pose); then a screened transit move to P2. The cause
+  is NOT identified (Neon, 2026-11-22): the policy / pool built from P2, a longer transit eating the 230-step budget
+  (4 timeouts), or nudges on the way; check the 19 failure modes before relying on either reading.
 
 **Steps (each gates the next):**
 1. **Real session 1 (user runs; read-only / slow moves, screened):** (a) wrist-camera calibration snapshots: field of
@@ -137,6 +139,10 @@ Trained 100 % in sim; real data only measures (camera calibration, tests).
    descriptive); (c) a **dual-camera FPS test**: both cameras open, 30 paired reads at 640×480 and 640×360 (the real
    simultaneous capture rate and read latency on macOS). Script: `experiments/pickup/real_session1.py`. Light ceremony
    (calibration), but the handoff result is written down before 5c depends on it.
+1b. **Teacher on the real arm, before any distillation (Neon, 2026-11-22: the biggest gap).** First in sim: the
+   teacher with the ball observation FROZEN at its typed start (as a real test without live tracking would give it);
+   if that keeps most of the 92 %, a pre-registered real test: the ball placed on a typed mark, the teacher runs
+   (approach + RL policy on the frozen observation). Separates contact physics / sag / friction transfer from vision.
 2. **Renderer:** Step 4b's VisionScene (C920 pose / FOV / lighting / texture / clutter randomization) + a wrist camera
    at the measured pose and FOV (randomized around them); the real ball's look (white taped ball) and the cup.
    Rendering cost is the main budget risk: measure frames/s on CPU (parallel workers / Modal CPU) before choosing the
@@ -144,13 +150,14 @@ Trained 100 % in sim; real data only measures (camera calibration, tests).
 3. **DAgger expert = the teacher, defined for any state:** approach phase (gripper far from the pre-grasp) → the
    lookup waypoint action from the true ball position; grasp phase → the RL policy on its privileged observation. The
    phase rule must hold off the teacher's path (the student will wander): write it down and test it on perturbed
-   states first (the RL policy only trained from handoff states).
+   states first (the RL policy only trained from handoff states), including a ball nudged away from the pre-grasp:
+   the rule must send the arm back to the approach.
 4. **Student:** image encoders (DINOv2-small as in 4b for the C920; a small CNN or a shared encoder for the wrist
    camera) + proprioception (encoder angles, goals, last action) → 6 actions, plus auxiliary heads (ball xy, bowl xy).
    Must run at 30 Hz on the Mac (measure the encoder latency first; v7a's loop already has 17 ms mean latency).
-   **Encoder budget:** if DINOv2 on the C920 plus a wrist encoder exceeds the ~15 ms left on Mac MPS, use lighter
-   options: a small ResNet / CNN, or the C920 encoded once / asynchronously (it is a static scene) and only the wrist
-   camera per step. **Memory:** a short history (a small GRU or a frame / proprio stack) for the ball's velocity and
+   **Encoder budget:** default (Neon, 2026-11-22): the C920 encoded asynchronously at a low rate (not once: the ball
+   can roll) and a small CNN on the wrist camera per step; DINOv2 per step only if a benchmark (MPS + both cameras +
+   the servo bus together) shows it fits the ~15 ms left of the 33 ms step (v7a's loop: 17 ms mean, 37 ms max). **Memory:** a short history (a small GRU or a frame / proprio stack) for the ball's velocity and
    brief occlusions (the cup / jaw may hide the ball from the wrist camera in the pinch). The teacher's time-based
    settle (10 steps) would also need memory to imitate; better make the DAgger expert's phase switch **state-based**
    (e.g. the arm nearly still at the pre-grasp) and test whether the settle is needed at all.
