@@ -30,6 +30,7 @@ EPISODES = 64
 SEED = 900
 WORKERS = 8
 POLICY_STEPS, SETTLE_STEPS, TIME_INDEX = 150, 10, 31
+START = (1381, 1994, 2982, 1261, 2048, 3200)   # P2 (the env's full start); v7_start = (1381, 1168, 2507, 2800, 2048, 3200)
 MAX_STEPS = POLICY_STEPS + 80
 VIDEO_FPS = 10
 VIDEOS = {"near": (12.0, 0.0, 0.5), "mid": (18.0, -20.0, 2.0), "far_sagged": (24.0, 25.0, 4.0)}   # x cm, angle, sag deg
@@ -46,7 +47,7 @@ def make_job_data():
     env = PickupMJX(impl="jax")
     draws = jax.device_get(jax.vmap(env.sample_episode, in_axes=(0, None))(
         jax.random.split(jax.random.PRNGKey(SEED), EPISODES), 1.0))
-    full = np.clip(np.array([1381, 1994, 2982, 1261, 2048, 3200], float), np.asarray(env.low), np.asarray(env.high))
+    full = np.clip(np.array(START, float), np.asarray(env.low), np.asarray(env.high))
     episodes = []
     for i in range(EPISODES):
         d = {k: np.asarray(getattr(draws, k)[i]) for k in draws._fields}

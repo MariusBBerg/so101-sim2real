@@ -82,7 +82,17 @@ Keep 5a.5–5a.7 lightweight (user, 2026-11-21): a few descriptive repeats each,
    coarse cups disagree, the GPU env is not trusted for the scoop. (`data/throw_teleop/20261119_112845.json` is
    from before the cup was printed: not usable.)
 
-### 5b — state-based RL pickup teacher (MJX/Warp)
+### 5b — state-based RL pickup teacher (MJX/Warp) — DONE 2026-11-22
+
+**Result (sim only):** teacher = pre-grasp lookup "IK" approach (`sim/pickup_ik.py`: the closest of 718 screened claw
+poses, pan turned to the ball; hover 8 cm above with the jaw open, straight down, close to 2600, settle) → RL grasp
+policy (`policies/gpu_pickup/run8_final.pkl`: pinch against the rim, lift, curl level, open the jaw, ball seated).
+**88 % end-to-end** in the randomized MJX env (coarse cup, 128 episodes) and **92 %** on native MuJoCo with the
+**fine** cup (`experiments/pickup/teacher_cpu.py`, 64 episodes), from P2, ball 10–25 cm × ±35°, full randomization.
+Remaining failures: knock-aways in the grasp, more at 20–25 cm and large sag. Path there (LAB_NOTES 2026-11-21/22):
+8 RL runs (hover, seat-hold, tilt-hold and jaw-step traps; a pinched / approached start-state curriculum; the
+fresh-eyes audit's fixes), the teleop replay (5a.9) and three teacher-eval fixes (path dip, ball nudging, an own
+eval bug). History of the design below.
 
 **Built 2026-11-21** (`sim/pickup_env_mjx.py`, `experiments/gpu/ppo_pickup.py`, `experiments/gpu/modal_pickup.py`).
 User's calls: all 6 joints free (wrist roll included), no lip-height / roll-sweep / ball-ramp checks, domain
@@ -102,11 +112,51 @@ randomization instead. Design (Claude; trade-offs noted):
   scoop pose puts the lens box 0.5 cm above the table: the screen refuses it; wrist roll must turn the camera away.
 - Real test with the ball's (X, Y) typed in (like Step 4a), isolating pickup physics from vision. Pre-registered.
 
-### 5c — modular visual system
+### 5c — visual student (plan, 2026-11-22, agreed with the user)
 
-Visual pickup student (C920 + wrist cam + proprio), distilled from the 5b teacher with DAgger in sim (visual DR, wider
-joint / mount jitter ±4–5° per Astra's finding), with an auxiliary (ball_xy, bowl_xy) head for torque-off checks.
-`bowl_xy` → Step 4a's aim → the frozen v7a throw. Pre-registered 10-trial autonomous real test.
+**Goal:** one visuomotor network runs the pickup on the real arm: **C920 + wrist camera + proprioception → 6 goal
+deltas**, distilled from the 5b teacher in sim with DAgger. Zero IK on the real arm (the lookup and the RL policy
+exist only in the teacher). After the pickup: `bowl_xy` (aux head) → Step 4a's aim → the frozen v7a throw, as before.
+Trained 100 % in sim; real data only measures (camera calibration, tests).
+
+**Decisions (user, 2026-11-22):**
+- Ball localization (risk 1: the grasp window is ~1–2 cm; the sim teacher saw ~4 mm ball error; the 4b C920 model
+  had 1–3 cm) is solved by the **wrist camera + DAgger**, not by pushing the C920 alone to 4 mm: the C920 brings the
+  arm near the ball, the wrist camera closes the last centimetres.
+- **Pickup start pose: P2, not v7_start** (user's proposal: start at v7_start, 21 cm up, to avoid a cup graze seen in
+  the far + sag video; tested 2026-11-22 on native MuJoCo, fine cup, 64 episodes: **v7_start 45 / 64 = 70 %** (far balls
+  1 / 14) vs **P2 59 / 64 = 92 %**: refuted for the current teacher, whose policy and approached pool were built from
+  P2). The C920 photo / anchor can still be at v7_start (Step 4b's pose); then a screened transit move to P2.
+
+**Steps (each gates the next):**
+1. **Real session 1 (user runs; read-only / slow moves, screened):** (a) wrist-camera calibration snapshots: field of
+   view (sim 61° Menagerie vs a possibly ~100° M12 lens: a ruler / checkerboard at a measured distance), the mount
+   pose (frames of known table marks from known arm poses; the model's mount was placed by photo, ±2–4 cm), and frames
+   of the ball at the claw pre-grasp (is it visible, or hidden by the cup / jaw?); (b) the **5a.5 handoff check**:
+   ball seated in the cup at the teacher's success pose → scripted move to v7_start → does it stay seated (~10 repeats,
+   descriptive). Light ceremony (calibration), but the handoff result is written down before 5c depends on it.
+2. **Renderer:** Step 4b's VisionScene (C920 pose / FOV / lighting / texture / clutter randomization) + a wrist camera
+   at the measured pose and FOV (randomized around them); the real ball's look (white taped ball) and the cup.
+   Rendering cost is the main budget risk: measure frames/s on CPU (parallel workers / Modal CPU) before choosing the
+   dataset size.
+3. **DAgger expert = the teacher, defined for any state:** approach phase (gripper far from the pre-grasp) → the
+   lookup waypoint action from the true ball position; grasp phase → the RL policy on its privileged observation. The
+   phase rule must hold off the teacher's path (the student will wander): write it down and test it on perturbed
+   states first (the RL policy only trained from handoff states).
+4. **Student:** image encoders (DINOv2-small as in 4b for the C920; a small CNN or a shared encoder for the wrist
+   camera) + proprioception (encoder angles, goals, last action) → 6 actions, plus auxiliary heads (ball xy, bowl xy).
+   Must run at 30 Hz on the Mac (measure the encoder latency first; v7a's loop already has 17 ms mean latency).
+5. **Training:** behaviour cloning on teacher rollouts, then DAgger rounds (student acts with mixing β, the teacher
+   labels, the dataset grows), with visual and dynamics randomization as in 5b.
+6. **Sim gate (pre-registered):** the student, on native MuJoCo with the fine cup and full randomization, from the
+   pickup start: success ≥ (to set before seeing it; the teacher's 92 % is the ceiling) and the aux ball-xy error.
+7. **Real tests (pre-registered):** (a) torque-off / camera-only: the student's ball xy vs a ruler; (b) the
+   autonomous pickup, 10 trials (ball placed by the user, then pickup → handoff → throw into the bowl).
+
+**Known risks carried in:** the early cup–ball contact with a sagging arm at far balls (Neon, video); ~27 % of
+training worlds hit the solver iteration limit (contact forces less accurate); the jaw / cup touch the table in the
+pinch (allowed, bounded by the torque limit: watch wear and noise on the real table); the handoff to the throw is
+untested on the real arm; the wrist camera may not see the ball at the pre-grasp (step 1c answers it).
 
 ### 5d — pure end-to-end (optional)
 
