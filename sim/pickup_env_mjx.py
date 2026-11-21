@@ -58,7 +58,7 @@ from scipy.spatial import ConvexHull
 import config
 from sim import servo_v2_jax as servo
 from sim.arm import COUNTS_TO_RAD
-from sim.pickup_model import FORBIDDEN_ON_TABLE, ball_rest_in_cup, pickup_spec, set_pickup_contacts
+from sim.pickup_model import FORBIDDEN_ON_TABLE, ball_rest_in_cup, pickup_spec, set_pickup_contacts, widen_to_calibration
 from sim.pickup_safety import ALLOWED_ON_TABLE, count_ranges, torque_limit_nm
 from sim.servo_v2 import ArmServos
 from sim.throw_cup import CUP_BODY, CUP_VISUAL
@@ -108,17 +108,30 @@ OUTCOMES = ("", "success", "knocked_away", "timeout")
 CODE = {name: i for i, name in enumerate(OUTCOMES)}
 
 
-# Start-state curriculum (after the first run hovered: 4.3M steps, never in the cup). Easy starts, from host-built
-# pools: "scoop" = the cup lip <= 3 cm above the table, cup tilt <= 45 deg, jaws / cup >= 2 mm above it, the pose passes
-# the real pickup screen; the ball 3-6 cm from the cup opening where it overlaps nothing. "seated" = cup tilt <= 20 deg,
-# lip <= 6 cm, the ball at the seat point (the policy learns lift + jaw-open first). The easy share falls linearly from
-# EASY_SHARE[0] to EASY_SHARE[1] over the training's curriculum_steps (reset's level 0 -> 1) and stays there.
+# Start-state curriculum. Easy starts from host-built pools:
+# "scoop" = the CLAW pre-grasp of the real teleop pickups (2026-11-21, data/throw_teleop/20261121_17*.json; replayed in
+#   experiments/pickup/teleop_replay.py): cup tilted CLAW_TILT_DEG (opening facing outward), cup 2.8-4 cm above the
+#   table, jaw half-open (CLAW_GRIPPER), passes the real pickup screen; the ball 1.5-2.6 cm in front of the opening
+#   along the cup's axis with the moving-jaw tip low and just beyond it (overlap-free). Matched to teleop sample 2's
+#   pre-grasp (ball 1.9 cm ahead, jaw tip 5.4 cm out at 2.3 cm height); a first pool with the ball 2.5-4.5 cm ahead
+#   gave 0 / 40 scripted pickups. The real pickup: close the jaw (pinches the ball against the rim), lift and curl
+#   upright, open the jaw (the ball drops into the seat).
+#   (Run 2's pool, lip <= 3 cm with the cup <= 45 deg and the ball in any direction, had the fixed-jaw tip at 1.9-2.6 cm,
+#   above the ball's centre: 0 / 88 scripted scoops worked.)
+# "seated" = cup tilt <= 20 deg, lip <= 6 cm, the ball at the seat point.
+# The easy share falls linearly from EASY_SHARE[0] to EASY_SHARE[1] over curriculum_steps (reset's level 0 -> 1).
 EASY_SHARE = (0.6, 0.2)
 SEATED_OF_EASY = 0.3
-POOL_GRID_STEP = 48
-POOL_ROLLS = (1748, 2048, 2348)
+POOL_GRID_STEP = 32
+POOL_ROLLS = (1948, 2048, 2148)
 POOL_PAN_COUNTS = 350                    # easy starts: pan = straight +- this (~31 deg)
-BALL_RING_M = (0.03, 0.06)
+CLAW_TILT_DEG = (70.0, 95.0)
+CLAW_CUP_Z_M = (0.028, 0.040)            # cup body origin height (teleop sample 2: 3.3-3.5 cm)
+CLAW_GRIPPER = 2600                      # pre-grasp jaw (teleop: 2586-2957, closing to ~2320-2390)
+CLAW_BALL_M = (0.015, 0.026)             # ball centre ahead of the cup opening along the cup axis (teleop sample 2: 1.9)
+CLAW_TIP_Z_M = 0.028                     # the moving-jaw tip at most this high (teleop sample 2: 2.3 cm) ...
+CLAW_TIP_BEYOND_M = (0.003, 0.025)       # ... and this far beyond the ball's far side (closing pulls the ball in)
+CLAW_BALL_SIDE_M = 0.005                 # +- sideways
 
 
 @functools.cache
@@ -126,15 +139,12 @@ def start_pools():
     """Host-built easy-start pools: {"scoop": (poses (n, 6), ball offsets (n, 2) in the radial frame),
     "seated": poses (m, 6)}. Radial frame: x from the pan axis through the cup opening centre, y to its left."""
     from sim.pickup_safety import _screen, screen_pose
-    from sim.pickup_model import ball_rest_in_cup
     model, data, *_ , ranges = _screen()
     cup = model.body(CUP_BODY).id
     g = model.geom(CUP_VISUAL).id
     mesh = model.geom_dataid[g]
     verts = model.mesh_vert[model.mesh_vertadr[mesh]:model.mesh_vertadr[mesh] + model.mesh_vertnum[mesh]]
-    rot = np.zeros(9)
-    mujoco.mju_quat2Mat(rot, model.geom_quat[g])
-    in_body = verts @ rot.reshape(3, 3).T + model.geom_pos[g]
+    in_body = verts @ _quat_rot(model.geom_quat[g]).T + model.geom_pos[g]
     opening_m = float(in_body[:, 2].max())                  # cup body frame, m: the lip's top
     lip = in_body[in_body[:, 2] >= opening_m - 0.001]
     axis_xy = np.asarray(ruler_heading()[0], float)
@@ -146,48 +156,54 @@ def start_pools():
         for c2 in range(ranges[2][0], ranges[2][1], POOL_GRID_STEP):
             for c3 in range(ranges[3][0], ranges[3][1], POOL_GRID_STEP):
                 for c4 in range(ranges[4][0], ranges[4][1], POOL_GRID_STEP):
-                    pose = {1: config.THROW_STRAIGHT_PAN_COUNT, 2: c2, 3: c3, 4: c4, 5: roll, 6: config.PICKUP_GRIPPER_MAX}
+                    pose = {1: config.THROW_STRAIGHT_PAN_COUNT, 2: c2, 3: c3, 4: c4, 5: roll, 6: CLAW_GRIPPER}
                     data.qpos[:6] = counts_to_angles(pose, calibrated=True)
                     data.qpos[ball_q:ball_q + 3] = [0, 0, -1]
                     mujoco.mj_kinematics(model, data)
                     r, o = data.xmat[cup].reshape(3, 3), data.xpos[cup]
                     if o[2] > 0.1:
                         continue
-                    lip_z = (lip @ r.T + o)[:, 2].min()
                     tilt = math.degrees(math.acos(min(1.0, max(-1.0, r[2, 2]))))
-                    kind = "scoop" if (lip_z <= 0.03 and tilt <= 45) else "seated" if (lip_z <= 0.06 and tilt <= 20) else None
-                    if kind is None:
+                    opening = o + r @ np.array([0, 0, opening_m])
+                    radial = opening[:2] - axis_xy
+                    heading = math.atan2(radial[1], radial[0])
+                    axis_h = r[:2, 2]
+                    outward = np.dot(axis_h, radial / np.linalg.norm(radial)) / max(np.linalg.norm(axis_h), 1e-9)
+                    claw = (CLAW_TILT_DEG[0] <= tilt <= CLAW_TILT_DEG[1] and CLAW_CUP_Z_M[0] <= o[2] <= CLAW_CUP_Z_M[1]
+                            and outward > 0.9)
+                    lip_z = (lip @ r.T + o)[:, 2].min()
+                    level = lip_z <= 0.06 and tilt <= 20
+                    if not (claw or level):
                         continue
+                    pose[6] = CLAW_GRIPPER if claw else config.PICKUP_GRIPPER_MAX
                     problems, low = screen_pose(pose, "pickup")
                     if problems or low["allowed_m"] < 0.002:
                         continue
                     row = [pose[m] for m in range(1, 7)]
-                    if kind == "seated":
+                    if level:
                         seated.append(row)
                         continue
                     data.qpos[:6] = counts_to_angles(pose, calibrated=True)
                     mujoco.mj_kinematics(model, data)
-                    opening = data.xpos[cup] + data.xmat[cup].reshape(3, 3) @ np.array([0, 0, opening_m])
-                    radial = opening[:2] - axis_xy
-                    heading = math.atan2(radial[1], radial[0])
                     c, s = math.cos(heading), math.sin(heading)
-                    placed = 0
-                    for _ in range(6):            # up to 2 ball places per pose that overlap nothing
-                        a = rng.uniform(-math.pi, math.pi)
-                        d = rng.uniform(*BALL_RING_M)
-                        local = np.array([d * math.cos(a), d * math.sin(a)])
-                        world = opening[:2] + np.array([c * local[0] - s * local[1], s * local[0] + c * local[1]])
-                        data.qpos[ball_q:ball_q + 3] = [*world, BALL_RADIUS + 5e-4]
-                        data.qpos[ball_q + 3:ball_q + 7] = [1, 0, 0, 0]
-                        mujoco.mj_forward(model, data)
-                        hit = any(ball_geom in (con.geom1, con.geom2) and table not in (con.geom1, con.geom2)
-                                  and con.dist < 0.002 for con in data.contact[:data.ncon])
-                        if not hit:
-                            scoop.append(row)
-                            offsets.append(local)
-                            placed += 1
-                            if placed == 2:
-                                break
+                    unit = axis_h / np.linalg.norm(axis_h)
+                    side = np.array([-unit[1], unit[0]])
+                    ahead = rng.uniform(*CLAW_BALL_M)
+                    tip = data.geom_xpos[model.geom("moving_jaw_sph_tip1").id]
+                    beyond = np.dot(tip[:2] - opening[:2], unit) - ahead - BALL_RADIUS
+                    if tip[2] > CLAW_TIP_Z_M or not CLAW_TIP_BEYOND_M[0] <= beyond <= CLAW_TIP_BEYOND_M[1]:
+                        continue
+                    world = opening[:2] + unit * ahead + side * rng.uniform(-CLAW_BALL_SIDE_M, CLAW_BALL_SIDE_M)
+                    data.qpos[ball_q:ball_q + 3] = [*world, BALL_RADIUS + 5e-4]
+                    data.qpos[ball_q + 3:ball_q + 7] = [1, 0, 0, 0]
+                    mujoco.mj_forward(model, data)
+                    hit = any(ball_geom in (con.geom1, con.geom2) and table not in (con.geom1, con.geom2)
+                              and con.dist < 0.002 for con in data.contact[:data.ncon])
+                    if hit:
+                        continue
+                    rel = world - opening[:2]
+                    scoop.append(row)
+                    offsets.append([c * rel[0] + s * rel[1], -s * rel[0] + c * rel[1]])   # world -> radial frame
     return {"scoop": (np.array(scoop, float), np.array(offsets, float)), "seated": np.array(seated, float)}
 
 
@@ -234,7 +250,7 @@ class PickupMJX:
     def __init__(self, impl="jax", naconmax=None, njmax=None, naccdmax=None):
         spec = pickup_spec(0.001)
         spec.add_numeric(name="max_contact_points", data=[CONTACT_CAP])
-        model = set_pickup_contacts(spec.compile())
+        model = widen_to_calibration(set_pickup_contacts(spec.compile()))
         ArmServos(model, range(6), P_GAIN)     # torque actuators, armature, friction rows (as the throw env)
         model.opt.solver = mujoco.mjtSolver.mjSOL_NEWTON
         table = model.geom("table").id
@@ -420,7 +436,10 @@ class PickupMJX:
 
     def reset(self, key, level=1.0):
         k_episode, k_noise = jax.random.split(key)
-        episode = self.sample_episode(k_episode, level)
+        return self.reset_from(self.sample_episode(k_episode, level), k_noise)
+
+    def reset_from(self, episode, k_noise):
+        """The reset for a given draw (scripted checks and tests set the draw themselves)."""
         q = self.counts_to_q(episode.start, episode.lift_offset)
         kin = mjx.kinematics(self.mx, self.data0.replace(qpos=self.data0.qpos.at[:6].set(q)))
         cup_pos, cup_rot = kin.xpos[self.cup_body], kin.xmat[self.cup_body]

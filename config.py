@@ -531,7 +531,7 @@ PICKUP_REACH_SWEEP = {
 # and the sim env, or a cap becomes an unmodelled gap (plans/step5_pickup.md 5a.4).
 PICKUP_GRIPPER_FLOOR = 2180          # never below: the moving jaw meets the cup at 2134 real (2128 coarse sim, 5a.1)
 PICKUP_GRIPPER_MAX = 3200            # the throw's open goal (the jaw strips at 3260)
-PICKUP_LIMIT_MARGIN = 50             # counts from the calibrated range ends and the model's joint stops
+PICKUP_LIMIT_MARGIN = 15             # counts from the calibrated range ends (teleop went to 2 counts of the lift's end; 50 before)
 PICKUP_MAX_DELTA_COUNTS = (40, 40, 40, 40, 60, 60)   # per 30 Hz step, motors 1-6 (~105 deg/s arm): slow near the table
 PICKUP_TORQUE_LIMIT = 500            # STS3215 register 48 (0.1 % of max torque) for the pickup phase, all motors
 PICKUP_STALL_TORQUE_NM = 2.94        # max torque at 12 V (datasheet 30 kg*cm; NOT measured): sim clip =

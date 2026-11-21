@@ -55,9 +55,10 @@ def apply_real_wrist_cam(spec):
     box.size = [0.022, 0.022, LENS_DEPTH / 2 + 0.001]
 
 
-def pickup_spec(timestep=0.001):
-    """The pickup MjSpec (uncompiled): throw model + coarse cup + real wrist cam + scoop contacts."""
-    spec = throw_spec(timestep, cup=True, cup_collision="coarse")
+def pickup_spec(timestep=0.001, cup_collision="coarse"):
+    """The pickup MjSpec (uncompiled): throw model + coarse cup (or "fine", CPU checks) + real wrist cam + scoop
+    contacts."""
+    spec = throw_spec(timestep, cup=True, cup_collision=cup_collision)
     apply_real_wrist_cam(spec)
     lips = [n for n in add_table_proxies(spec, conaffinity=TABLE_BIT) if n.startswith("throw_cup_tlip_")]
     add_jaw_cup_pairs(spec, lips)
@@ -106,8 +107,23 @@ def set_pickup_contacts(model):
     return model
 
 
-def build_pickup_model(timestep=0.001):
-    return set_pickup_contacts(pickup_spec(timestep).compile())
+def widen_to_calibration(model):
+    """Joint ranges of lift / elbow / wrist widened to cover the real calibrated count range (in place). The Menagerie
+    ranges are ~10 deg narrower than the real arm: all three real teleop pickups (2026-11-21) drove the lift to
+    814-816 counts, past the model's stop at ~924 (the replay's lift lagged the real follower by 6.9 deg median)."""
+    from sim.arm import load_limits
+    from sim.throw_model import counts_to_angles
+    limits = load_limits()
+    for motor in (2, 3, 4):
+        ends = [counts_to_angles({**{m: 2048 for m in range(1, 7)}, motor: c}, calibrated=True)[motor - 1]
+                for c in limits[motor]]
+        low, high = sorted(ends)
+        model.jnt_range[motor - 1] = [min(low, model.jnt_range[motor - 1][0]), max(high, model.jnt_range[motor - 1][1])]
+    return model
+
+
+def build_pickup_model(timestep=0.001, cup_collision="coarse"):
+    return widen_to_calibration(set_pickup_contacts(pickup_spec(timestep, cup_collision).compile()))
 
 
 @functools.cache
