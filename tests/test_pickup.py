@@ -65,3 +65,30 @@ def test_env_contract():
     state, obs, reward, terminated, truncated, info = jax.jit(env.step)(state, jnp.zeros(6), jax.random.PRNGKey(1))
     assert not bool(terminated) and not bool(info["refused"])
     assert abs(float(state.data.xpos[env.ball_body][2]) - 0.02) < 0.002   # the ball rests on the table
+
+
+@pytest.mark.slow
+def test_env_success_and_upside_down():
+    from mujoco import mjx
+    from sim.pickup_env_mjx import CODE, PickupMJX
+    env = PickupMJX(impl="jax")
+    state, _ = jax.jit(env.reset)(jax.random.PRNGKey(0))
+    d = state.data
+    rot = d.xmat[env.cup_body]
+    seat = d.xpos[env.cup_body] + rot @ env.rest
+    qpos = d.qpos.at[env.ball_q:env.ball_q + 3].set(seat + jnp.array([0, 0, 0.002]))
+    d = mjx.forward(env.episode_model(state.episode), d.replace(qpos=qpos, qvel=jnp.zeros_like(d.qvel)))
+    # An upside-down cup with the ball at its seat point (in the cup's own frame) is not "in the cup": only the
+    # tilt gate can reject this (an upside-down cup placed over a ball on the table).
+    down = rot @ jnp.diag(jnp.array([1.0, -1.0, -1.0]))
+    flipped = d.replace(xmat=d.xmat.at[env.cup_body].set(down),
+                        xpos=d.xpos.at[env.ball_body].set(d.xpos[env.cup_body] + down @ env.rest))
+    assert not bool(env.ball_in_cup(flipped)[0])
+    assert bool(env.ball_in_cup(d.replace(xpos=d.xpos.at[env.ball_body].set(seat)))[0])
+    state = state._replace(data=d)
+    step = jax.jit(env.step)
+    for i in range(12):                      # ball seated, cup level ~10 cm up, jaw goal 3200: success after 10 steps
+        state, _, reward, terminated, _, info = step(state, jnp.zeros(6), jax.random.PRNGKey(i))
+        if bool(terminated):
+            break
+    assert int(info["outcome"]) == CODE["success"]

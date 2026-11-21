@@ -12,8 +12,8 @@ saturates), 1 ms physics, 30 Hz control (33 ticks), Newton solver.
 
 Observation (32, float32): encoder angles (6, with noise; the hidden lift offset is NOT in them), joint speeds x 0.1
 (6), goal counts (count - 2048) / 1000 (6), the ball's position as a table camera would report it (3: ruler frame x, y
-relative to the pan axis, z; with a per-episode bias and per-step noise), the ball's velocity x 0.5 (3), the last
-action (6), [1, t / T].
+relative to the pan axis, z; with a per-episode bias and per-step noise), the ball's velocity (ruler frame, noisy)
+x 0.5 (3), the last action (6), [1, t / T].
 Action (6): goal deltas in [-1, 1] x config.PICKUP_MAX_DELTA_COUNTS, clipped to sim/pickup_safety.count_ranges()
 (the gripper never below config.PICKUP_GRIPPER_FLOOR).
 
@@ -28,9 +28,12 @@ Randomized per episode (DOMAIN): ball start (zone), start pose jitter, ball-tabl
 friction (all gripper / cup / mount geoms), joint friction, servo acceleration, the torque clip, a hidden lift offset
 (the plant's lift sits LIFT_OFFSET_DEG lower than the encoder says: 5a.1's z sag), the ball observation's bias.
 
-Reward per control step: approach 0.3 (1 - tanh(d / 0.08)) (d = ball to the cup seat point), in_cup 0.5, lift
-1.0 x in_cup x clip(height / 0.08), knock-away -0.3 tanh(displacement / 0.1) when not in the cup, stall -0.2 x the
-share of saturated torque ticks, action rate -0.005, a refused goal REFUSED_PENALTY. Terminal: success +SUCCESS_BONUS + the remaining steps x
+Reward per control step (all x REWARD_SCALE): approach 0.3 (1 - tanh(d / 0.08)) (d = ball to the cup seat point),
+in_cup 0.5, lift 1.0 x in_cup x clip(height / 0.08), stall -STALL_PENALTY x the share of saturated torque ticks,
+action rate -0.005, a refused goal -REFUSED_PENALTY. in_cup needs the cup's opening facing up (tilt < 60 deg).
+Success also needs the jaw goal open (>= 2900, the handoff). A new command takes effect DELAY_TICKS into the step.
+Revised after Neon's review 2026-11-21 (upside-down cup counted as in_cup; refusal and knock-away penalties drove a
+"keep away" optimum in the first GPU benchmark; value-target scale; ball velocity frame; latency). Terminal: success +SUCCESS_BONUS + the remaining steps x
 MAX_STEP_REWARD (so finishing early never loses reward); failure FAILURE_REWARD.
 
 Usage:
@@ -61,7 +64,7 @@ from sim.throw_model import BALL_RADIUS, CALIBRATION_DELTA_DEG, _mapping, grippe
 
 CONTROL_HZ = 30
 PHYSICS_PER_CONTROL = 33
-CONTROL_STEPS = 180                      # 6 s
+CONTROL_STEPS = 150                      # 5 s (6 s before Neon's review: hovering episodes burn rollout)
 P_GAIN = 32
 CONTACT_CAP = 12
 START_POSE = (1381, 1994, 2982, 1261, 2048, 3200)   # the real torque-held probe pose P2 (screened, 5a.1)
@@ -77,18 +80,24 @@ TORQUE_SCALE = (0.7, 1.3)                # x the torque clip (the stall torque i
 LIFT_OFFSET_DEG = (-1.0, 4.5)            # hidden: + = the plant's lift lower than the encoder (5a.1: +1..+3.7)
 OBS_NOISE_COUNTS = config.REACH_RAND_OBS_NOISE_COUNTS
 BALL_BIAS_M = 0.004                      # per-episode ball observation bias (sd, x and y)
-BALL_NOISE_M = 0.002                     # per-step ball observation noise (sd)
+BALL_NOISE_M = 0.002                     # per-step ball observation noise (sd, x y z)
+BALL_VEL_NOISE = 0.05                    # per-step ball velocity observation noise (sd, m/s)
+DELAY_TICKS = (5, 25)                    # a new command takes effect this many 1 ms ticks into the step (real: ~17 ms)
 SUCCESS_HEIGHT_M = 0.06
 SUCCESS_TILT_DEG = 20.0
 SUCCESS_STEPS = 10
+SUCCESS_GRIPPER_MIN = config.THROW_RL_GRIPPER_MIN   # success needs the jaw goal open (the handoff), not a pinch
 IN_CUP_RADIAL_M = 0.012                  # ball centre within this of the seat point's axis line ...
-IN_CUP_BELOW_M, IN_CUP_ABOVE_M = 0.008, 0.015   # ... and this far below / above the seat point (cup frame)
+IN_CUP_BELOW_M, IN_CUP_ABOVE_M = 0.008, 0.006   # ... and this far below / above the seat point (cup frame)
+IN_CUP_MAX_TILT_DEG = 60.0               # ... with the cup's opening facing up (an upside-down cup over the ball is not in)
 KNOCKED_AWAY_M = 0.15                    # the ball moved this far from its start without being in the cup: failure
 SUCCESS_BONUS = 10.0
 MAX_STEP_REWARD = 1.8
-FAILURE_REWARD = -2.0
+FAILURE_REWARD = -0.5                    # knocked away (was -2 with a displacement penalty: the policy learned to keep away)
 ACTION_RATE_PENALTY = 0.005
-REFUSED_PENALTY = 0.5
+REFUSED_PENALTY = 0.05                   # was 0.5 > the approach reward: exploration near the table was punished
+STALL_PENALTY = 0.5
+REWARD_SCALE = 0.1                       # all rewards x this (the success bonus reaches ~280 unscaled)
 OUTCOMES = ("", "success", "knocked_away", "timeout")
 CODE = {name: i for i, name in enumerate(OUTCOMES)}
 
@@ -104,6 +113,7 @@ class Episode(NamedTuple):
     torque_scale: jax.Array
     lift_offset: jax.Array      # rad
     ball_bias: jax.Array        # (2,) m
+    delay_ticks: jax.Array      # () int
 
 
 class State(NamedTuple):
@@ -112,6 +122,7 @@ class State(NamedTuple):
     episode: Episode
     goal_counts: jax.Array      # (6,) float
     prev_action: jax.Array      # (6,)
+    command: jax.Array          # (6,) rad, the command in force before this step's arrives
     step_count: jax.Array
     held_steps: jax.Array       # consecutive steps meeting the success condition
     outcome: jax.Array
@@ -233,10 +244,11 @@ class PickupMJX:
 
     def goal_unsafe(self, goal_counts):
         """The real screen's pickup rule on a commanded goal (nominal and with PICKUP_SAG_LIFT_DEG)."""
-        q = jnp.clip(self.counts_to_q(goal_counts, 0.0), self.jnt_low, self.jnt_high)
+        q = self.counts_to_q(goal_counts, 0.0)
         bad = jnp.array(False)
         for sag, check_press in ((0.0, True), (math.radians(config.PICKUP_SAG_LIFT_DEG), False)):
-            kin = mjx.kinematics(self.mx, self.data0.replace(qpos=self.data0.qpos.at[:6].set(q.at[1].add(sag))))
+            qs = jnp.clip(q.at[1].add(sag), self.jnt_low, self.jnt_high)       # sag first, then clip (as the screen)
+            kin = mjx.kinematics(self.mx, self.data0.replace(qpos=self.data0.qpos.at[:6].set(qs)))
             forbidden, allowed = self._lowest(kin, self.forbidden_pts), self._lowest(kin, self.allowed_pts)
             bad = bad | (forbidden - jnp.minimum(allowed, 0.0) < config.PICKUP_FORBIDDEN_MIN_M)
             if check_press:
@@ -255,14 +267,15 @@ class PickupMJX:
         local = rot.T @ (data.xpos[self.ball_body] - data.xpos[self.cup_body])
         rel = local - self.rest
         radial = jnp.hypot(rel[0], rel[1])
-        in_cup = (radial < IN_CUP_RADIAL_M) & (rel[2] > -IN_CUP_BELOW_M) & (rel[2] < IN_CUP_ABOVE_M)
         tilt = jnp.arccos(jnp.clip(rot[2, 2], -1.0, 1.0))
+        in_cup = ((radial < IN_CUP_RADIAL_M) & (rel[2] > -IN_CUP_BELOW_M) & (rel[2] < IN_CUP_ABOVE_M)
+                  & (tilt < math.radians(IN_CUP_MAX_TILT_DEG)))
         return in_cup, jnp.linalg.norm(rel), tilt
 
     # ---- reset ----
 
     def sample_episode(self, key):
-        k = jax.random.split(key, 11)
+        k = jax.random.split(key, 12)
         x_edge = jax.random.uniform(k[0], (), minval=ZONE_X_CM[0], maxval=ZONE_X_CM[1]) / 100
         angle = jnp.radians(jax.random.uniform(k[1], (), minval=-ZONE_ANGLE_DEG, maxval=ZONE_ANGLE_DEG))
         r = x_edge + self.edge_x - self.axis[0]
@@ -275,7 +288,8 @@ class PickupMJX:
             ball_slide=u(k[3], BALL_SLIDE), ball_roll=u(k[4], BALL_ROLL), jaw_friction=u(k[5], JAW_FRICTION),
             joint_friction=u(k[6], JOINT_FRICTION, (6,)), acceleration=u(k[7], ACCELERATION),
             torque_scale=u(k[8], TORQUE_SCALE), lift_offset=jnp.radians(u(k[9], LIFT_OFFSET_DEG)),
-            ball_bias=jax.random.normal(k[10], (2,)) * BALL_BIAS_M)
+            ball_bias=jax.random.normal(k[10], (2,)) * BALL_BIAS_M,
+            delay_ticks=jax.random.randint(k[11], (), DELAY_TICKS[0], DELAY_TICKS[1] + 1))
 
     def episode_model(self, episode):
         friction = self.base_friction.at[:, 0].multiply(1.0 + self.jaw_mask * (episode.jaw_friction - 1.0))
@@ -291,7 +305,7 @@ class PickupMJX:
         qpos = qpos.at[self.ball_q + 3:self.ball_q + 7].set(jnp.array([1.0, 0, 0, 0]))
         data = mjx.forward(self.episode_model(episode), self.data0.replace(qpos=qpos))
         state = State(data=data, servo=servo.reset(q), episode=episode, goal_counts=episode.start,
-                      prev_action=jnp.zeros(6), step_count=jnp.array(0, jnp.int32),
+                      prev_action=jnp.zeros(6), command=q, step_count=jnp.array(0, jnp.int32),
                       held_steps=jnp.array(0, jnp.int32), outcome=jnp.array(0, jnp.int32))
         return state, self.observation(state, k_noise)
 
@@ -299,18 +313,22 @@ class PickupMJX:
 
     def observation(self, state, key):
         d, e = state.data, state.episode
-        k1, k2 = jax.random.split(key)
+        k1, k2, k3 = jax.random.split(key, 3)
         encoder = d.qpos[:6].at[1].add(-e.lift_offset) + jax.random.normal(k1, (6,)) * (OBS_NOISE_COUNTS * COUNTS_TO_RAD)
         ball = d.xpos[self.ball_body]
-        seen = self.to_ruler(ball[:2]) - self.axis + e.ball_bias + jax.random.normal(k2, (2,)) * BALL_NOISE_M
+        seen = (jnp.concatenate([self.to_ruler(ball[:2]) - self.axis + e.ball_bias, ball[2:3]])
+                + jax.random.normal(k2, (3,)) * BALL_NOISE_M)
+        v = d.qvel[self.ball_v:self.ball_v + 3]
+        v_seen = jnp.concatenate([v[:2] @ self.to_ruler_rot.T, v[2:3]]) + jax.random.normal(k3, (3,)) * BALL_VEL_NOISE
         return jnp.concatenate([
             encoder, d.qvel[:6] * 0.1, (state.goal_counts - 2048) / 1000,
-            seen, ball[2:3], d.qvel[self.ball_v:self.ball_v + 3] * 0.5,
+            seen, v_seen * 0.5,
             state.prev_action, jnp.array([1.0, state.step_count / self.steps]),
         ]).astype(jnp.float32)
 
-    def tick(self, carry, _, model, episode, servo_config, command, tau_max):
+    def tick(self, carry, k, model, episode, servo_config, previous, new, tau_max):
         data, servo_state, saturated = carry
+        command = jnp.where(k < episode.delay_ticks, previous, new)     # control latency
         kin = mjx.kinematics(self.mx, data)
         friction = servo.update_pose(servo_config, self.gravity_bias(kin), episode.joint_friction)
         servo_state, torque = servo.torque(servo_config, servo_state, command, data.qpos[:6], data.qvel[:6], P_GAIN)
@@ -331,7 +349,7 @@ class PickupMJX:
         servo_config = self.servo_config._replace(acceleration=self.servo_config.acceleration * e.acceleration)
         tau_max = self.torque_max * e.torque_scale
         (data, servo_state, saturated), _ = jax.lax.scan(
-            lambda carry, k: self.tick(carry, k, model, e, servo_config, command, tau_max),
+            lambda carry, k: self.tick(carry, k, model, e, servo_config, state.command, command, tau_max),
             (state.data, state.servo, jnp.zeros(())), jnp.arange(PHYSICS_PER_CONTROL))
         saturated = saturated / PHYSICS_PER_CONTROL
 
@@ -339,14 +357,14 @@ class PickupMJX:
         ball = data.xpos[self.ball_body]
         height = ball[2] - BALL_RADIUS
         displacement = jnp.linalg.norm(ball[:2] - e.ball_xy)
-        held = in_cup & (height >= SUCCESS_HEIGHT_M) & (tilt <= math.radians(SUCCESS_TILT_DEG))
+        held = (in_cup & (height >= SUCCESS_HEIGHT_M) & (tilt <= math.radians(SUCCESS_TILT_DEG))
+                & (goal[5] >= SUCCESS_GRIPPER_MIN))
         held_steps = jnp.where(held, state.held_steps + 1, 0)
         step_count = state.step_count + 1
 
         reward = (0.3 * (1 - jnp.tanh(seat_distance / 0.08)) + 0.5 * in_cup
                   + 1.0 * in_cup * jnp.clip(height / 0.08, 0.0, 1.0)
-                  - 0.3 * jnp.tanh(displacement / 0.1) * (1 - in_cup)
-                  - 0.2 * saturated - ACTION_RATE_PENALTY * jnp.mean((action - state.prev_action) ** 2)
+                  - STALL_PENALTY * saturated - ACTION_RATE_PENALTY * jnp.mean((action - state.prev_action) ** 2)
                   - REFUSED_PENALTY * refused)
         success = held_steps >= SUCCESS_STEPS
         knocked = ~in_cup & (displacement > KNOCKED_AWAY_M)
@@ -356,7 +374,8 @@ class PickupMJX:
         remaining = (self.steps - step_count).astype(jnp.float32)
         reward = reward + jnp.where(outcome == CODE["success"], SUCCESS_BONUS + remaining * MAX_STEP_REWARD,
                                     jnp.where(outcome == CODE["knocked_away"], FAILURE_REWARD, 0.0))
-        state = State(data=data, servo=servo_state, episode=e, goal_counts=goal, prev_action=action,
+        reward = reward * REWARD_SCALE
+        state = State(data=data, servo=servo_state, episode=e, goal_counts=goal, prev_action=action, command=command,
                       step_count=step_count, held_steps=held_steps, outcome=outcome)
         info = {"outcome": outcome, "refused": refused, "in_cup": in_cup, "height": height, "tilt_deg": jnp.degrees(tilt),
                 "saturated": saturated, "displacement": displacement}

@@ -84,10 +84,23 @@ Keep 5a.5–5a.7 lightweight (user, 2026-11-21): a few descriptive repeats each,
 
 ### 5b — state-based RL pickup teacher (MJX/Warp)
 
-Proprio + ball (x, y, z) → 30 Hz joint deltas. The teacher's ball observation gets noise / dropout at the level the
-cameras will deliver (the arm hides the ball during the scoop), or the 5c student cannot imitate it. Scoop the loose ball anywhere in the pickup zone, lift, level, open,
-move to v7_start aimed at the target. Reward includes a table-force penalty. Real test with the ball's (X, Y) typed in
-(like Step 4a), isolating pickup physics from vision. Pre-registered.
+**Built 2026-11-21** (`sim/pickup_env_mjx.py`, `experiments/gpu/ppo_pickup.py`, `experiments/gpu/modal_pickup.py`).
+User's calls: all 6 joints free (wrist roll included), no lip-height / roll-sweep / ball-ramp checks, domain
+randomization instead. Design (Claude; trade-offs noted):
+- Start: the real torque-held probe pose P2 + jitter; ball anywhere 18–33 cm from the base edge, ±35° about the pan
+  axis. 6 s episodes (180 steps at 30 Hz), 6 goal deltas per step (40 counts arm, 60 roll / gripper).
+- Success = ball in the cup, ≥ 6 cm up, cup tilt < 20°, for 10 steps. The move to v7_start stays **scripted** (after
+  the real handoff check 5a.5): shorter episodes, but the teacher does not own the handoff (earlier plan: it did).
+- The real screen's pickup rule is applied to every commanded goal; a failing goal is **refused** (the previous goal
+  is held, −0.5). The real script does the same. (Ending the episode instead stopped random exploration within ~16
+  steps.)
+- Randomized: ball–table sliding 0.3–1.0 and rolling friction, jaw friction ×0.6–1.5, joint friction, servo
+  acceleration, the torque clip ×0.7–1.3 (the 2.94 N·m stall torque is a datasheet value; servo v2 has no saturation),
+  a hidden lift offset −1…+4.5° (5a.1's z sag), the ball observation (4 mm bias, 2 mm noise per step).
+- Model: coarse cup + 48 table-proxy capsules + 32 moving-jaw / lip pairs (jaw meets the cup at 2128 vs real 2134);
+  the real wrist camera 30 g with an 18 mm lens-deep collision box (estimate). With it, the sweep's best roll-2048
+  scoop pose puts the lens box 0.5 cm above the table: the screen refuses it; wrist roll must turn the camera away.
+- Real test with the ball's (X, Y) typed in (like Step 4a), isolating pickup physics from vision. Pre-registered.
 
 ### 5c — modular visual system
 

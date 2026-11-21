@@ -2,6 +2,32 @@
 
 Prediction first, then result. Newest entry at the top.
 
+## 2026-11-21 — Step 5b built: pickup teacher env (MJX/Warp), safety screen, first GPU benchmark, Neon audit
+
+Development, not a test (no prediction). Code: `sim/pickup_model.py`, `sim/pickup_safety.py`, `sim/pickup_env_mjx.py`,
+`experiments/gpu/{ppo,modal}_pickup.py`, `tests/test_pickup.py`; design in `plans/step5_pickup.md` 5b.
+- **Model checks:** the coarse cup's new moving-jaw / lip pairs first touch at gripper **2128** (real 5a.1: 2134, fine
+  sim 2129). Real wrist camera: 30 g, lens-deep collision box (18 mm lens: estimate). Throw models unchanged (test).
+- **Wrist camera vs scoop (sim):** at the 5a.2 sweep's best roll-2048 scoop pose the lens box is 0.46 cm above the
+  table; the new screen (wrist / camera / links ≥ 1 cm) refuses it. Wrist roll must turn the camera away; depends on
+  the lens-depth estimate and the Menagerie jaw shape.
+- **First A10G benchmark** (6 iterations, before the fixes below): 21,500 steps/s (100M steps ≈ 1.3 h), no buffer
+  overflow, ≤ 2 of 1024 worlds at the solver iteration limit, 0.4 GB. Learning signal: iterations 1–2 ended 100 %
+  `knocked_away` (random arm hits the ball, it rolls > 15 cm); by iteration 6 the policy kept away (99.6 % timeouts,
+  never in the cup): a "don't touch" local optimum.
+- **Neon audit (gemini-4-neon-xhigh), each claim checked here.** Accepted (verified in code): an upside-down cup over
+  the ball counted as in_cup (now needs tilt < 60°, test added); the in-cup window was 15 mm above the seat (now 6 mm)
+  and success did not need the jaw open (now jaw goal ≥ 2900); the ball velocity was in the world frame while its
+  position was in the ruler frame; the env clipped before adding sag (the screen the other way round); the refusal
+  penalty (0.5) exceeded the approach reward (now 0.05). Also from Neon: a 5–25 ms command delay, noise on the ball's
+  z and velocity, 150-step episodes, rollouts of 32. Mine, from the benchmark: no displacement penalty, knock-away
+  −0.5 (was −2), stall penalty 0.5, all rewards × 0.1 (the success bonus reached ~280). **Rejected (checked wrong):**
+  "the ball's randomized friction overrides the cup / jaw friction" (the cup has contact priority 2, the jaws 0/1 at
+  friction 1.0 ≥ the ball's range); "start jitter puts the jaw into the table" (worst jitter corner + 4.5° sag: 2.4 cm
+  above it). Not acted on: per-tick kinematics and per-step resets cost GPU time (1.3 h / 100M steps is cheap).
+- **Open (plan):** the teacher observes the ball continuously; the planned real 5b test with a typed ball (X, Y) cannot
+  supply the ball's position once it moves. The real teacher test needs live ball tracking (C920) or the student.
+
 ## 2026-11-21 — Step 5a.1 + 5a.2 (calibration, not a test): real cup position, jaw contacts, sim reach sweep
 
 Project: autonomous pick-and-throw (`plans/step5_pickup.md`). No prediction registered (calibration measurements).

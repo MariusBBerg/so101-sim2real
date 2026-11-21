@@ -544,7 +544,7 @@ PICKUP_SAG_LIFT_DEG = 4.5            # the screen also checks every pose with th
 PICKUP_PATH_POINTS = 20              # interpolation points per straight joint-space move
 # Step 5b: PPO for the pickup teacher on the GPU (experiments/gpu/ppo_pickup.py, modal_pickup.py; sim/pickup_env_mjx.py).
 PICKUP_TRAIN = {
-    "envs": 1024, "rollout": 64,             # 65,536 samples per update
+    "envs": 1024, "rollout": 32,             # 32,768 samples per update (64 before Neon's review: few updates)
     "minibatch": 4096, "epochs": 5,
     "gamma": 0.99, "gae_lambda": 0.95, "clip": 0.2, "vf_coef": 0.5, "max_grad_norm": 0.5,
     "ent_coef": 0.003, "lr": (3e-4, 3e-5),   # linear decay over the run
