@@ -2,6 +2,20 @@
 
 Prediction first, then result. Newest entry at the top.
 
+## 2026-11-22 — Step 5b teacher: 88 % end-to-end in randomized coarse sim (≥ 85 % bar met); run 8 stopped
+
+**Own bug in `teacher_eval.py`, found and fixed:** the "always the full start" line overwrote the episode kind BEFORE
+testing it, so every episode whose draw was not a full start kept its pool start pose (≈ 15 % of episodes with run 7's
+curriculum, all of them with run 8's mix). **The 38 % (2026-11-21) and 34 % results were contaminated and are void.**
+**Corrected teacher evaluation** (full start, ball 10–25 cm × ±35°, all randomization, 8 cm hover approach, 128 episodes,
+coarse cup): **run 7 policy 112 / 128 = 88 %; run 8 policy (iteration 900) 112 / 128 = 88 %.** Approach: 0 failures, 1
+never arrived. Failures: 14–15 knocked away in the grasp, 1–2 timeouts; by distance 10–15 cm 48–49 / 51, 15–20 cm
+33–34 / 41, 20–25 cm 23 / 29; by angle −35…−12° 42 / 49, −12…12° 35 / 36, 12…35° 35 / 43; by sag −1…1.5° 47–48 / 56,
+1.5…3° 37 / 40, 3…4.6° 27–28 / 32. Coarse cup only; the fine-cup check is still open.
+**Run 8** (`pickup_20261121_232558_warm7`): approached-start success 0.85 → 0.91–0.93 by ~58M, then flat; solver-limit
+worlds ~27 % (was ≤ 7 % before: sagged arms pressing the table). Stopped at ~70M (the end-to-end result did not change
+vs run 7). Saved: `policies/gpu_pickup/run8_final.pkl` (trained on the teacher's handoff distribution).
+
 ## 2026-11-21 — Step 5b: hover 8 cm (approach nudges 11 / 32 → 2 / 32 balls); run 8 trains on post-approach states
 
 **Approach nudging** (nominal, 32 episodes, ball moved > 0.5 cm by the time the arm reaches the hover): 5 cm hover

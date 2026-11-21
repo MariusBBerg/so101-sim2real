@@ -38,9 +38,11 @@ POLICIES = ("policies/gpu_pickup/run6_final.pkl", "policies/gpu_pickup/run7_fina
 def make_episode(env, lookup, params):
     def episode(key):
         e = env.sample_episode(key, 1.0)
-        e = e._replace(kind=jnp.array(0))                 # the full start (sample_episode's full_start draw)
+        # Always the full start. Fix (2026-11-21): the kind used to be overwritten BEFORE this test, so e.start stayed
+        # whatever pool pose the draw had (15 % of episodes with the run-7 curriculum, all with run 8's no-full-start
+        # mix): the 38 % / 34 % results were contaminated.
         full = jnp.clip(jnp.asarray((1381, 1994, 2982, 1261, 2048, 3200), jnp.float32), env.low, env.high)
-        e = e._replace(start=jnp.where(e.kind == 0, e.start, full))
+        e = e._replace(start=jnp.where(e.kind == 0, e.start, full), kind=jnp.array(0))
         if NOMINAL:
             e = e._replace(lift_offset=jnp.array(0.0), torque_scale=jnp.array(1.0), jaw_friction=jnp.array(1.0),
                            ball_slide=jnp.array(0.6), ball_bias=jnp.zeros(2))
