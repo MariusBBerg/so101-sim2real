@@ -2,6 +2,35 @@
 
 Prediction first, then result. Newest entry at the top.
 
+## 2026-11-21 — Step 4b PRE-REGISTRATION: torque-off vision gate, frozen v3 model on G1–G8 × 4 camera poses
+
+**Question:** does the sim-only frame → bowl (X, Y) model locate the real bowl well enough to aim the throw?
+**Model (frozen before any gate frame):** `policies/vision_4b/head.pt` = v3, epoch 20 of run `vision_20261121_090843`
+(v2 renders; last 4 DINOv2-small blocks + norm fine-tuned at 2e-5, robot-area patches), sha256 `9da6d1f6…80cd`
+(`config.THROW_4B_GATE`). Chosen by a rule fixed before epoch 20 existed: epoch 20 if its sim in-band median ≤ 0.94 cm and
+its snapshot median ≤ 1.5 cm, else epoch 10. Epoch 20: sim in band 0.61 / p90 1.18 / max 2.62 cm; snapshots 1.08 cm
+median (VALIDATION: these frames steered v1→v2→v3).
+| model | sim in band: median / p90 / max | snapshots: median, mean (dx, dy) |
+| --- | --- | --- |
+| v2 (frozen backbone) | 0.91 / 1.75 / 3.7 cm | 2.5 cm, (+1.7, +1.1) |
+| v3 epoch 10 | 0.94 / 1.64 / 3.4 cm | 1.2 cm, (−0.1, −0.1) |
+| v3 epoch 20 (frozen) | 0.61 / 1.18 / 2.6 cm | 1.1 cm, (+0.4, +0.3) |
+One snapshot (near_left) is ~5 cm off in the same direction for every model: most likely a placement error (inferred).
+**Setup:** `experiments/throw/vision_gate.py` (arm held at the start pose; per pose a live view, an empty-table frame,
+then the 8 marks in a fixed shuffled order; no estimate is shown until all 36 frames exist), scored by
+`vision_gate_score.py` (refuses a model whose sha256 differs; score.json written once).
+Poses: P1 nominal (59 cm out, 50 cm up), P2 ~10 cm to the robot's right, P3 ~8 cm higher, P4 ~10 cm to the robot's left
+(changed from "closer" before any frame: the camera cannot move closer). Marks `config.THROW_4B_MARKS_CM`: G1–G6 in the
+band, G7 (25 cm along the line) and G8 (39 cm) outside it.
+**Truth quality (user):** the bowl is placed by eye over each tape cross, no stencil; G3 and G8 are slightly rough.
+Placement error (estimated ±0.5–1 cm) adds to the measured error, so the gate is harder than the model's own accuracy.
+The precise validation set (V1–V4) was skipped (user's call): this gate is the first precise real measurement of v3.
+**Decision rule (fixed now; revised from 24/24 ≤ 2 cm before any frame, see config):** G1–G6, 24 frames: median ≤ 1.0 cm
+AND ≥ 22/24 ≤ 2.0 cm AND max ≤ 2.5 cm ("no bowl" on an in-band frame = a miss); G7 refused (out of band or "no bowl")
+at all 4 poses. **PASS** → Step 4b step 5: the pre-registered throw session from the camera (≥ 7/10 in).
+**FAIL** → report per pose and per mark; a constant per-pose offset points to a one-frame calibration, a pose- or
+place-dependent error to the model/renderer. G8 and the empty frames are descriptive.
+
 ## 2026-11-21 — Step 4b vision, sim-trained frame → bowl (X, Y): good in sim, ~2.5 cm on real frames (VALIDATION)
 
 No prediction written; development runs. The G1–G8 gate frames do not exist yet (held out).

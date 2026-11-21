@@ -421,7 +421,7 @@ THROW_4B_MARKS_CM = {"G1": (31.0, 0.0), "G2": (36.0, 0.0), "G3": (26.5, 17.0), "
 THROW_4B_GATE = {
     "dir": DATA_DIR / "throw_4b_gate",
     "marks": THROW_4B_MARKS_CM,
-    "head_sha256": None,
+    "head_sha256": "9da6d1f696b85b07d030035d15082e767d80be247b45a81c0d7c8ff2214980cd",   # v3 epoch 20 (run vision_20261121_090843), frozen 2026-11-21
     "poses": (("P1", "NOMINAL: the camera where it was for the snapshots (59 cm out, 50 cm up, centred)."),
               ("P2", "SIDE: move the camera ~10 cm to the robot's RIGHT (the image's left side) and turn it back "
                      "toward the robot so the base stays near the top centre."),
