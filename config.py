@@ -426,7 +426,9 @@ THROW_4B_GATE = {
               ("P2", "SIDE: move the camera ~10 cm to the robot's RIGHT (the image's left side) and turn it back "
                      "toward the robot so the base stays near the top centre."),
               ("P3", "HIGHER: raise the camera ~8 cm and tilt it down a little, so the base and all marks are in view."),
-              ("P4", "CLOSER: move the camera ~7 cm toward the robot (tilt up a little if a mark leaves the frame).")),
+              ("P4", "LEFT: move the camera ~10 cm to the robot's LEFT (the image's right side) and turn it back "
+                     "toward the robot so the base stays near the top centre. (Was 'closer'; changed 2026-11-21 before "
+                     "any gate frame: the camera cannot move closer/back, only up and sideways.)")),
     "orders": {"P1": ("G1", "G2", "G3", "G4", "G5", "G6", "G7", "G8"),
                "P2": ("G5", "G8", "G2", "G7", "G4", "G1", "G6", "G3"),
                "P3": ("G3", "G6", "G1", "G4", "G7", "G2", "G8", "G5"),
