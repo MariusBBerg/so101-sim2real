@@ -2,6 +2,38 @@
 
 Prediction first, then result. Newest entry at the top.
 
+## 2026-11-21 — Step 5a.1 + 5a.2 (calibration, not a test): real cup position, jaw contacts, sim reach sweep
+
+Project: autonomous pick-and-throw (`plans/step5_pickup.md`). No prediction registered (calibration measurements).
+
+**5a.1 pose probe, torque-held** (`experiments/pickup/pose_probe_held.py`, data
+`data/pickup_pose_probe/held_20261121_151444.json`): the arm held 4 screened poses (≥ 6.8 cm above the table); the user
+measured the cup opening centre with a ruler (~±0.5 cm); the sim position is computed from the logged encoder counts
+(calibrated mapping, `experiments/pickup/pose_probe.py`'s SimCup).
+- **x, y: real − sim within ±0.5 cm at all 4 poses** (P1 v7_start: real (12.5, 0.0, 21.0) vs sim (13.0, −0.1, 21.2)).
+  Astra's "cup ~2 cm forward" (from the 4b frames) is **not confirmed**.
+- **z: the real cup is lower, growing with reach:** P1 −0.2, P2 −1.1 (20 cm out), P4 −1.1, P3 −1.7 cm (27 cm). The error
+  tracks the **lift** joint's gravity torque (−0.01 / −0.30 / −0.38 / −0.53 N·m), not the elbow's. As a hidden lift
+  angle: +1.0 ± 2.3°, +3.3 ± 1.5°, +3.0 ± 1.3°, +3.7 ± 1.1° (± from the ruler). Within that noise, a constant lift
+  offset (~3°) and a compliance (~8°/N·m beyond the encoder: bracket, horn, base clamp) fit equally well. Untested
+  discriminator: a ~200 g weight in the cup at P3 (compliance predicts ~0.9 cm more sag, an offset ~0).
+- **Jaw contacts (torque off, by hand):** moving jaw meets the cup at median **2134** (2134, 2128, 2141; sim ~2129);
+  meets a seated ball at **2474** (2470, 2475, 2474; cup tilt ~7°; sim ~2456). Pickup gripper floor: ~2180 (above the
+  cup contact; a scoop may need to close past 2474).
+
+**5a.2 reach sweep, sim only** (`experiments/pickup/reach_sweep.py`; grid of lift / elbow / wrist counts, pan straight,
+roll 2048, jaw 3200, calibrated mapping, Menagerie jaw mesh): the **fixed jaw sits ~2.2 cm below a level cup**, so it
+touches the table first. First run (all other parts ≥ 1 cm up): no near-level scoop pose at all. Allowing every part
+except the moving jaw to touch the table, the cup **lip's** lowest point is 2.9 cm (tilt ≤ 10°), **1.7 cm (≤ 20°,
+leaning outward)**, 1.4 cm (≤ 45°), for the cup opening 15–39 cm from the base edge. The ball's centre is at 2.0 cm,
+so the lip gets only ~3 mm under it: the ball must be pushed over the lip (the open moving jaw is ~4.9 cm up). Own
+error, caught before reporting: the first table showed the cup's underside (0.7 cm), not the lip.
+
+**Decisions (user, 2026-11-21):** no real lip-height check, no wrist-roll sweep, no ball-rolling ramp test; instead RL
+with all 6 joints (roll free) and domain randomization of ball–table friction and a lift offset covering the
+measured z error. Risk noted (Claude): the 2.2 cm comes from the Menagerie jaw mesh; a systematic shape error is not
+covered by randomization.
+
 ## 2026-11-21 — Step 4b MOVED-CAMERA RESULT: 4/6 in (PASS, rule ≥ 4); P4 3/3, P2 1/3 with a leftward error
 
 `data/throw_4b_throws_moved/throw00–05`, v4 zero-shot, camera notes logged: P2 "59 −10 50", P4 "59 10 50".
