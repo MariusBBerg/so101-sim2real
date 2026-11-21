@@ -2,6 +2,16 @@
 
 Prediction first, then result. Newest entry at the top.
 
+## 2026-11-21 — Step 4b MOVED-CAMERA PRE-REGISTRATION: v4 zero-shot, 6 throws with the camera moved
+
+**Why:** the v4 session ran with the camera at P1 only (deviation, see below), so moved-camera throws are untested.
+**Setup:** `vision_throw.py`, session `config.THROW_4B_THROWS_MOVED`: the frozen v4 head (sha256 `6aed0044…`), no
+correction, the same plan and safety screens. Camera: P2 (~10 cm to the robot's right) for throws 1–3, P4 (~10 cm to its
+left) for throws 4–6; at each move the script waits for the user to type the camera's rough place (logged). Spots
+(cm, by eye): (33, 0), (31, −6), (32, 9), (30, 12), (32, −13), (34, −3), including the robot's right side where v4 missed.
+**Decision rule (fixed now):** hit = in the bowl and stays; refused = miss. **≥ 4/6 = PASS** (camera-guided throws work
+zero-shot with a moved camera); the 3rd miss settles FAIL and stops. Optional truth per throw, not part of the verdict.
+
 ## 2026-11-21 — Step 4b v4 ZERO-SHOT RESULT: 8/10 in the bowl (PASS, rule ≥ 7) at ONE camera pose; no real calibration
 
 `data/throw_4b_throws_v4/throw00–09` (photo + estimate + log each). Frozen v4 head, no correction, bowl placed by eye.

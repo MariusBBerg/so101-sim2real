@@ -478,4 +478,15 @@ THROW_4B_THROWS_V4 = {
     "correction": None,
     "poses": ("P1", "P1", "P1", "P2", "P2", "P2", "P3", "P3", "P4", "P4"),
 }
-THROW_4B_THROW_SESSION = "v4"     # "option2" = THROW_4B_THROWS (done: 7/10), "v4" = THROW_4B_THROWS_V4
+# Step 4b MOVED-CAMERA follow-up (pre-registered in LAB_NOTES before any throw): the v4 session was run with the camera at
+# P1 only, so moved-camera throws are untested. 6 throws: P2 x3 (~10 cm right), P4 x3 (~10 cm left); the user types the
+# camera's rough place at each move (logged). Rule: >= 4/6 in; the 3rd miss settles FAIL and stops.
+THROW_4B_THROWS_MOVED = {
+    **THROW_4B_THROWS_V4,
+    "dir": DATA_DIR / "throw_4b_throws_moved",
+    "spots_cm": ((33, 0), (31, -6), (32, 9), (30, 12), (32, -13), (34, -3)),
+    "poses": ("P2", "P2", "P2", "P4", "P4", "P4"),
+    "max_misses": 2,
+    "rule_hits": 4,
+}
+THROW_4B_THROW_SESSION = "moved"  # "option2" (done 7/10), "v4" (done 8/10 at P1), "moved" = THROW_4B_THROWS_MOVED

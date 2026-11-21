@@ -33,7 +33,9 @@ from sim.vision_model import Estimator
 from so101.servo_bus import ACCELERATION, BAUDRATE, GOAL_SPEED, MOTORS, P_GAIN, VOLTAGE, ServoBus, word
 from so101.session import ask, check_ready
 
-S = {"option2": config.THROW_4B_THROWS, "v4": config.THROW_4B_THROWS_V4}[config.THROW_4B_THROW_SESSION]
+S = {"option2": config.THROW_4B_THROWS, "v4": config.THROW_4B_THROWS_V4,
+     "moved": config.THROW_4B_THROWS_MOVED}[config.THROW_4B_THROW_SESSION]
+RULE = S.get("rule_hits", 7)
 PAN = 1
 PAN_COUNTS_PER_S = 150
 HEAD = S["head"]
@@ -182,9 +184,19 @@ def main():
                 name = f"throw{number:02d}"
                 placed = bowl_places(spot)        # until the camera has seen it: around the spot, conservatively
                 camera_pose = S["poses"][number] if S["poses"] else "P1"
+                camera_note = None
                 if S["poses"] and (number == 0 or S["poses"][number - 1] != camera_pose or number == len(done)):
                     print(f"  CAMERA for this throw: {camera_pose}: {POSE_TEXT[camera_pose]} The base and the bowl must be "
                           "in the frame. Do not touch the arm.")
+                    while not camera_note:      # logged, so the record shows where the camera really was
+                        try:
+                            camera_note = input(">>> Move the camera now. Then type roughly where it is (x out, y "
+                                                "sideways + = robot's left, z up, cm): ").strip()
+                        except (KeyboardInterrupt, EOFError):
+                            print()
+                            break
+                    if not camera_note:
+                        break
                 if not ask(f"{name} ({number + 1}/{len(spots)}): put the bowl BY EYE near x {spot[0]} cm, y {spot[1]:+} cm "
                            "(+ = robot's LEFT), one side roughly facing the arm. No ball in the cup. Hands and ruler "
                            "out of the frame, then Enter: the camera takes the photo."):
@@ -200,7 +212,8 @@ def main():
                         target = int(policy_target_cm(a["line_cm"]))
                     except ValueError:
                         refused = True
-                meta = {"name": name, "spot_cm": spot, "camera_pose": camera_pose, "raw_estimate": raw,
+                meta = {"name": name, "spot_cm": spot, "camera_pose": camera_pose, "camera_note": camera_note,
+                        "raw_estimate": raw,
                         "bowl_cm": (x, y), "aim": a,
                         "target_cm": target, "refused": refused, "head_sha256": S["head_sha256"],
                         "correction": S["correction"], "time": time.strftime("%Y-%m-%d %H:%M:%S")}
@@ -316,7 +329,7 @@ def main():
             bus.verify_torque(0)
             print("Done. Torque off, original settings restored.", flush=True)
     hits, misses = score(done)
-    print(f"In the bowl {hits}/{len(done)} (rule: >= 7/10).")
+    print(f"In the bowl {hits}/{len(done)} (rule: >= {RULE}/{len(spots)}).")
 
 
 if __name__ == "__main__":
