@@ -23,8 +23,37 @@ def refused(x, y, p):
     return p < 0.5 or not BAND[0] <= aim(x, y)["line_cm"] <= BAND[1]
 
 
+def interim_p1():
+    """Amendment 2026-11-21 (LAB_NOTES, before any gate frame): P1 is scored alone first. FAIL is settled if P1 already
+    makes a pass impossible: an in-band frame > 2.5 cm, >= 3 in-band frames > 2.0 cm, or G7 not refused. Nothing is
+    written (score.json is only written by the full score)."""
+    p1 = [s for s in shots() if s[0] == "P1"]
+    missing = [n for _, n, _ in p1 if not (GATE["dir"] / f"P1_{n}.jpg").exists()]
+    if missing:
+        raise SystemExit(f"Missing P1 frames: {missing}")
+    estimator = Estimator(HEAD)
+    band, g7 = [], None
+    for pose, name, mark in p1:
+        x, y, p = estimator(cv2.imread(str(GATE["dir"] / f"{pose}_{name}.jpg")), order="bgr")
+        e = None if mark is None else (math.inf if p < 0.5 else math.hypot(x - mark[0], y - mark[1]))
+        print(f"P1 {name:5s} truth {str(mark):14s} estimate ({x:5.1f}, {y:5.1f}) p {p:.2f} "
+              + (f"error {e:.2f} cm" if e is not None else "") + (" REFUSED" if refused(x, y, p) else ""))
+        if name in ("G1", "G2", "G3", "G4", "G5", "G6"):
+            band.append(e)
+        if name == "G7":
+            g7 = refused(x, y, p)
+    band = np.array(band)
+    settled = bool((band > 2.5).any() or (band > 2.0).sum() >= 3 or not g7)
+    print(f"P1: in-band median {np.median(band):.2f} cm, max {band.max():.2f} cm, > 2 cm: {int((band > 2).sum())}/6, "
+          f"G7 refused: {g7}.  " + ("FAIL SETTLED (stop rule)." if settled else "Not settled: take P2-P4."))
+
+
 def main():
+    import sys
     check_frozen()
+    if sys.argv[1:] == ["p1"]:
+        interim_p1()
+        return
     missing = [f"{p}_{n}" for p, n, _ in shots() if not (GATE["dir"] / f"{p}_{n}.jpg").exists()]
     if missing:
         raise SystemExit(f"Missing gate frames: {missing}")

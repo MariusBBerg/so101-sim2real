@@ -4,6 +4,11 @@ Prediction first, then result. Newest entry at the top.
 
 ## 2026-11-21 — Step 4b PRE-REGISTRATION: torque-off vision gate, frozen v3 model on G1–G8 × 4 camera poses
 
+**Amendment (user's request, written before any gate frame exists):** P1 is captured and scored alone first
+(`vision_gate_score p1`). FAIL is settled and the session stops if P1 already makes a pass impossible: any in-band frame
+> 2.5 cm, ≥ 3 in-band frames > 2.0 cm, or G7 not refused. Otherwise P2–P4 follow and the verdict is judged on all 24
+in-band frames by the rule below. Nothing changes between poses (same frozen model, same scorer).
+
 **Question:** does the sim-only frame → bowl (X, Y) model locate the real bowl well enough to aim the throw?
 **Model (frozen before any gate frame):** `policies/vision_4b/head.pt` = v3, epoch 20 of run `vision_20261121_090843`
 (v2 renders; last 4 DINOv2-small blocks + norm fine-tuned at 2e-5, robot-area patches), sha256 `9da6d1f6…80cd`
