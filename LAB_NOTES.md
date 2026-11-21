@@ -2,6 +2,20 @@
 
 Prediction first, then result. Newest entry at the top.
 
+## 2026-11-21 — Step 4b v4 (random bowl sizes): zero-shot 1.13 cm on the gate frames (VALIDATION); a ~9 % scale remains
+
+v4 = the v3 recipe on renders where the bowl's width / height / taper / corner vary per scene (×0.82–1.18) and the field
+of view is 68–82°. Run `vision_20261121_112743`: preempted by Modal after epoch 18 of 20 (the restart was cancelled; the
+epoch-18 head is kept: `policies/vision_4b/head_v4.pt`, sim in band 0.64 / 1.23 / 2.49 cm).
+**Bowl-size cue removed (verified in sim):** bowls of 11.2–14.4 cm at the same places now move the estimate ≤ 0.5 cm
+(v3: 1.1–1.7 cm).
+**On the gate frames (VALIDATION, no correction):** median 1.13 cm (v3 2.06), 18/24 ≤ 2 cm (v3 10), max 3.56 cm (v3 4.57),
+G7 refused 4/4, per-pose medians 1.1–1.3 cm. Would still fail the gate rule. Fitted scale 1.08 / 1.10 (v3 1.10 / 1.14):
+the bowl size explained only a small part of the scale error.
+**Field of view (zoom test on real frames, epoch-10 head):** zoom 0.92 → 1.16 moves the fitted scale 1.06 → 1.13 (x); a
+zoom of ~0.7 (a 30 % wider real view) would be needed to reach 1.0: the lens is a minor part at most.
+**Open:** the remaining ~9 % scale. Next checks: re-measure two marks (truth), then a real/sim robot-region swap.
+
 ## 2026-11-21 — Step 4b option 2 RESULT: 7/10 in the bowl, camera-guided (PASS, rule ≥ 7); 7 of 8 aimed throws in
 
 `data/throw_4b_throws/throw00–09` (photo + estimate + log each). **By the pre-registered rule: 7/10 = PASS** (v3 + the
