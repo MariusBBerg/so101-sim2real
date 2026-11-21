@@ -2,6 +2,25 @@
 
 Prediction first, then result. Newest entry at the top.
 
+## 2026-11-22 — Step 5b teacher on native MuJoCo, FINE cup: 92 %; rollout videos checked (Neon + own frames)
+
+`experiments/pickup/teacher_cpu.py`: an independent port of the teacher episode to native MuJoCo (mj_step, ArmServos'
+PGS solver; the MJX env uses Newton), **fine cup**, uncapped contacts; the same episode draws, lookup approach (8 cm
+hover), screen rule, 47-value observation and outcome rules; run 8 policy in numpy. 64 episodes, full randomization:
+**59 / 64 = 92 %** (4 knocked away, 1 timeout; 63 / 64 reached the pre-grasp); ball 10–15 cm 24 / 24, 15–20 cm 21 / 23,
+20–25 cm 11 / 14; angle −35…−12° 26 / 28, −12…12° 18 / 18, 12…35° 15 / 18; sag −1…1.5° 25 / 27, 1.5…3° 19 / 19,
+3…4.6° 15 / 18. Consistent with the MJX coarse result (88 %, 128 episodes). Runtime 12 s for the 64 episodes on
+8 processes (+ 67 s setup): fine-cup checks need no GPU.
+**Videos** (`outputs/pickup_teacher_{near,mid,far_sagged}.mp4`; near 12 cm, mid 18 cm / −20°, far 24 cm / 25° with
+4° sag; nominal otherwise): all three succeed in ~110 steps (3.7 s). Neon (gemini-4-neon-high; reads only 1 frame per
+second) on the first render: pinch at table level between the cup and the moving jaw, then lift; near: ball seen in
+the upright cup at the end; mid / far: end not visible (my camera stayed on the ball's start); the jaw tip and the cup
+rim touch the table during the pinch (by design: the screen allows a ≤ 3 mm commanded press, bounded by the torque
+limit); **far + sag: the cup rim touches the top of the ball before the jaw closes (a sag effect that could roll a
+real ball)**; nothing physically implausible seen; wrist / camera box clear of the table. Re-rendered with a camera
+following the gripper at 10 fps playback; own check of the frames: the ball rests in the upright cup at 3.6 s in
+all three.
+
 ## 2026-11-22 — Step 5b teacher: 88 % end-to-end in randomized coarse sim (≥ 85 % bar met); run 8 stopped
 
 **Own bug in `teacher_eval.py`, found and fixed:** the "always the full start" line overwrote the episode kind BEFORE
