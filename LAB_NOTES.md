@@ -2,6 +2,22 @@
 
 Prediction first, then result. Newest entry at the top.
 
+## 2026-11-21 — Step 5b run 1 stopped (hovering), run 2 launched with a curriculum
+
+**Run 1** (`pickup_20261121_162531`, seed 0, A10G, ~14,800 steps/s): stopped by the user's call at 4.3M of 100M steps.
+In the cup 0.000 of steps, 82 % timeouts, action std 1.0 → 0.82: a hovering local optimum. Cause (user's analysis,
+agreed): the per-step approach reward paid ~0.19 / step for hovering near the ball, so a knock-away termination cost
+the rest of that income.
+**Run 2** (`pickup_20261121_164629`, commit 733c746), changes: (1) start-state curriculum: host-built pools of 1087
+"scoop" starts (lip ≤ 3 cm, tilt ≤ 45°, passes the real pickup screen; ball 3–6 cm from the opening, overlap-free)
+and 336 "seated" starts (ball in a level cup, lip ≤ 6 cm); easy share 0.6 → 0.2 over 30M steps; the physical pose =
+the screened pose (the encoder lift count absorbs the hidden offset). Only roll 1748 / 2048 poses passed the screen
+(±600 none). (2) Potential-based progress reward (5 × the drop in ball-to-seat distance) instead of the per-step
+approach reward; no flat in-cup reward, only lift (1.0 × in-cup × height / 8 cm). (3) In-cup tilt gate 60° → 105°
+(success still needs ≤ 20°, ≥ 6 cm, jaw ≥ 2900). (4) Entropy 0.003 → 0.005. Not done (Claude's call, user's
+proposal): a jaw-closing reward (hand-designs the grasp). Metric that counts: success from the FULL start
+(`success_full`), logged apart from the easy starts.
+
 ## 2026-11-21 — Step 5b built: pickup teacher env (MJX/Warp), safety screen, first GPU benchmark, Neon audit
 
 Development, not a test (no prediction). Code: `sim/pickup_model.py`, `sim/pickup_safety.py`, `sim/pickup_env_mjx.py`,
