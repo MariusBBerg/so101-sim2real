@@ -2,6 +2,30 @@
 
 Prediction first, then result. Newest entry at the top.
 
+## 2026-11-21 — Step 5b run 7 stopped; teacher = lookup "IK" approach -> RL grasp: 38 % end-to-end (coarse sim)
+
+**Run 7** (`pickup_20261121_202859_warm6`): stopped at 52.4M steps (user's call: option A). Approach success flat at
+0.15–0.20 for 10M steps; per approach fraction (41.9M checkpoint, 8 each): 0.1–0.5 → 0–1 / 8, 0.7 → 2 / 8, 0.9 → 5 / 8:
+the "bridge" did not extend. Saved: `policies/gpu_pickup/run6_final.pkl` (claw 0.67, pinched 0.95) and `run7_final.pkl`
+(claw 0.78, pinched 1.00).
+**Teacher** (user's plan: 5b = privileged sim teacher for 5c; IK only in the teacher and as the DAgger expert):
+`sim/pickup_ik.py` looks up the pre-grasp among the 718 screened claw poses (closest ball distance, pan turned to the
+ball; distance error median 0.04 cm). `experiments/pickup/teacher_eval.py`: full start, ball 10–25 cm × ±35°, all
+randomization on, 128 episodes, coarse cup, run 7 policy. Iterations (each change after a measurement):
+1. Straight joint path to the pre-grasp: **1 / 128**; 102 never arrived (the path dips the jaws / cup 3–7 mm into the
+   table near its end: the screen refuses it; 1 / 40 paths pass).
+2. Via a hover 3 cm straight above the pre-grasp (Jacobian; 40 / 40 paths pass): 118 arrive, **5 / 128**.
+   Nominal, spawned AT the lookup pre-grasp: **64 / 64**; nominal with the approach: 4 / 64. Settle 10 steps + the
+   policy's own clock: 3 / 128 (that mismatch was not the cause). **Cause, measured:** the approach pushed the ball
+   1.8 cm (median) by the hover and 3.7 cm by the pre-grasp: with the jaw at 2600 its tip hangs low.
+3. Jaw open (3200) until the arm is down, hover 5 cm, then close to 2600 in place: ball undisturbed in ~21 / 32
+   (nominal); **48 / 128 = 38 %** end-to-end (randomized). By ball distance 10–15 cm 33 / 51, 15–20 cm 8 / 41, 20–25 cm
+   3 / 29; by hidden lift sag −1–1.5° 29 / 61, 1.5–3° 11 / 27, 3–4.6° 8 / 40. (Turning pan / roll / wrist first at the
+   start height: 3 / 32 reached the pre-grasp: dropped.)
+**Likely cause of the rest (own design, to test):** claw and pinched training starts cancel the hidden lift offset
+(the encoder count is shifted so the physical pose = the screened pose), so the policy never trained on a sagged
+pre-grasp, which the approach (and the real arm) delivers; plus the transit still nudges ~1 / 3 of balls.
+
 ## 2026-11-21 — Step 5b run 6: claw and pinched pickups solved in sim; no approach from the full start; run 7
 
 **Run 6** (`pickup_20261121_200622_warm5`, warm from run 5, jaw-opening ramp): stopped at 32.8M steps. **Success from
