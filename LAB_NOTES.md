@@ -2,6 +2,21 @@
 
 Prediction first, then result. Newest entry at the top.
 
+## 2026-11-21 — Step 4b gate RESULT: FAIL (median 2.06 cm, 10/24 ≤ 2 cm, max 4.57 cm); the error is a ~13 % scale
+
+Frozen v3 model (sha256 `9da6d1f6…80cd`), all 36 frames (captured 10:44–10:58), scored once
+(`data/throw_4b_gate/score.json`). **Rule: FAIL** on all three error criteria; G7 refused 4/4 ✓. Descriptive: G8 refused
+4/4, empty tables 4/4 "no bowl". Per pose median: P1 2.12, P2 1.58, P3 1.86, P4 2.90 cm. Far in-band marks (G2, G4)
+were often estimated outside the band (refused), so many throws would not even be aimed.
+**Diagnosis (after the verdict, descriptive):** the estimates lie too far from the robot, outward on both sides. A fit per
+pose of estimate = s·(truth − pan axis) + pan axis + offset gives **s = 1.11–1.16** and leaves only **0.53–0.61 cm median,
+≤ 1.4 cm max**; an offset alone leaves 1.4–2.1 cm. So the model's relative geometry is good and its scale is wrong. A
+placement error would not push y outward on both sides. A one-frame offset calibration would not fix this.
+**Hypothesis (untested):** a depth / field-of-view ambiguity: far camera + narrow lens looks like near camera + wide lens;
+if the real C920's field of view is outside or at the edge of the trained 74–82° diagonal (datasheet 78°), the model
+misreads the camera distance and scales every position. Test: calibrate the C920 (checkerboard, read-only).
+**Consequence:** the G1–G8 frames are now seen: they become validation. A new gate needs new marks.
+
 ## 2026-11-21 — Step 4b PRE-REGISTRATION: torque-off vision gate, frozen v3 model on G1–G8 × 4 camera poses
 
 **Amendment (user's request) — VOID, correction:** written at 11:00, after all 36 frames already existed (captured
