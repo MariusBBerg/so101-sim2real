@@ -33,11 +33,12 @@ from sim.vision_model import Estimator
 from so101.servo_bus import ACCELERATION, BAUDRATE, GOAL_SPEED, MOTORS, P_GAIN, VOLTAGE, ServoBus, word
 from so101.session import ask, check_ready
 
-S = config.THROW_4B_THROWS
+S = {"option2": config.THROW_4B_THROWS, "v4": config.THROW_4B_THROWS_V4}[config.THROW_4B_THROW_SESSION]
 PAN = 1
 PAN_COUNTS_PER_S = 150
-HEAD = config.POLICY_DIR / "vision_4b" / "head.pt"
-PLAN = S["dir"] / "plan.json"
+HEAD = S["head"]
+PLAN = S["plan"]
+POSE_TEXT = dict(config.THROW_4B_GATE["poses"])
 
 
 def sha256(path):
@@ -45,8 +46,25 @@ def sha256(path):
 
 
 def corrected(x, y):
+    """Option 2: the fixed global correction. v4 session: none (zero-shot)."""
     c = S["correction"]
+    if c is None:
+        return x, y
     return (x - c["bx"]) / c["sx"], (y - c["by"]) / c["sy"]
+
+
+def ask_truth():
+    """Optional, not used for the verdict: where the bowl's centre really stood (ruler)."""
+    try:
+        text = input(">>> Optional: where did the bowl's centre REALLY stand? 'x y' in cm (ruler), or Enter to skip: ")
+    except (KeyboardInterrupt, EOFError):
+        print()
+        return None
+    parts = text.replace(",", " ").split()
+    try:
+        return [float(parts[0]), float(parts[1])] if len(parts) == 2 else None
+    except ValueError:
+        return None
 
 
 def bowl_places(bowl):
@@ -89,6 +107,7 @@ def main():
     if sha256(POLICY) != plan["policy_sha256"]:
         raise SystemExit(f"{POLICY} is not the plan's policy.")
     spots = S["spots_cm"]
+    S["dir"].mkdir(parents=True, exist_ok=True)
     done = [json.loads(p.read_text()) for p in sorted(S["dir"].glob("throw*.json"))]
     hits, misses = score(done)
     print(f"Throws logged: {len(done)}/{len(spots)}; in {hits}, misses {misses}.")
@@ -162,6 +181,10 @@ def main():
                 spot = spots[number]
                 name = f"throw{number:02d}"
                 placed = bowl_places(spot)        # until the camera has seen it: around the spot, conservatively
+                camera_pose = S["poses"][number] if S["poses"] else "P1"
+                if S["poses"] and (number == 0 or S["poses"][number - 1] != camera_pose or number == len(done)):
+                    print(f"  CAMERA for this throw: {camera_pose}: {POSE_TEXT[camera_pose]} The base and the bowl must be "
+                          "in the frame. Do not touch the arm.")
                 if not ask(f"{name} ({number + 1}/{len(spots)}): put the bowl BY EYE near x {spot[0]} cm, y {spot[1]:+} cm "
                            "(+ = robot's LEFT), one side roughly facing the arm. No ball in the cup. Hands and ruler "
                            "out of the frame, then Enter: the camera takes the photo."):
@@ -177,14 +200,16 @@ def main():
                         target = int(policy_target_cm(a["line_cm"]))
                     except ValueError:
                         refused = True
-                meta = {"name": name, "spot_cm": spot, "raw_estimate": raw, "bowl_cm": (x, y), "aim": a,
+                meta = {"name": name, "spot_cm": spot, "camera_pose": camera_pose, "raw_estimate": raw,
+                        "bowl_cm": (x, y), "aim": a,
                         "target_cm": target, "refused": refused, "head_sha256": S["head_sha256"],
                         "correction": S["correction"], "time": time.strftime("%Y-%m-%d %H:%M:%S")}
                 save_jpeg(S["dir"] / f"{name}.jpg", image)
                 if refused:
                     print(f"  Camera: bowl at ({x:.1f}, {y:+.1f}) cm, p {raw[2]:.2f}: REFUSED (no bowl / out of band). "
                           "Counts as a miss.")
-                    log = {"stop": None, "steps": [], "meta": {**meta, "outcome": {"code": "refused", "text": None}}}
+                    log = {"stop": None, "steps": [], "meta": {**meta, "outcome": {"code": "refused", "text": None},
+                                                               "truth_cm": ask_truth()}}
                     with open(S["dir"] / f"{name}.json", "x") as f:
                         json.dump(log, f)
                     done.append(log)
@@ -232,7 +257,8 @@ def main():
                 stop = f" SAFETY STOP at step {log['stop']['k']}: {log['stop']['reason']}." if log["stop"] else ""
                 print(f"  Done.{stop} Pan held at {now[PAN]} (aimed {pan}).")
                 outcome, keep_going = ask_outcome()
-                log["meta"] = {**meta, "outcome": outcome, "pan_count": pan, "policy_steps": target_plan["policy_steps"],
+                truth = ask_truth()
+                log["meta"] = {**meta, "outcome": outcome, "truth_cm": truth, "pan_count": pan, "policy_steps": target_plan["policy_steps"],
                                "policy": plan["policy"], "plan_sha256": S["plan_sha256"], "held_pose": held,
                                "pose_before": pose_before, "pose_after": now, "voltage_before": voltage_before,
                                "voltage_after": voltage_after, "p_gain": config.THROW_RL_REAL_P_GAIN,

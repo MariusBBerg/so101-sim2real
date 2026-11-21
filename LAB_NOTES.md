@@ -2,6 +2,24 @@
 
 Prediction first, then result. Newest entry at the top.
 
+## 2026-11-21 — Step 4b v4 ZERO-SHOT PRE-REGISTRATION: camera-guided throws, no real calibration, camera moved
+
+**Question:** does the sim-only vision model, with NO real-data correction, guide 10 throws into the bowl while the
+camera is moved between throws? If yes, Step 4b is done with zero real calibration data.
+**Model (frozen):** `policies/vision_4b/head_v4.pt` (epoch 18 of run `vision_20261121_112743`), sha256 `6aed0044…87cb4`.
+Chosen on validation data (the G1–G8 gate frames: 1.13 cm median, 18/24 ≤ 2 cm, max 3.56 cm; it would fail the gate
+rule) at the user's call, because those errors are inside the ±3.7 cm entry window. Neon (not checked here): a real/sim
+robot-region swap on v4 moves the estimate 2.9 cm, a bowl swap 0.3 cm, so the remaining error comes from the robot.
+**Setup:** `experiments/throw/vision_throw.py`, session `config.THROW_4B_THROWS_V4`: the option-2 session's spots, plan
+(`plan.json`, sha256 `8574da1f…`), safety screens (estimate ±3 cm) and rule, but the v4 head and no correction. Camera
+pose per throw (gate descriptions): P1 ×3, P2 (~10 cm right) ×3, P3 (~8 cm higher) ×2, P4 (~10 cm left) ×2; the user
+moves the camera when the script says so, with the arm holding the start pose. The bowl is placed by eye near each
+spot. With v4's bias measured on the gate frames, every spot's estimate is expected 30.9–34.9 cm along the line, inside
+the band (29.75–37.25); the bias is mostly sideways (y about +10 %).
+**Decision rule (fixed now):** hit = the ball ends up in the bowl and stays; a refused estimate = a miss. **≥ 7/10 = PASS**
+(Step 4b done zero-shot). The 4th miss settles FAIL and stops. After each throw the user may type where the bowl really
+stood (ruler): descriptive camera accuracy, not part of the verdict. No forecast number made.
+
 ## 2026-11-21 — Step 4b v4 (random bowl sizes): zero-shot 1.13 cm on the gate frames (VALIDATION); a ~9 % scale remains
 
 v4 = the v3 recipe on renders where the bowl's width / height / taper / corner vary per scene (×0.82–1.18) and the field

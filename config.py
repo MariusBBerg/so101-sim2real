@@ -457,6 +457,9 @@ THROW_4B_CORRECTION = {"sx": 1.1041, "bx": -2.103, "sy": 1.1352, "by": -0.758}
 # A refused estimate (no bowl / out of band) counts as a miss. Rule: >= 7/10; the 4th miss settles FAIL and stops.
 THROW_4B_THROWS = {
     "dir": DATA_DIR / "throw_4b_throws",
+    "head": POLICY_DIR / "vision_4b" / "head.pt",
+    "plan": DATA_DIR / "throw_4b_throws" / "plan.json",
+    "poses": None,                # camera at P1 throughout
     "plan_sha256": "8574da1f0c9180739d177d9194a9868b542a797ef9b5b44c8eb86cc82483cdd0",
     "head_sha256": "9da6d1f696b85b07d030035d15082e767d80be247b45a81c0d7c8ff2214980cd",
     "correction": THROW_4B_CORRECTION,
@@ -464,3 +467,15 @@ THROW_4B_THROWS = {
     "screen_margin_cm": 3.0,      # the safety screen checks the bowl at the estimate and +-this in x and y
     "max_misses": 3,
 }
+# Step 4b v4 ZERO-SHOT throw session (pre-registered in LAB_NOTES before any throw): the frozen v4 head, NO correction,
+# camera moved between throws (gate pose descriptions), same spots, plan and rule as option 2. Optional truth after
+# each throw (where the bowl really stood, by ruler), not used for the verdict.
+THROW_4B_THROWS_V4 = {
+    **THROW_4B_THROWS,
+    "dir": DATA_DIR / "throw_4b_throws_v4",
+    "head": POLICY_DIR / "vision_4b" / "head_v4.pt",
+    "head_sha256": "6aed0044d38a73e2adfa2b11ed6858f6455d37f1fc514e309211c99c3e887cb4",
+    "correction": None,
+    "poses": ("P1", "P1", "P1", "P2", "P2", "P2", "P3", "P3", "P4", "P4"),
+}
+THROW_4B_THROW_SESSION = "v4"     # "option2" = THROW_4B_THROWS (done: 7/10), "v4" = THROW_4B_THROWS_V4
