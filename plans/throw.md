@@ -26,7 +26,8 @@ Active project plan (roadmap stage 4/5 in `STRATEGY.md`). Results go in `LAB_NOT
   retraining (the ball enters at 72–78°, 7.4 cm window; reachable band ~30–37 cm along the aimed line). 3/10
   touched a rim. Script `python -m experiments.throw.bowl_real`. Code: `sim/throw_bowl.py`,
   `experiments/throw/bowl_{check,plan,real}.py`. **Step 4b DONE (2026-11-21): 8/10 camera-guided throws in the bowl,
-  zero-shot** (sim-trained v4 vision model, no real calibration, camera moved between 4 poses). The torque-off gate
+  zero-shot** (sim-trained v4 vision model, no real calibration) **at the nominal camera pose only**: the camera was
+  not moved, against the pre-registration; moved-camera throws remain untested (gate frames: 1.1–1.3 cm per pose). The torque-off gate
   failed first (v3, a ~13 % scale error: the bowl's size was a depth cue); v4 renders random bowl sizes. A ~9 % scale
   remains (robot appearance, per Neon). Details: LAB_NOTES 2026-11-21.
 - **GPU cost levers:** shorter runs (~15M steps: v7a was at 80 % training success by 13M), 1-seed

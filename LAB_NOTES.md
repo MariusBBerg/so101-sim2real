@@ -2,16 +2,20 @@
 
 Prediction first, then result. Newest entry at the top.
 
-## 2026-11-21 — Step 4b v4 ZERO-SHOT RESULT: 8/10 in the bowl (PASS, rule ≥ 7), camera moved; no real calibration
+## 2026-11-21 — Step 4b v4 ZERO-SHOT RESULT: 8/10 in the bowl (PASS, rule ≥ 7) at ONE camera pose; no real calibration
 
-`data/throw_4b_throws_v4/throw00–09` (photo + estimate + log each). Frozen v4 head, no correction, camera P1 ×3, P2 ×3,
-P3 ×2, P4 ×2, bowl placed by eye. **By the pre-registered rule: 8/10 = PASS.** Step 4b's goal is met: a sim-only vision
-model locates the bowl well enough to aim the throw, at moved camera poses, with zero real calibration data.
+`data/throw_4b_throws_v4/throw00–09` (photo + estimate + log each). Frozen v4 head, no correction, bowl placed by eye.
+**Protocol deviation (the user, after the session): the camera was NOT moved; it stayed at the nominal pose P1 for all
+10 throws.** The logs' `camera_pose` field holds the pre-registered schedule (P1–P4), not what happened (data kept as
+is). My first version of this entry claimed "camera moved": wrong, corrected here.
+**By the pre-registered rule: 8/10 = PASS**, but for a narrower claim than registered: a sim-only vision model locates
+the bowl well enough to aim the throw **at the nominal camera pose**, with zero real calibration data. Robustness to a
+moved camera is NOT tested by throws; the only evidence is the gate frames (validation): 1.1–1.3 cm median per pose.
 Misses: throw02 (P1, spot (32, −13)) **refused**: estimate (33.5, −18.6), 37.9 cm along the line, past the band's 37.25;
 throw06 (P3, spot (29, −15)) **near** rim: estimate (28.5, −20.6). Both on the robot's right, where v4's outward y bias
 was largest on the gate frames (G4): consistent with that bias, but no true positions were typed, so not verified.
 8 of the 9 aimed throws went in. The camera's accuracy in use is not measured (the hits only bound it by the entry
-window). Compared with option 2 (v3 + a fitted 4-number correction, one camera pose): 7/10.
+window). Compared with option 2 (v3 + a fitted 4-number correction, also at P1): 7/10.
 **Known limits:** a ~9 % outward scale remains (gate frames); the band check refuses bowls the bias pushes past 37.25 cm;
 the throw reach is still only ~30–37 cm along the aimed line.
 
