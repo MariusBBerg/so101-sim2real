@@ -2,6 +2,33 @@
 
 Prediction first, then result. Newest entry at the top.
 
+## 2026-11-21 — Step 5b run 3 stopped (claw 0 at 34M); pinched pool; fresh-eyes audit; run 4 launched
+
+**Run 3** (`pickup_20261121_182429`): stopped at 33.8M steps. Seated starts solved (~1.0 success by 9.5M: lift, curl
+level, open the jaw), claw and full starts 0.000 throughout; knock-aways fell 0.46 → 0.12 and timeouts rose to 0.85:
+it learned to leave the ball alone. Refusals fell 0.20 → ~0.
+**Pinched pool** (`experiments/pickup/pinched_pool.py`, `outputs/pickup_pinched_pool.npz`): the scripted claw
+(close to 2380, lift toward the start pose) from all 716 claw starts, nominal physics; states with the ball carried
+> 1.5 cm near the cup kept: **1157 states from 211 / 716 starts** (two batches of 128 starts gave none).
+**Fresh-eyes audit** (an independent reviewer relayed by the user; each claim checked in code here): (1) the stall
+penalty averaged saturation over all 6 joints, so a pinch (the gripper saturates by design; teleop closed 86 counts
+past contact) cost 0.5 / 6 × 0.1 × 14 = 0.117 over a close, more than the progress it earned: now arm joints only;
+(2) the observation had no relative geometry (raw encoder, goals, ball in metres): now + forward kinematics of the
+noisy encoder → the seen ball relative to the seat and to the moving-jaw tip in the cup frame (× 10), the cup axis,
+goal − encoder (47 values; no privileged state); (3) seated starts' short +15 episodes may dominate the advantage
+scale (plausible, not measured): seated share → 0, policy and value gradients clipped separately; (4) rollout 32 was
+shorter than a ~70-step claw pickup (the "kills credit assignment" claim is overstated: PPO bootstraps at the
+boundary): rollout 64, gamma 0.995; (5a) holding the pinch paid like the seat: "near" now pays 0.3 × the in-cup lift
+rate; (5b) pinched starts had a fixed pan: now rotated with the pan draw (verified: same 1.5 cm to the seat at pan
+−350 / 0 / +350); (5c) the hidden-offset shift could be clipped at the lift's range end: pool lifts ≥ 55 counts inside;
+(bonus) a refused arm move froze the gripper too: a gripper-only move now goes through if it passes the screen;
+initial log std −0.3 → −0.7.
+**Run 4**: easy starts claw / pinched 0.5 / 0.5 (seated 0), plus all of the above. Logged per kind: success (full,
+claw, pinched) and the first-lift rate (claw, full). The real pickups' evidence and the BC warm start from scripted /
+teleop claws remain the backup (user's suggestion).
+Interruption: during this work the shell lost read access to `.venv` (and briefly the repo) for ~20 min, also outside
+the sandbox; cause not found.
+
 ## 2026-11-21 — Step 5a.9 teleop replay; run 2 stopped; claw start pool; run 3 launched
 
 **Run 2** (`pickup_20261121_164629`): stopped at 17M steps (user's call). Easy-start success rose 0.21 → 0.34, full-start

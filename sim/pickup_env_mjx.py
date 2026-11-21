@@ -10,7 +10,7 @@ Plant: sim/pickup_model.py (coarse cup + table proxies + jaw/lip pairs, the real
 joints (sim/servo_v2_jax.py, P 32) with a torque clip (the real torque-limit register; servo v2 itself never
 saturates), 1 ms physics, 30 Hz control (33 ticks), Newton solver.
 
-Observation (32, float32): encoder angles (6, with noise; the hidden lift offset is NOT in them), joint speeds x 0.1
+Observation (47 since run 4; see observation()), first 32 (float32): encoder angles (6, with noise; the hidden lift offset is NOT in them), joint speeds x 0.1
 (6), goal counts (count - 2048) / 1000 (6), the ball's position as a table camera would report it (3: ruler frame x, y
 relative to the pan axis, z; with a per-episode bias and per-step noise), the ball's velocity (ruler frame, noisy)
 x 0.5 (3), the last action (6), [1, t / T].
@@ -103,6 +103,8 @@ NEAR_MIN_HEIGHT_M = 0.005                # against the rim while lifted / curled
                                          # and knock-away protection apply; success still needs in_cup
 MILESTONE_HEIGHT_M = 0.03                # once per episode (not seated starts): the ball carried this high, near / in
 MILESTONE_BONUS = 2.0
+NEAR_SHARE = 0.3                         # the lift reward while only "near" (pinched), x the in-cup rate: holding the
+                                         # pinch forever must not pay like the seat (fresh-eyes audit)
 SUCCESS_BONUS = 10.0
 MAX_STEP_REWARD = 1.0                    # the lift reward's maximum (the success bonus pays the remaining steps at this)
 PROGRESS_GAIN = 5.0                      # x (previous - current) distance to the seat point, m (potential-based: hovering pays 0)
@@ -129,10 +131,17 @@ CODE = {name: i for i, name in enumerate(OUTCOMES)}
 # "seated" = cup tilt <= 20 deg, lip <= 6 cm, the ball at the seat point.
 # The easy share falls linearly from EASY_SHARE[0] to EASY_SHARE[1] over curriculum_steps (reset's level 0 -> 1).
 EASY_SHARE = (0.6, 0.2)
-SEATED_OF_EASY = 0.3
+# Run 4: of the easy starts, claw / pinched / seated. "pinched" = states from experiments/pickup/pinched_pool.py (the
+# ball pinched against the rim and carried > 1.5 cm by a scripted claw): a reverse-curriculum step between the claw
+# pre-grasp and the seated start. Run 3 (claw / seated 0.7 / 0.3, no pinched) solved seated starts (~100 %) but never a
+# claw start in 13.6M steps; seated was all of its positive reward, so its share is now small.
+CLAW_OF_EASY, PINCHED_OF_EASY, SEATED_OF_EASY = 0.5, 0.5, 0.0   # run 4: seated dropped (fresh-eyes audit: its
+                                                                 # short +15 episodes dominated advantage scale)
 POOL_GRID_STEP = 32
 POOL_ROLLS = (1948, 2048, 2148)
 POOL_PAN_COUNTS = 350                    # easy starts: pan = straight +- this (~31 deg)
+POOL_LIFT_EDGE = 55                      # pool lifts this far inside the range: the encoder shift for the hidden lift
+                                         # offset (<= 4.5 deg = 51 counts) is never clipped (fresh-eyes audit)
 CLAW_TILT_DEG = (70.0, 95.0)
 CLAW_CUP_Z_M = (0.028, 0.040)            # cup body origin height (teleop sample 2: 3.3-3.5 cm)
 CLAW_GRIPPER = 2600                      # pre-grasp jaw (teleop: 2586-2957, closing to ~2320-2390)
@@ -161,7 +170,7 @@ def start_pools():
     scoop, offsets, seated = [], [], []
     rng = np.random.default_rng(0)
     for roll in POOL_ROLLS:
-        for c2 in range(ranges[2][0], ranges[2][1], POOL_GRID_STEP):
+        for c2 in range(ranges[2][0] + POOL_LIFT_EDGE, ranges[2][1] - POOL_LIFT_EDGE, POOL_GRID_STEP):
             for c3 in range(ranges[3][0], ranges[3][1], POOL_GRID_STEP):
                 for c4 in range(ranges[4][0], ranges[4][1], POOL_GRID_STEP):
                     pose = {1: config.THROW_STRAIGHT_PAN_COUNT, 2: c2, 3: c3, 4: c4, 5: roll, 6: CLAW_GRIPPER}
@@ -227,7 +236,7 @@ class Episode(NamedTuple):
     lift_offset: jax.Array      # rad
     ball_bias: jax.Array        # (2,) m
     delay_ticks: jax.Array      # () int
-    kind: jax.Array             # () int: 0 full start, 1 scoop pool, 2 seated pool
+    kind: jax.Array             # () int: 0 full start, 1 claw pool, 2 seated pool, 3 pinched pool
     pool_index: jax.Array       # () int
 
 
@@ -302,6 +311,7 @@ class PickupMJX:
         self.ball_q, self.ball_v = int(model.jnt_qposadr[joint]), int(model.jnt_dofadr[joint])
         self.ball_geom = model.geom("ball").id
         self.cup_body = model.body(CUP_BODY).id
+        self.tip_geom = model.geom("moving_jaw_sph_tip1").id
         self.rest = jnp.asarray(ball_rest_in_cup())
 
         # Geometry for the goal screen: hull points of the forbidden and the allowed parts (sim/pickup_safety.py).
@@ -349,11 +359,26 @@ class PickupMJX:
         self.scoop_poses = jnp.asarray(pools["scoop"][0], dtype=jnp.float32)
         self.scoop_offsets = jnp.asarray(pools["scoop"][1], dtype=jnp.float32)
         self.seated_poses = jnp.asarray(pools["seated"], dtype=jnp.float32)
+        self.load_pinched()
         self.opening = float(np.max(model.mesh_vert[model.mesh_vertadr[model.geom_dataid[cup_visual]]:
                                                     model.mesh_vertadr[model.geom_dataid[cup_visual]]
                                                     + model.mesh_vertnum[model.geom_dataid[cup_visual]]] @ _quat_rot(
                                                         model.geom_quat[cup_visual]).T[:, 2]
                                      + model.geom_pos[cup_visual][2]))
+
+    def load_pinched(self):
+        """The pinched pool (config.PICKUP_PINCHED_POOL); without the file, pinched draws fall back to claw starts."""
+        path = config.PICKUP_PINCHED_POOL
+        if path.exists():
+            pool = np.load(path)
+            qpos, qvel, goal = pool["qpos"], pool["qvel"], pool["goal"]
+        else:
+            qpos, qvel, goal = np.zeros((0, self.model.nq)), np.zeros((0, self.model.nv)), np.zeros((0, 6))
+        self.has_pinched = len(qpos) > 0
+        pad = lambda a, width: a if len(a) else np.zeros((1, width))
+        self.pinched_qpos = jnp.asarray(pad(qpos, self.model.nq))
+        self.pinched_qvel = jnp.asarray(pad(qvel, self.model.nv))
+        self.pinched_goal = jnp.asarray(pad(goal, 6), dtype=jnp.float32)
 
     # ---- mapping and geometry ----
 
@@ -419,10 +444,15 @@ class PickupMJX:
 
         easy_share = EASY_SHARE[0] + (EASY_SHARE[1] - EASY_SHARE[0]) * jnp.clip(level, 0.0, 1.0)
         draw = jax.random.uniform(k[12], ())
-        kind = jnp.where(draw < easy_share * SEATED_OF_EASY, 2, jnp.where(draw < easy_share, 1, 0))
+        pinched = PINCHED_OF_EASY if self.has_pinched else 0.0
+        kind = jnp.where(draw < easy_share * SEATED_OF_EASY, 2,
+                         jnp.where(draw < easy_share * (SEATED_OF_EASY + pinched), 3,
+                                   jnp.where(draw < easy_share, 1, 0)))
         scoop_i = jax.random.randint(k[13], (), 0, self.scoop_poses.shape[0])
         seated_i = jax.random.randint(k[13], (), 0, self.seated_poses.shape[0])
+        pinched_i = jax.random.randint(k[13], (), 0, self.pinched_goal.shape[0])
         pool_pose = jnp.where(kind == 1, self.scoop_poses[scoop_i], self.seated_poses[seated_i])
+        pool_pose = jnp.where(kind == 3, self.pinched_goal[pinched_i], pool_pose)
         pan = jax.random.uniform(k[14], (), minval=-POOL_PAN_COUNTS, maxval=POOL_PAN_COUNTS)
         # The physical pose = the screened pool pose: the encoder's lift count is shifted by the hidden offset.
         lift_shift = -lift_offset / (COUNTS_TO_RAD * self.sign[1])
@@ -436,7 +466,7 @@ class PickupMJX:
             torque_scale=u(k[8], TORQUE_SCALE), lift_offset=lift_offset,
             ball_bias=jax.random.normal(k[10], (2,)) * BALL_BIAS_M,
             delay_ticks=jax.random.randint(k[11], (), DELAY_TICKS[0], DELAY_TICKS[1] + 1),
-            kind=kind, pool_index=jnp.where(kind == 1, scoop_i, seated_i))
+            kind=kind, pool_index=jnp.where(kind == 1, scoop_i, jnp.where(kind == 3, pinched_i, seated_i)))
 
     def episode_model(self, episode):
         friction = self.base_friction.at[:, 0].multiply(1.0 + self.jaw_mask * (episode.jaw_friction - 1.0))
@@ -464,22 +494,48 @@ class PickupMJX:
                                       jnp.array([BALL_RADIUS + 5e-4])])
         seated_ball = cup_pos + cup_rot @ (self.rest + jnp.array([0.0, 0.0, 0.002]))
         ball = jnp.where(episode.kind == 2, seated_ball, table_ball)
-        episode = episode._replace(ball_xy=ball[:2])
         qpos = self.data0.qpos.at[:6].set(q)
         qpos = qpos.at[self.ball_q:self.ball_q + 3].set(ball)
         qpos = qpos.at[self.ball_q + 3:self.ball_q + 7].set(jnp.array([1.0, 0, 0, 0]))
-        data = mjx.forward(self.episode_model(episode), self.data0.replace(qpos=qpos))
+        qvel = jnp.zeros_like(self.data0.qvel)
+        # Pinched starts: the stored physics state (generated with no lift offset: it is the plant pose).
+        pinched = episode.kind == 3
+        index = jnp.minimum(episode.pool_index, self.pinched_qpos.shape[0] - 1)
+        stored_q = self.pinched_qpos[index].astype(qpos.dtype)
+        stored_v = self.pinched_qvel[index].astype(qvel.dtype)
+        # Rotate the stored state about the pan axis by the episode's pan draw: the arm's pan angle, and the ball's
+        # position and velocities by the same world angle (measured from the cup's heading, no sign assumptions).
+        pan_q = (episode.start[0] - self.pinched_goal[index][0]) * COUNTS_TO_RAD * self.sign[0]
+        turned_q = stored_q.at[0].add(pan_q)
+        cup_before = mjx.kinematics(self.mx, self.data0.replace(qpos=stored_q)).xpos[self.cup_body][:2] - self.axis
+        cup_after = mjx.kinematics(self.mx, self.data0.replace(qpos=turned_q)).xpos[self.cup_body][:2] - self.axis
+        phi = jnp.arctan2(cup_after[1], cup_after[0]) - jnp.arctan2(cup_before[1], cup_before[0])
+        turn = jnp.array([[jnp.cos(phi), -jnp.sin(phi)], [jnp.sin(phi), jnp.cos(phi)]])
+        b = self.ball_q
+        turned_q = turned_q.at[b:b + 2].set(turn @ (stored_q[b:b + 2] - self.axis) + self.axis)
+        v = self.ball_v
+        stored_v = stored_v.at[v:v + 2].set(turn @ stored_v[v:v + 2]).at[v + 3:v + 5].set(turn @ stored_v[v + 3:v + 5])
+        qpos = jnp.where(pinched, turned_q, qpos)
+        qvel = jnp.where(pinched, stored_v, qvel)
+        episode = episode._replace(ball_xy=qpos[self.ball_q:self.ball_q + 2])
+        q = qpos[:6]
+        data = mjx.forward(self.episode_model(episode), self.data0.replace(qpos=qpos, qvel=qvel))
         _, seat_distance, _ = self.ball_in_cup(data)
         state = State(data=data, servo=servo.reset(q), episode=episode, goal_counts=episode.start,
                       prev_action=jnp.zeros(6), command=q, step_count=jnp.array(0, jnp.int32),
                       held_steps=jnp.array(0, jnp.int32), outcome=jnp.array(0, jnp.int32),
                       seat_distance=jnp.minimum(seat_distance, PROGRESS_CLIP_M),
-                      milestone_paid=episode.kind == 2)        # seated starts begin carried: no milestone
+                      milestone_paid=(episode.kind == 2) | (episode.kind == 3))   # begin carried: no milestone
         return state, self.observation(state, k_noise)
 
     # ---- step ----
 
     def observation(self, state, key):
+        """Observation (47): the 32 of run 1-3 plus, from forward kinematics of the NOISY ENCODER (what the real
+        robot computes; the hidden lift offset is unknown to it): the seen ball relative to the cup's seat point and
+        to the moving-jaw tip, in the cup frame (x 10), the cup's axis (3), and goal - encoder angles (6, rad: a
+        pinch shows as a gripper goal held below the gripper's angle). Fresh-eyes audit: the MLP otherwise had to
+        learn the arm's 3D kinematics to ~5 mm from the reward alone."""
         d, e = state.data, state.episode
         k1, k2, k3 = jax.random.split(key, 3)
         encoder = d.qpos[:6].at[1].add(-e.lift_offset) + jax.random.normal(k1, (6,)) * (OBS_NOISE_COUNTS * COUNTS_TO_RAD)
@@ -488,10 +544,18 @@ class PickupMJX:
                 + jax.random.normal(k2, (3,)) * BALL_NOISE_M)
         v = d.qvel[self.ball_v:self.ball_v + 3]
         v_seen = jnp.concatenate([v[:2] @ self.to_ruler_rot.T, v[2:3]]) + jax.random.normal(k3, (3,)) * BALL_VEL_NOISE
+        kin = mjx.kinematics(self.mx, self.data0.replace(qpos=self.data0.qpos.at[:6].set(encoder)))
+        cup_pos, cup_rot = kin.xpos[self.cup_body], kin.xmat[self.cup_body]
+        ball_world = jnp.concatenate([self.from_ruler(seen[:2] + self.axis), seen[2:3]])
+        seat = cup_pos + cup_rot @ self.rest
+        tip = kin.geom_xpos[self.tip_geom]
+        goal_q = self.counts_to_q(state.goal_counts, 0.0)
         return jnp.concatenate([
             encoder, d.qvel[:6] * 0.1, (state.goal_counts - 2048) / 1000,
             seen, v_seen * 0.5,
             state.prev_action, jnp.array([1.0, state.step_count / self.steps]),
+            cup_rot.T @ (ball_world - seat) * 10, cup_rot.T @ (ball_world - tip) * 10, cup_rot[:, 2],
+            goal_q - encoder,
         ]).astype(jnp.float32)
 
     def tick(self, carry, k, model, episode, servo_config, previous, new, tau_max):
@@ -501,7 +565,7 @@ class PickupMJX:
         friction = servo.update_pose(servo_config, self.gravity_bias(kin), episode.joint_friction)
         servo_state, torque = servo.torque(servo_config, servo_state, command, data.qpos[:6], data.qvel[:6], P_GAIN)
         clipped = jnp.clip(torque, -tau_max, tau_max)
-        saturated = saturated + jnp.mean((jnp.abs(torque) >= tau_max).astype(jnp.float32))
+        saturated = saturated + jnp.mean((jnp.abs(torque[:5]) >= tau_max).astype(jnp.float32))   # arm only
         frictionloss = jnp.zeros(self.model.nv, dtype=friction.dtype).at[:6].set(friction)
         data = mjx.step(model.replace(dof_frictionloss=frictionloss), data.replace(ctrl=clipped))
         return (data, servo_state, saturated), None
@@ -511,7 +575,9 @@ class PickupMJX:
         e = state.episode
         proposed = jnp.clip(state.goal_counts + action * self.max_delta, self.low, self.high)
         refused = self.goal_unsafe(proposed)
-        goal = jnp.where(refused, state.goal_counts, proposed)
+        grip_only = state.goal_counts.at[5].set(proposed[5])          # the arm held, the gripper moves
+        grip_refused = self.goal_unsafe(grip_only)
+        goal = jnp.where(refused, jnp.where(grip_refused, state.goal_counts, grip_only), proposed)
         command = self.counts_to_q(jnp.round(goal), e.lift_offset)
         model = self.episode_model(e)
         servo_config = self.servo_config._replace(acceleration=self.servo_config.acceleration * e.acceleration)
@@ -535,7 +601,7 @@ class PickupMJX:
         carried = in_cup | near
         milestone = carried & (height > MILESTONE_HEIGHT_M) & ~state.milestone_paid
         reward = (PROGRESS_GAIN * (state.seat_distance - distance)
-                  + MAX_STEP_REWARD * carried * jnp.clip(height / 0.08, 0.0, 1.0)
+                  + MAX_STEP_REWARD * (in_cup + NEAR_SHARE * (near & ~in_cup)) * jnp.clip(height / 0.08, 0.0, 1.0)
                   + MILESTONE_BONUS * milestone
                   - STALL_PENALTY * saturated - ACTION_RATE_PENALTY * jnp.mean((action - state.prev_action) ** 2)
                   - REFUSED_PENALTY * refused)
@@ -551,6 +617,7 @@ class PickupMJX:
         state = State(data=data, servo=servo_state, episode=e, goal_counts=goal, prev_action=action, command=command,
                       step_count=step_count, held_steps=held_steps, outcome=outcome, seat_distance=distance,
                       milestone_paid=state.milestone_paid | milestone)
-        info = {"outcome": outcome, "kind": e.kind, "refused": refused, "in_cup": in_cup, "carried": carried, "height": height, "tilt_deg": jnp.degrees(tilt),
+        info = {"outcome": outcome, "kind": e.kind, "refused": refused, "in_cup": in_cup, "carried": carried,
+                "milestone_paid": state.milestone_paid, "height": height, "tilt_deg": jnp.degrees(tilt),
                 "saturated": saturated, "displacement": displacement}
         return state, self.observation(state, key), reward, outcome != 0, jnp.array(False), info

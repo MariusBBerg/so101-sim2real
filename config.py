@@ -544,12 +544,12 @@ PICKUP_SAG_LIFT_DEG = 4.5            # the screen also checks every pose with th
 PICKUP_PATH_POINTS = 20              # interpolation points per straight joint-space move
 # Step 5b: PPO for the pickup teacher on the GPU (experiments/gpu/ppo_pickup.py, modal_pickup.py; sim/pickup_env_mjx.py).
 PICKUP_TRAIN = {
-    "envs": 1024, "rollout": 32,             # 32,768 samples per update (64 before Neon's review: few updates)
+    "envs": 1024, "rollout": 64,             # run 4: 64 again (a claw pickup takes ~70 steps; runs 2-3: 32)
     "minibatch": 4096, "epochs": 5,
-    "gamma": 0.99, "gae_lambda": 0.95, "clip": 0.2, "vf_coef": 0.5, "max_grad_norm": 0.5,
+    "gamma": 0.995, "gae_lambda": 0.95, "clip": 0.2, "vf_coef": 0.5, "max_grad_norm": 0.5,   # gamma: run 4 (1-3: 0.99)
     "ent_coef": 0.001, "lr": (3e-4, 3e-5),   # run 1: 0.003 (hovered), run 2: 0.005 (std hit its cap 1.65)
     "curriculum_steps": 30_000_000,          # easy-start share falls 0.6 -> 0.2 over these steps (pickup_env_mjx)
-    "hidden": (256, 256), "log_std_range": (-2.5, 0.0), "log_std_init": -0.3,   # std <= 1: no bang-bang clipping
+    "hidden": (256, 256), "log_std_range": (-2.5, 0.0), "log_std_init": -0.7,   # run 4 (run 3: -0.3)   # std <= 1: no bang-bang clipping
     "steps": 100_000_000,                    # upper limit per seed; stop early once the success rate plateaus
     "checkpoint_every": 20,                  # iterations (a preempted Modal run resumes from the last one)
 }
@@ -558,3 +558,4 @@ PICKUP_WARP_CONTACTS_PER_ENV = 512
 PICKUP_WARP_NJMAX = 768
 PICKUP_WARP_CCD_PER_ENV = 64
 PICKUP_POLICY_DIR = POLICY_DIR / "gpu_pickup"
+PICKUP_PINCHED_POOL = ROOT / "outputs" / "pickup_pinched_pool.npz"   # experiments/pickup/pinched_pool.py (run 4)

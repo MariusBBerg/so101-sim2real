@@ -69,7 +69,7 @@ def test_env_contract():
     from sim.pickup_env_mjx import PickupMJX
     env = PickupMJX(impl="jax")
     state, obs = _full_start(env, jax.jit(env.reset))
-    assert obs.shape == (32,)
+    assert obs.shape == (47,)
     assert not bool(env.goal_unsafe(state.episode.start))
     state, obs, reward, terminated, truncated, info = jax.jit(env.step)(state, jnp.zeros(6), jax.random.PRNGKey(1))
     assert not bool(terminated) and not bool(info["refused"])

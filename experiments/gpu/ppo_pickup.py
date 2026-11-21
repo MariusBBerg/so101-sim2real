@@ -51,10 +51,17 @@ def value(params, obs):
     return mlp(params["vf"], obs)[..., 0]
 
 
+def _clip(tree):
+    norm = jnp.sqrt(sum(jnp.sum(g ** 2) for g in jax.tree.leaves(tree)))
+    return jax.tree.map(lambda g: g * jnp.minimum(1.0, T["max_grad_norm"] / (norm + 1e-6)), tree)
+
+
 def adam_step(params, grads, opt, lr):
-    norm = jnp.sqrt(sum(jnp.sum(g ** 2) for g in jax.tree.leaves(grads)))
-    scale = jnp.minimum(1.0, T["max_grad_norm"] / (norm + 1e-6))
-    grads = jax.tree.map(lambda g: g * scale, grads)
+    # Policy (pi + log_std) and value gradients clipped separately (run 4, fresh-eyes audit: one global norm let the
+    # value loss shrink the policy's step).
+    grads = {"pi": _clip({"pi": grads["pi"], "log_std": grads["log_std"]})["pi"],
+             "log_std": _clip({"pi": grads["pi"], "log_std": grads["log_std"]})["log_std"],
+             "vf": _clip(grads["vf"])}
     t = opt.t + 1
     m = jax.tree.map(lambda m, g: 0.9 * m + 0.1 * g, opt.m, grads)
     v = jax.tree.map(lambda v, g: 0.999 * v + 0.001 * g ** 2, opt.v, grads)
@@ -155,7 +162,8 @@ def make_train(env, n_envs, n_steps, iterations):
             env_state = where_done(done, fresh, env_state)
             next_obs = jnp.where(done[:, None], fresh_obs, next_obs)
             out = (obs, action, logp, val, reward, done, jnp.where(done, info["outcome"], 0),
-                   jnp.where(done, episode_return, 0.0), info["in_cup"], info["saturated"], info["refused"], info["kind"], info["carried"])
+                   jnp.where(done, episode_return, 0.0), info["in_cup"], info["saturated"], info["refused"], info["kind"], info["carried"],
+                   info["milestone_paid"])
             return (env_state, next_obs, jnp.where(done, 0.0, episode_return)), out
         return jax.lax.scan(env_step, (env_state, obs, episode_return), jax.random.split(key, n_steps))
 
@@ -164,7 +172,7 @@ def make_train(env, n_envs, n_steps, iterations):
         key, k_roll, k_update = jax.random.split(key, 3)
         level = jnp.clip(it * n_envs * n_steps / T["curriculum_steps"], 0.0, 1.0)
         (env_state, obs, episode_return), traj = rollout(params, env_state, obs, episode_return, k_roll, level=level)
-        b_obs, b_act, b_logp, b_val, b_rew, b_done, b_outcome, b_return, b_in_cup, b_sat, b_refused, b_kind, b_carried = traj
+        b_obs, b_act, b_logp, b_val, b_rew, b_done, b_outcome, b_return, b_in_cup, b_sat, b_refused, b_kind, b_carried, b_milestone = traj
         advantages, returns = gae(b_rew, b_val, b_done, value(params, obs))
         flat = lambda x: x.reshape((n_steps * n_envs,) + x.shape[2:])
         batch = tuple(map(flat, (b_obs, b_act, b_logp, advantages, returns)))
@@ -186,6 +194,11 @@ def make_train(env, n_envs, n_steps, iterations):
                    "success_seated": (b_done & (b_kind == 2) & (b_outcome == CODE["success"])).sum()
                    / jnp.maximum((b_done & (b_kind == 2)).sum(), 1), "level": level,
                    "carried_share": b_carried.mean(),
+                   "success_pinched": (b_done & (b_kind == 3) & (b_outcome == CODE["success"])).sum()
+                   / jnp.maximum((b_done & (b_kind == 3)).sum(), 1),
+                   # First carried lift > 3 cm, per ended episode: the grasp working before full successes appear.
+                   "milestone_claw": (b_done & (b_kind == 1) & b_milestone).sum() / jnp.maximum((b_done & (b_kind == 1)).sum(), 1),
+                   "milestone_full": (b_done & (b_kind == 0) & b_milestone).sum() / jnp.maximum((b_done & (b_kind == 0)).sum(), 1),
                    **losses}
         return Runner(params, opt, env_state, obs, episode_return, key, it + 1), metrics
 
@@ -221,7 +234,8 @@ def train(env, seed, total_steps, log=print, checkpoint=None, resume=None, n_env
         history.append(metrics)
         if i % 5 == 0 or i == iterations - 1 or i < first + 10:
             log(f"iter {i + 1}/{iterations}: {metrics['steps']:,} steps, return {metrics['mean_return']:.2f}, "
-                f"success full {metrics['success_full']:.3f} scoop {metrics['success_scoop']:.3f} seated {metrics['success_seated']:.3f} "
+                f"success full {metrics['success_full']:.3f} claw {metrics['success_scoop']:.3f} pinched {metrics['success_pinched']:.3f} "
+                f"seated {metrics['success_seated']:.3f}, lift1st claw {metrics['milestone_claw']:.3f} full {metrics['milestone_full']:.3f}, "
                 f"level {metrics['level']:.2f}, carried {metrics['carried_share']:.3f}, refused {metrics['refused_share']:.3f} "
                 f"knocked {metrics['out_knocked_away']:.3f} timeout {metrics['out_timeout']:.3f}, "
                 f"in_cup {metrics['in_cup_share']:.3f}, sat {metrics['saturated_share']:.3f}, std {metrics['std']:.3f}, "

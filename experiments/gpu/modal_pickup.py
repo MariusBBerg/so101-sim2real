@@ -32,6 +32,7 @@ image = (
     .add_local_dir(REPO / "calibration", f"{REMOTE}/calibration")
     .add_local_file(REPO / "data" / "kinematic_calibration" / "mapping.json",
                     f"{REMOTE}/data/kinematic_calibration/mapping.json")
+    .add_local_file(REPO / "outputs" / "pickup_pinched_pool.npz", f"{REMOTE}/outputs/pickup_pinched_pool.npz")
 )
 app = modal.App("so101-pickup", image=image)
 volume = modal.Volume.from_name("so101-gpu", create_if_missing=True)
