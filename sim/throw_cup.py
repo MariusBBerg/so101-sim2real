@@ -117,3 +117,49 @@ def add_cup(spec, collision):
         for geom in cup.geoms:
             if geom.contype == CUP_COLLISION_BIT:
                 spec.add_pair(geomname1=jaw.name, geomname2=geom.name, condim=3)
+
+
+# ---- Step 5 pickup (opt-in; the throw models above are unchanged) ----
+# The coarse cup's ~150 ball pieces never touch the table in the throw. For scooping the cup's OUTSIDE must collide with
+# the table, and the moving jaw with the cup. Instead of colliding all ball pieces with the table (~150 extra pairs,
+# too many for the Warp buffers), a few capsules trace the outer surface: the lip torus (exact: capsule radius = the
+# lip's rounding) and three rings on the outer wall (capsule radius 1 mm, centred 1 mm inside the outer surface).
+TABLE_PROXY_RINGS = ((None, 16), (0.9, 12), (0.75, 12), (0.6, 8))   # (wall station or None = lip, sectors)
+
+
+def add_table_proxies(spec, conaffinity):
+    """Capsules on the cup's outer surface that collide with the table only (no mass, no ball contact).
+    Returns their names; the lip ring's names start with 'throw_cup_tlip_'."""
+    from hardware.throw_cup.geometry import LIP_ROUND, LIP_SLOPE
+    cup = spec.body(CUP_BODY)
+    names = []
+    for station, sectors in TABLE_PROXY_RINGS:
+        if station is None:   # the lip's rounding centre circle; capsule radius = the rounding
+            r, height = wall(1) + LIP_ROUND * np.array([np.sin(LIP_SLOPE), -np.cos(LIP_SLOPE)])
+            radius, tag = LIP_ROUND, "tlip"
+        else:
+            r, height = wall(station, THICKNESS - 1.0)
+            radius, tag = 1.0, f"twall{int(station * 100)}"
+        angle = np.linspace(0, 2 * np.pi, sectors, endpoint=False)
+        points = np.column_stack([np.cos(angle) * r, np.sin(angle) * r, np.full(sectors, height)]) / 1000
+        for j, (start, end) in enumerate(zip(points, np.roll(points, -1, axis=0))):
+            name = f"throw_cup_{tag}_{j}"
+            cup.add_geom(name=name, type=mujoco.mjtGeom.mjGEOM_CAPSULE, fromto=np.r_[start, end],
+                         size=[radius / 1000, 0, 0], mass=0, contype=0, conaffinity=conaffinity, group=4,
+                         priority=2, friction=[THROW_CUP["friction"], 0.001, 0.00005], condim=3)
+            names.append(name)
+    return names
+
+
+def add_jaw_cup_pairs(spec, lip_names):
+    """Explicit moving-jaw / cup-lip contact pairs (MuJoCo filters parent-child contacts; the moving jaw is a child
+    of the gripper, the cup a sibling body, so the pairs are listed explicitly as in the fine cup)."""
+    jaws = [g for g in spec.body(MOVING_JAW).geoms if g.meshname in MOVING_JAW_MESHES]
+    names = []
+    for i, jaw in enumerate(jaws):
+        if not jaw.name:
+            jaw.name = f"pickup_moving_jaw_{i}"
+        for lip in lip_names:
+            spec.add_pair(geomname1=jaw.name, geomname2=lip, condim=3)
+        names.append(jaw.name)
+    return names

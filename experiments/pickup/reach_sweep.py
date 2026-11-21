@@ -27,6 +27,7 @@ import numpy as np
 import config
 from experiments.pickup.pose_probe import OPENING_MM
 from sim.arm import load_limits
+from sim.pickup_safety import BodyPoints  # moved there unchanged (2026-11-21)
 from sim.throw_cup import CUP_BODY, CUP_VISUAL
 from sim.throw_env import model_stop_counts
 from sim.throw_frame import to_ruler
@@ -35,30 +36,6 @@ from sim.throw_model import build_model, counts_to_angles
 S = config.PICKUP_REACH_SWEEP
 OTHER_BODIES = ("shoulder", "upper_arm", "lower_arm", "wrist", "gripper", "camera_mount")
 MOVING_JAW = "moving_jaw_so101_v1"
-
-
-class BodyPoints:
-    """Points of every geom on the given bodies (mesh vertices, or bounding-box corners for primitives),
-    in each geom's frame. lowest(data) -> lowest world z after kinematics. Same rule as sim/clearance.py."""
-
-    def __init__(self, model, body_ids, only_geoms=None):
-        self.geoms, self.points = [], []
-        for g in range(model.ngeom):
-            if model.geom_bodyid[g] not in body_ids or (only_geoms is not None and g not in only_geoms):
-                continue
-            if model.geom_type[g] == mujoco.mjtGeom.mjGEOM_MESH:
-                mesh = model.geom_dataid[g]
-                start, count = model.mesh_vertadr[mesh], model.mesh_vertnum[mesh]
-                points = model.mesh_vert[start:start + count].copy()
-            else:
-                center, half = model.geom_aabb[g][:3], model.geom_aabb[g][3:]
-                corners = np.array(np.meshgrid([-1, 1], [-1, 1], [-1, 1])).T.reshape(-1, 3)
-                points = center + half * corners
-            self.geoms.append(g)
-            self.points.append(points)
-
-    def lowest(self, data):
-        return min((p @ data.geom_xmat[g][6:9] + data.geom_xpos[g][2]).min() for g, p in zip(self.geoms, self.points))
 
 
 def lip_points(model):

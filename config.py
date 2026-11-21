@@ -527,3 +527,33 @@ PICKUP_REACH_SWEEP = {
     "x_bin_cm": 3,
     "out": ROOT / "outputs" / "pickup_reach_sweep.json",
 }
+# Step 5 pickup: safety and actuation (sim/pickup_safety.py, sim/pickup_env_mjx.py). The same limits bind the real arm
+# and the sim env, or a cap becomes an unmodelled gap (plans/step5_pickup.md 5a.4).
+PICKUP_GRIPPER_FLOOR = 2180          # never below: the moving jaw meets the cup at 2134 real (2128 coarse sim, 5a.1)
+PICKUP_GRIPPER_MAX = 3200            # the throw's open goal (the jaw strips at 3260)
+PICKUP_LIMIT_MARGIN = 50             # counts from the calibrated range ends and the model's joint stops
+PICKUP_MAX_DELTA_COUNTS = (40, 40, 40, 40, 60, 60)   # per 30 Hz step, motors 1-6 (~105 deg/s arm): slow near the table
+PICKUP_TORQUE_LIMIT = 500            # STS3215 register 48 (0.1 % of max torque) for the pickup phase, all motors
+PICKUP_STALL_TORQUE_NM = 2.94        # max torque at 12 V (datasheet 30 kg*cm; NOT measured): sim clip =
+                                     # PICKUP_STALL_TORQUE_NM * PICKUP_TORQUE_LIMIT / 1000
+PICKUP_FORBIDDEN_MIN_M = 0.01        # pickup phase: wrist, camera, lower arm etc. stay >= this above the table
+PICKUP_CONTACT_MIN_M = -0.003        # pickup phase: a commanded pose may put the jaws / cup at most this far "into"
+                                     # the table (the press is then set by the torque limit)
+PICKUP_SAG_LIFT_DEG = 4.5            # the screen also checks every pose with the lift this much lower (5a.1: up to
+                                     # +3.7 deg hidden lift angle at 27 cm reach)
+PICKUP_PATH_POINTS = 20              # interpolation points per straight joint-space move
+# Step 5b: PPO for the pickup teacher on the GPU (experiments/gpu/ppo_pickup.py, modal_pickup.py; sim/pickup_env_mjx.py).
+PICKUP_TRAIN = {
+    "envs": 1024, "rollout": 64,             # 65,536 samples per update
+    "minibatch": 4096, "epochs": 5,
+    "gamma": 0.99, "gae_lambda": 0.95, "clip": 0.2, "vf_coef": 0.5, "max_grad_norm": 0.5,
+    "ent_coef": 0.003, "lr": (3e-4, 3e-5),   # linear decay over the run
+    "hidden": (256, 256), "log_std_range": (-2.5, 0.5),
+    "steps": 100_000_000,                    # upper limit per seed; stop early once the success rate plateaus
+    "checkpoint_every": 20,                  # iterations (a preempted Modal run resumes from the last one)
+}
+# Warp buffers per env (5a.8): ~341 candidate contact pairs (309 by masks + 32 jaw/lip pairs) vs ~222 in the throw.
+PICKUP_WARP_CONTACTS_PER_ENV = 512
+PICKUP_WARP_NJMAX = 768
+PICKUP_WARP_CCD_PER_ENV = 64
+PICKUP_POLICY_DIR = POLICY_DIR / "gpu_pickup"

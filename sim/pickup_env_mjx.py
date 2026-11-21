@@ -1,0 +1,363 @@
+"""Step 5b: the pickup teacher env on MJX / MuJoCo Warp (plans/step5_pickup.md). One env per call; vmap for a batch.
+
+Task: the arm starts at a safe pose above the table (the real torque-held probe pose P2, + jitter), a loose 40 mm ball
+lies on the table somewhere in the pickup zone. Scoop it into the cup and lift it: SUCCESS = the ball sits in the cup,
+>= SUCCESS_HEIGHT_M above the table, the cup tilted < SUCCESS_TILT_DEG, for SUCCESS_STEPS control steps in a row.
+The move from there to the throw's start (v7_start) is NOT part of this env (scripted later, after the real handoff
+check, 5a.5).
+
+Plant: sim/pickup_model.py (coarse cup + table proxies + jaw/lip pairs, the real wrist camera), servo v2 on all six
+joints (sim/servo_v2_jax.py, P 32) with a torque clip (the real torque-limit register; servo v2 itself never
+saturates), 1 ms physics, 30 Hz control (33 ticks), Newton solver.
+
+Observation (32, float32): encoder angles (6, with noise; the hidden lift offset is NOT in them), joint speeds x 0.1
+(6), goal counts (count - 2048) / 1000 (6), the ball's position as a table camera would report it (3: ruler frame x, y
+relative to the pan axis, z; with a per-episode bias and per-step noise), the ball's velocity x 0.5 (3), the last
+action (6), [1, t / T].
+Action (6): goal deltas in [-1, 1] x config.PICKUP_MAX_DELTA_COUNTS, clipped to sim/pickup_safety.count_ranges()
+(the gripper never below config.PICKUP_GRIPPER_FLOOR).
+
+Safety rule in the loop: every commanded goal pose must pass the real screen's pickup rule (sim/pickup_safety.py:
+forbidden parts >= PICKUP_FORBIDDEN_MIN_M above the table, or above the lowest jaw / cup point when that is below it,
+at nominal and with the lift PICKUP_SAG_LIFT_DEG lower; jaws / cup at most PICKUP_CONTACT_MIN_M into the table at
+nominal). A goal that fails is REFUSED: the arm keeps its previous goal (the start is safe, so every goal held is
+safe) and the step costs REFUSED_PENALTY. The real script does the same (hold the last safe goal). Ending the episode
+instead made random exploration end within ~16 steps (CPU smoke, 2026-11-21): the scoop lives near that boundary.
+
+Randomized per episode (DOMAIN): ball start (zone), start pose jitter, ball-table sliding and rolling friction, jaw
+friction (all gripper / cup / mount geoms), joint friction, servo acceleration, the torque clip, a hidden lift offset
+(the plant's lift sits LIFT_OFFSET_DEG lower than the encoder says: 5a.1's z sag), the ball observation's bias.
+
+Reward per control step: approach 0.3 (1 - tanh(d / 0.08)) (d = ball to the cup seat point), in_cup 0.5, lift
+1.0 x in_cup x clip(height / 0.08), knock-away -0.3 tanh(displacement / 0.1) when not in the cup, stall -0.2 x the
+share of saturated torque ticks, action rate -0.005, a refused goal REFUSED_PENALTY. Terminal: success +SUCCESS_BONUS + the remaining steps x
+MAX_STEP_REWARD (so finishing early never loses reward); failure FAILURE_REWARD.
+
+Usage:
+    env = PickupMJX(impl="jax")
+    state, obs = env.reset(key)
+    state, obs, reward, terminated, truncated, info = env.step(state, action, key)
+"""
+
+import math
+from typing import NamedTuple
+
+import jax
+import jax.numpy as jnp
+import mujoco
+import numpy as np
+from mujoco import mjx
+from scipy.spatial import ConvexHull
+
+import config
+from sim import servo_v2_jax as servo
+from sim.arm import COUNTS_TO_RAD
+from sim.pickup_model import FORBIDDEN_ON_TABLE, ball_rest_in_cup, pickup_spec, set_pickup_contacts
+from sim.pickup_safety import ALLOWED_ON_TABLE, count_ranges, torque_limit_nm
+from sim.servo_v2 import ArmServos
+from sim.throw_cup import CUP_BODY, CUP_VISUAL
+from sim.throw_frame import ruler_heading
+from sim.throw_model import BALL_RADIUS, CALIBRATION_DELTA_DEG, _mapping, gripper_count_to_rad
+
+CONTROL_HZ = 30
+PHYSICS_PER_CONTROL = 33
+CONTROL_STEPS = 180                      # 6 s
+P_GAIN = 32
+CONTACT_CAP = 12
+START_POSE = (1381, 1994, 2982, 1261, 2048, 3200)   # the real torque-held probe pose P2 (screened, 5a.1)
+START_JITTER = (100, 60, 60, 60, 150, 0)            # +- counts, uniform
+ZONE_X_CM = (18.0, 33.0)                 # ball centre, cm from the base edge along its line through the pan axis
+ZONE_ANGLE_DEG = 35.0                    # +- about the pan axis
+BALL_SLIDE = (0.3, 1.0)                  # ball-table sliding friction
+BALL_ROLL = (2e-5, 3e-4)                 # ball-table rolling friction (m)
+JAW_FRICTION = (0.6, 1.5)                # x friction of every gripper / cup / mount geom
+JOINT_FRICTION = config.REACH_RAND_FRICTION
+ACCELERATION = (0.95, 1.05)
+TORQUE_SCALE = (0.7, 1.3)                # x the torque clip (the stall torque is a datasheet value)
+LIFT_OFFSET_DEG = (-1.0, 4.5)            # hidden: + = the plant's lift lower than the encoder (5a.1: +1..+3.7)
+OBS_NOISE_COUNTS = config.REACH_RAND_OBS_NOISE_COUNTS
+BALL_BIAS_M = 0.004                      # per-episode ball observation bias (sd, x and y)
+BALL_NOISE_M = 0.002                     # per-step ball observation noise (sd)
+SUCCESS_HEIGHT_M = 0.06
+SUCCESS_TILT_DEG = 20.0
+SUCCESS_STEPS = 10
+IN_CUP_RADIAL_M = 0.012                  # ball centre within this of the seat point's axis line ...
+IN_CUP_BELOW_M, IN_CUP_ABOVE_M = 0.008, 0.015   # ... and this far below / above the seat point (cup frame)
+KNOCKED_AWAY_M = 0.15                    # the ball moved this far from its start without being in the cup: failure
+SUCCESS_BONUS = 10.0
+MAX_STEP_REWARD = 1.8
+FAILURE_REWARD = -2.0
+ACTION_RATE_PENALTY = 0.005
+REFUSED_PENALTY = 0.5
+OUTCOMES = ("", "success", "knocked_away", "timeout")
+CODE = {name: i for i, name in enumerate(OUTCOMES)}
+
+
+class Episode(NamedTuple):
+    ball_xy: jax.Array          # (2,) world
+    start: jax.Array            # (6,) counts
+    ball_slide: jax.Array
+    ball_roll: jax.Array
+    jaw_friction: jax.Array
+    joint_friction: jax.Array   # (6,)
+    acceleration: jax.Array
+    torque_scale: jax.Array
+    lift_offset: jax.Array      # rad
+    ball_bias: jax.Array        # (2,) m
+
+
+class State(NamedTuple):
+    data: mjx.Data
+    servo: servo.ServoState
+    episode: Episode
+    goal_counts: jax.Array      # (6,) float
+    prev_action: jax.Array      # (6,)
+    step_count: jax.Array
+    held_steps: jax.Array       # consecutive steps meeting the success condition
+    outcome: jax.Array
+
+
+def _hull(points):
+    return points if len(points) <= 8 else points[ConvexHull(points).vertices]
+
+
+class PickupMJX:
+    def __init__(self, impl="jax", naconmax=None, njmax=None, naccdmax=None):
+        spec = pickup_spec(0.001)
+        spec.add_numeric(name="max_contact_points", data=[CONTACT_CAP])
+        model = set_pickup_contacts(spec.compile())
+        ArmServos(model, range(6), P_GAIN)     # torque actuators, armature, friction rows (as the throw env)
+        model.opt.solver = mujoco.mjtSolver.mjSOL_NEWTON
+        table = model.geom("table").id
+        model.geom_friction[table] = [0.05, 0.0001, 1e-6]   # MuJoCo takes the max: the ball's randomized row wins
+        self.model = model
+        self.impl = impl
+        self.mx = mjx.put_model(model, impl=impl)
+        if impl == "warp":
+            self.mx = self.mx.replace(opt=self.mx.opt.replace(_impl=self.mx.opt._impl.replace(warn_overflow=0)))
+            self.data0 = mjx.make_data(model, impl="warp", naconmax=naconmax, njmax=njmax, naccdmax=naccdmax)
+        else:
+            self.data0 = mjx.make_data(self.mx)
+        self.servo_config = servo.make_config(model.opt.timestep)
+        self.torque_max = torque_limit_nm()
+
+        # Count mapping (calibrated, motors 1-5; the gripper's own linear mapping).
+        mapping = _mapping()
+        self.center = jnp.asarray(np.array(mapping["center_counts"], float))
+        self.sign = jnp.asarray(np.array(mapping["sign"], float))
+        self.offset = jnp.asarray(np.radians(np.array(mapping["offset_deg"], float) + np.array(CALIBRATION_DELTA_DEG)))
+        g0, g1 = gripper_count_to_rad(0.0), gripper_count_to_rad(1.0)
+        self.grip_a, self.grip_b = float(g0), float(g1 - g0)          # q6 = a + b * count
+        ranges = count_ranges()
+        self.low = jnp.asarray([ranges[m][0] for m in range(1, 7)], dtype=jnp.float32)
+        self.high = jnp.asarray([ranges[m][1] for m in range(1, 7)], dtype=jnp.float32)
+        self.max_delta = jnp.asarray(config.PICKUP_MAX_DELTA_COUNTS, dtype=jnp.float32)
+        self.jnt_low = jnp.asarray(model.jnt_range[:6, 0])
+        self.jnt_high = jnp.asarray(model.jnt_range[:6, 1])
+
+        # Frames: the ruler frame (x along the arm at the straight pan count), the pan axis, the base edge.
+        axis, heading = ruler_heading()
+        self.axis = jnp.asarray(np.asarray(axis, float))
+        c, s = math.cos(-heading), math.sin(-heading)
+        self.to_ruler_rot = jnp.asarray([[c, -s], [s, c]])            # world -> ruler: (xy - axis) @ rot.T + axis
+        self.edge_x = config.THROW_F3_EDGE_X
+
+        # Bodies, the ball, the seat point.
+        self.ball_body = model.body("ball").id
+        joint = model.joint("ball").id
+        self.ball_q, self.ball_v = int(model.jnt_qposadr[joint]), int(model.jnt_dofadr[joint])
+        self.ball_geom = model.geom("ball").id
+        self.cup_body = model.body(CUP_BODY).id
+        self.rest = jnp.asarray(ball_rest_in_cup())
+
+        # Geometry for the goal screen: hull points of the forbidden and the allowed parts (sim/pickup_safety.py).
+        forbidden_bodies = {model.body(n).id for n in FORBIDDEN_ON_TABLE}
+        allowed_bodies = {model.body(n).id for n in ALLOWED_ON_TABLE}
+        cup_visual = model.geom(CUP_VISUAL).id
+
+        def points(bodies, geom_ok):
+            out = []
+            for g in range(model.ngeom):
+                if model.geom_bodyid[g] not in bodies or not geom_ok(g):
+                    continue
+                if model.geom_type[g] == mujoco.mjtGeom.mjGEOM_MESH:
+                    mesh = model.geom_dataid[g]
+                    p = model.mesh_vert[model.mesh_vertadr[mesh]:model.mesh_vertadr[mesh] + model.mesh_vertnum[mesh]]
+                else:
+                    centre, half = model.geom_aabb[g][:3], model.geom_aabb[g][3:]
+                    p = centre + half * np.array(np.meshgrid([-1, 1], [-1, 1], [-1, 1])).T.reshape(-1, 3)
+                out.append((g, jnp.asarray(_hull(np.asarray(p, float)))))
+            return out
+
+        self.forbidden_pts = points(forbidden_bodies, lambda g: True)
+        self.allowed_pts = points(allowed_bodies, lambda g: model.geom_bodyid[g] != self.cup_body or g == cup_visual)
+
+        # Gravity load per joint (the servo's load-dependent friction), as sim/throw_env_mjx.py.
+        below = np.zeros((6, model.nbody))
+        for j in range(6):
+            for b in range(model.nbody):
+                parent = b
+                while parent != 0:
+                    if parent == model.jnt_bodyid[j]:
+                        below[j, b] = 1.0
+                        break
+                    parent = model.body_parentid[parent]
+        self.weight = jnp.asarray(below * model.body_mass[None, :])
+        self.gravity = jnp.asarray(model.opt.gravity)
+
+        # Randomized geoms.
+        grip_bodies = {model.body(n).id for n in ("gripper", "moving_jaw_so101_v1", "camera_mount", CUP_BODY)}
+        grip = [g for g in range(model.ngeom) if model.geom_bodyid[g] in grip_bodies]
+        self.jaw_mask = jnp.zeros(model.ngeom).at[jnp.asarray(grip)].set(1.0)
+        self.base_friction = jnp.asarray(model.geom_friction)
+        self.steps = CONTROL_STEPS
+
+    # ---- mapping and geometry ----
+
+    def counts_to_q(self, counts, lift_offset):
+        """(6,) counts -> plant angles: calibrated mapping (1-5), gripper mapping, + the hidden lift offset."""
+        q = (counts[:5] - self.center[:5]) * COUNTS_TO_RAD * self.sign[:5] + self.offset[:5]
+        q = (q + jnp.pi) % (2 * jnp.pi) - jnp.pi
+        q = jnp.concatenate([q, (self.grip_a + self.grip_b * counts[5])[None]])
+        return q.at[1].add(lift_offset)
+
+    def to_ruler(self, xy):
+        return (xy - self.axis) @ self.to_ruler_rot.T + self.axis
+
+    def from_ruler(self, xy):
+        return (xy - self.axis) @ self.to_ruler_rot + self.axis
+
+    @staticmethod
+    def _lowest(kin, pts):
+        return jnp.min(jnp.stack([jnp.min(p @ kin.geom_xmat[g][2] + kin.geom_xpos[g][2]) for g, p in pts]))
+
+    def goal_unsafe(self, goal_counts):
+        """The real screen's pickup rule on a commanded goal (nominal and with PICKUP_SAG_LIFT_DEG)."""
+        q = jnp.clip(self.counts_to_q(goal_counts, 0.0), self.jnt_low, self.jnt_high)
+        bad = jnp.array(False)
+        for sag, check_press in ((0.0, True), (math.radians(config.PICKUP_SAG_LIFT_DEG), False)):
+            kin = mjx.kinematics(self.mx, self.data0.replace(qpos=self.data0.qpos.at[:6].set(q.at[1].add(sag))))
+            forbidden, allowed = self._lowest(kin, self.forbidden_pts), self._lowest(kin, self.allowed_pts)
+            bad = bad | (forbidden - jnp.minimum(allowed, 0.0) < config.PICKUP_FORBIDDEN_MIN_M)
+            if check_press:
+                bad = bad | (allowed < config.PICKUP_CONTACT_MIN_M)
+        return bad
+
+    def gravity_bias(self, kin):
+        r = kin.xipos[None, :, :] - kin.xanchor[:6, None, :]
+        moment = jnp.cross(r, self.gravity)
+        torque = jnp.einsum("jbk,jk->jb", moment, kin.xaxis[:6])
+        return -jnp.sum(self.weight * torque, axis=1)
+
+    def ball_in_cup(self, data):
+        """(in_cup, distance to the seat point, cup tilt rad) at the current state."""
+        rot = data.xmat[self.cup_body].reshape(3, 3) if data.xmat.ndim == 2 else data.xmat[self.cup_body]
+        local = rot.T @ (data.xpos[self.ball_body] - data.xpos[self.cup_body])
+        rel = local - self.rest
+        radial = jnp.hypot(rel[0], rel[1])
+        in_cup = (radial < IN_CUP_RADIAL_M) & (rel[2] > -IN_CUP_BELOW_M) & (rel[2] < IN_CUP_ABOVE_M)
+        tilt = jnp.arccos(jnp.clip(rot[2, 2], -1.0, 1.0))
+        return in_cup, jnp.linalg.norm(rel), tilt
+
+    # ---- reset ----
+
+    def sample_episode(self, key):
+        k = jax.random.split(key, 11)
+        x_edge = jax.random.uniform(k[0], (), minval=ZONE_X_CM[0], maxval=ZONE_X_CM[1]) / 100
+        angle = jnp.radians(jax.random.uniform(k[1], (), minval=-ZONE_ANGLE_DEG, maxval=ZONE_ANGLE_DEG))
+        r = x_edge + self.edge_x - self.axis[0]
+        ruler_xy = self.axis + r * jnp.stack([jnp.cos(angle), jnp.sin(angle)])
+        jitter = jax.random.uniform(k[2], (6,), minval=-1.0, maxval=1.0) * jnp.asarray(START_JITTER, float)
+        u = lambda key, lo_hi, shape=(): jax.random.uniform(key, shape, minval=lo_hi[0], maxval=lo_hi[1])
+        return Episode(
+            ball_xy=self.from_ruler(ruler_xy),
+            start=jnp.clip(jnp.asarray(START_POSE, float) + jitter, self.low, self.high),
+            ball_slide=u(k[3], BALL_SLIDE), ball_roll=u(k[4], BALL_ROLL), jaw_friction=u(k[5], JAW_FRICTION),
+            joint_friction=u(k[6], JOINT_FRICTION, (6,)), acceleration=u(k[7], ACCELERATION),
+            torque_scale=u(k[8], TORQUE_SCALE), lift_offset=jnp.radians(u(k[9], LIFT_OFFSET_DEG)),
+            ball_bias=jax.random.normal(k[10], (2,)) * BALL_BIAS_M)
+
+    def episode_model(self, episode):
+        friction = self.base_friction.at[:, 0].multiply(1.0 + self.jaw_mask * (episode.jaw_friction - 1.0))
+        friction = friction.at[self.ball_geom, 0].set(episode.ball_slide).at[self.ball_geom, 2].set(episode.ball_roll)
+        return self.mx.replace(geom_friction=friction)
+
+    def reset(self, key, level=1.0):
+        k_episode, k_noise = jax.random.split(key)
+        episode = self.sample_episode(k_episode)
+        q = self.counts_to_q(episode.start, episode.lift_offset)
+        qpos = self.data0.qpos.at[:6].set(q)
+        qpos = qpos.at[self.ball_q:self.ball_q + 3].set(jnp.concatenate([episode.ball_xy, jnp.array([BALL_RADIUS + 5e-4])]))
+        qpos = qpos.at[self.ball_q + 3:self.ball_q + 7].set(jnp.array([1.0, 0, 0, 0]))
+        data = mjx.forward(self.episode_model(episode), self.data0.replace(qpos=qpos))
+        state = State(data=data, servo=servo.reset(q), episode=episode, goal_counts=episode.start,
+                      prev_action=jnp.zeros(6), step_count=jnp.array(0, jnp.int32),
+                      held_steps=jnp.array(0, jnp.int32), outcome=jnp.array(0, jnp.int32))
+        return state, self.observation(state, k_noise)
+
+    # ---- step ----
+
+    def observation(self, state, key):
+        d, e = state.data, state.episode
+        k1, k2 = jax.random.split(key)
+        encoder = d.qpos[:6].at[1].add(-e.lift_offset) + jax.random.normal(k1, (6,)) * (OBS_NOISE_COUNTS * COUNTS_TO_RAD)
+        ball = d.xpos[self.ball_body]
+        seen = self.to_ruler(ball[:2]) - self.axis + e.ball_bias + jax.random.normal(k2, (2,)) * BALL_NOISE_M
+        return jnp.concatenate([
+            encoder, d.qvel[:6] * 0.1, (state.goal_counts - 2048) / 1000,
+            seen, ball[2:3], d.qvel[self.ball_v:self.ball_v + 3] * 0.5,
+            state.prev_action, jnp.array([1.0, state.step_count / self.steps]),
+        ]).astype(jnp.float32)
+
+    def tick(self, carry, _, model, episode, servo_config, command, tau_max):
+        data, servo_state, saturated = carry
+        kin = mjx.kinematics(self.mx, data)
+        friction = servo.update_pose(servo_config, self.gravity_bias(kin), episode.joint_friction)
+        servo_state, torque = servo.torque(servo_config, servo_state, command, data.qpos[:6], data.qvel[:6], P_GAIN)
+        clipped = jnp.clip(torque, -tau_max, tau_max)
+        saturated = saturated + jnp.mean((jnp.abs(torque) >= tau_max).astype(jnp.float32))
+        frictionloss = jnp.zeros(self.model.nv, dtype=friction.dtype).at[:6].set(friction)
+        data = mjx.step(model.replace(dof_frictionloss=frictionloss), data.replace(ctrl=clipped))
+        return (data, servo_state, saturated), None
+
+    def step(self, state, action, key):
+        action = jnp.clip(action, -1.0, 1.0)
+        e = state.episode
+        proposed = jnp.clip(state.goal_counts + action * self.max_delta, self.low, self.high)
+        refused = self.goal_unsafe(proposed)
+        goal = jnp.where(refused, state.goal_counts, proposed)
+        command = self.counts_to_q(jnp.round(goal), e.lift_offset)
+        model = self.episode_model(e)
+        servo_config = self.servo_config._replace(acceleration=self.servo_config.acceleration * e.acceleration)
+        tau_max = self.torque_max * e.torque_scale
+        (data, servo_state, saturated), _ = jax.lax.scan(
+            lambda carry, k: self.tick(carry, k, model, e, servo_config, command, tau_max),
+            (state.data, state.servo, jnp.zeros(())), jnp.arange(PHYSICS_PER_CONTROL))
+        saturated = saturated / PHYSICS_PER_CONTROL
+
+        in_cup, seat_distance, tilt = self.ball_in_cup(data)
+        ball = data.xpos[self.ball_body]
+        height = ball[2] - BALL_RADIUS
+        displacement = jnp.linalg.norm(ball[:2] - e.ball_xy)
+        held = in_cup & (height >= SUCCESS_HEIGHT_M) & (tilt <= math.radians(SUCCESS_TILT_DEG))
+        held_steps = jnp.where(held, state.held_steps + 1, 0)
+        step_count = state.step_count + 1
+
+        reward = (0.3 * (1 - jnp.tanh(seat_distance / 0.08)) + 0.5 * in_cup
+                  + 1.0 * in_cup * jnp.clip(height / 0.08, 0.0, 1.0)
+                  - 0.3 * jnp.tanh(displacement / 0.1) * (1 - in_cup)
+                  - 0.2 * saturated - ACTION_RATE_PENALTY * jnp.mean((action - state.prev_action) ** 2)
+                  - REFUSED_PENALTY * refused)
+        success = held_steps >= SUCCESS_STEPS
+        knocked = ~in_cup & (displacement > KNOCKED_AWAY_M)
+        outcome = jnp.where(success, CODE["success"], jnp.where(knocked, CODE["knocked_away"], 0))
+        timeout = (outcome == 0) & (step_count >= self.steps)
+        outcome = jnp.where(timeout, CODE["timeout"], outcome).astype(jnp.int32)
+        remaining = (self.steps - step_count).astype(jnp.float32)
+        reward = reward + jnp.where(outcome == CODE["success"], SUCCESS_BONUS + remaining * MAX_STEP_REWARD,
+                                    jnp.where(outcome == CODE["knocked_away"], FAILURE_REWARD, 0.0))
+        state = State(data=data, servo=servo_state, episode=e, goal_counts=goal, prev_action=action,
+                      step_count=step_count, held_steps=held_steps, outcome=outcome)
+        info = {"outcome": outcome, "refused": refused, "in_cup": in_cup, "height": height, "tilt_deg": jnp.degrees(tilt),
+                "saturated": saturated, "displacement": displacement}
+        return state, self.observation(state, key), reward, outcome != 0, jnp.array(False), info
