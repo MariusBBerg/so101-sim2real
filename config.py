@@ -548,7 +548,9 @@ PICKUP_TRAIN = {
     "minibatch": 4096, "epochs": 5,
     "gamma": 0.995, "gae_lambda": 0.95, "clip": 0.2, "vf_coef": 0.5, "max_grad_norm": 0.5,   # gamma: run 4 (1-3: 0.99)
     "ent_coef": 0.001, "lr": (3e-4, 3e-5),   # run 1: 0.003 (hovered), run 2: 0.005 (std hit its cap 1.65)
-    "curriculum_steps": 30_000_000,          # easy-start share falls 0.6 -> 0.2 over these steps (pickup_env_mjx)
+    "curriculum_steps": 20_000_000,          # easy-start share falls EASY_SHARE[0] -> [1] over these steps (runs 2-6: 30M)
+    "curriculum_start_steps": 32_768_000,    # ... counted from here (run 7 resumes run 6 at 32.8M steps; runs 2-6: 0)
+    "resume_log_std_floor": -1.0,            # on resume, log std raised to at least this (run 6 ended at -1.15 .. -1.44)
     "hidden": (256, 256), "log_std_range": (-2.5, 0.0), "log_std_init": -0.7,   # run 4 (run 3: -0.3)   # std <= 1: no bang-bang clipping
     "steps": 100_000_000,                    # upper limit per seed; stop early once the success rate plateaus
     "checkpoint_every": 20,                  # iterations (a preempted Modal run resumes from the last one)

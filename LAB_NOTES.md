@@ -2,6 +2,19 @@
 
 Prediction first, then result. Newest entry at the top.
 
+## 2026-11-21 — Step 5b run 6: claw and pinched pickups solved in sim; no approach from the full start; run 7
+
+**Run 6** (`pickup_20261121_200622_warm5`, warm from run 5, jaw-opening ramp): stopped at 32.8M steps. **Success from
+claw starts 0.00 → 0.39 (26M) → 0.78 (27.9M) → 0.75–0.83 (to 31.5M; 0.67 in the last iteration); from pinched starts
+0.95–0.98.** The full pickup (pinch, lift, curl level, open the jaw, ball seated) is learned from the pre-grasp pose,
+in sim. **From the full start: 0 first lifts in ~8M steps**, with 80 % of episodes full starts once the curriculum
+ended at 30M: the policy never learned to approach the ball from the high start pose. Solver-limit worlds fell 60 → ~7.
+**Run 7** (`pickup_20261121_202859_warm6`, warm from run 6's final checkpoint, iteration 500): approach starts on (kind 4, prepared in
+6ad44c6): the arm 5–95 % of the straight joint path from the full start to a claw pre-grasp (pan-rotated), the ball
+placed for that claw pose; 17 % of midpoints fail the screen and start at the claw pose instead. The curriculum
+restarts at run 7's first step: easy share 0.70 → 0.15 over 20M steps, split approach 0.7 / claw 0.2 / pinched 0.1
+(user's numbers). On resume the log std is floored at −1.0 (run 6 ended at −1.15 … −1.44: std 0.37 instead of ~0.28).
+
 ## 2026-11-21 — Step 5b run 5: the cup now levels, the jaw never opens; run 6 (jaw-opening ramp, warm start)
 
 **Run 5** (`pickup_20261121_193932_warm4`, warm from run 4): stopped at ~19.4M steps, success 0 for every kind; first lift

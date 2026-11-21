@@ -170,7 +170,7 @@ def make_train(env, n_envs, n_steps, iterations):
     def iteration(runner):
         params, opt, env_state, obs, episode_return, key, it = runner
         key, k_roll, k_update = jax.random.split(key, 3)
-        level = jnp.clip(it * n_envs * n_steps / T["curriculum_steps"], 0.0, 1.0)
+        level = jnp.clip((it * n_envs * n_steps - T.get("curriculum_start_steps", 0)) / T["curriculum_steps"], 0.0, 1.0)
         (env_state, obs, episode_return), traj = rollout(params, env_state, obs, episode_return, k_roll, level=level)
         b_obs, b_act, b_logp, b_val, b_rew, b_done, b_outcome, b_return, b_in_cup, b_sat, b_refused, b_kind, b_carried, b_milestone = traj
         advantages, returns = gae(b_rew, b_val, b_done, value(params, obs))
@@ -221,6 +221,8 @@ def train(env, seed, total_steps, log=print, checkpoint=None, resume=None, n_env
     if resume is not None:
         saved = pickle.loads(resume)
         params = jax.tree.map(jnp.asarray, saved["params"])
+        if T.get("resume_log_std_floor") is not None:      # more exploration for a new task stage (run 7: approach)
+            params["log_std"] = jnp.maximum(params["log_std"], T["resume_log_std_floor"])
         opt = jax.tree.map(jnp.asarray, saved["opt"])
         first, history = saved["iteration"], saved["history"]
         runner = runner._replace(params=params, opt=Adam(*opt), iteration=jnp.array(first, jnp.int32),

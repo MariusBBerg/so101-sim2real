@@ -134,7 +134,7 @@ CODE = {name: i for i, name in enumerate(OUTCOMES)}
 #   above the ball's centre: 0 / 88 scripted scoops worked.)
 # "seated" = cup tilt <= 20 deg, lip <= 6 cm, the ball at the seat point.
 # The easy share falls linearly from EASY_SHARE[0] to EASY_SHARE[1] over curriculum_steps (reset's level 0 -> 1).
-EASY_SHARE = (0.6, 0.2)
+EASY_SHARE = (0.7, 0.15)                 # run 7 (runs 2-6: 0.6 -> 0.2)
 # Run 4: of the easy starts, claw / pinched / seated. "pinched" = states from experiments/pickup/pinched_pool.py (the
 # ball pinched against the rim and carried > 1.5 cm by a scripted claw): a reverse-curriculum step between the claw
 # pre-grasp and the seated start. Run 3 (claw / seated 0.7 / 0.3, no pinched) solved seated starts (~100 %) but never a
@@ -142,9 +142,9 @@ EASY_SHARE = (0.6, 0.2)
 # "approach" (kind 4, prepared during run 6, off until enabled): the arm a fraction APPROACH_FRAC of the straight
 # joint path from the full start toward a claw pre-grasp, the ball where that claw pose expects it. Bridges the full start
 # (run 6: no first lift from it) to the claw starts (run 6: success 0.15 at 25.6M steps).
-APPROACH_OF_EASY = 0.0
-APPROACH_FRAC = (0.2, 0.8)
-CLAW_OF_EASY, PINCHED_OF_EASY, SEATED_OF_EASY = 0.5, 0.5, 0.0   # run 4: seated dropped (fresh-eyes audit: its
+APPROACH_OF_EASY = 0.7                   # run 7: approach 0.7 / claw 0.2 / pinched 0.1 (run 6 solved claw 0.8, pinched
+APPROACH_FRAC = (0.05, 0.95)             # 0.96: small retention shares); the fraction spans the full start to the claw
+CLAW_OF_EASY, PINCHED_OF_EASY, SEATED_OF_EASY = 0.2, 0.1, 0.0   # run 4: seated dropped (fresh-eyes audit: its
                                                                  # short +15 episodes dominated advantage scale)
 POOL_GRID_STEP = 32
 POOL_ROLLS = (1948, 2048, 2148)
