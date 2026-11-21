@@ -4,7 +4,9 @@ Prediction first, then result. Newest entry at the top.
 
 ## 2026-11-21 — Step 4b PRE-REGISTRATION: torque-off vision gate, frozen v3 model on G1–G8 × 4 camera poses
 
-**Amendment (user's request, written before any gate frame exists):** P1 is captured and scored alone first
+**Amendment (user's request) — VOID, correction:** written at 11:00, after all 36 frames already existed (captured
+10:44–10:58; I did not know). No estimate had been computed on any frame, so the test is still clean; with all frames
+present the original rule below decides. The amendment text as written: P1 is captured and scored alone first
 (`vision_gate_score p1`). FAIL is settled and the session stops if P1 already makes a pass impossible: any in-band frame
 > 2.5 cm, ≥ 3 in-band frames > 2.0 cm, or G7 not refused. Otherwise P2–P4 follow and the verdict is judged on all 24
 in-band frames by the rule below. Nothing changes between poses (same frozen model, same scorer).
