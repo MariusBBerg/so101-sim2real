@@ -2,6 +2,16 @@
 
 Prediction first, then result. Newest entry at the top.
 
+## 2026-11-22 — Pickup start v7_start vs P2 (teacher, native MuJoCo, fine cup): 70 % vs 92 %; P2 stays
+
+User's hypothesis (from the far + sag video): starting the pickup at v7_start (1381, 1168, 2507, 2800, 2048, 3200;
+21 cm up, Step 4b's C920 anchor) would avoid the early cup–ball graze seen when swinging from P2. Same 64 draws, same
+teacher (`experiments/pickup/teacher_cpu.py`, START swapped): **v7_start 45 / 64 = 70 %** (15 knocked away, 4
+timeouts; ball 20–25 cm **1 / 14**, 15–20 cm 17 / 23, 10–15 cm 24 / 24) vs **P2 59 / 64 = 92 %**; the far + sag video
+from v7_start knocks the ball away. Refuted for the current teacher (its RL policy and approached pool were built from
+P2). Decision: pickup from P2; a C920 photo at v7_start stays possible (then a screened transit to P2). Plan 5c
+written (`plans/step5_pickup.md`).
+
 ## 2026-11-22 — Step 5b teacher on native MuJoCo, FINE cup: 92 %; rollout videos checked (Neon + own frames)
 
 `experiments/pickup/teacher_cpu.py`: an independent port of the teacher episode to native MuJoCo (mj_step, ArmServos'
