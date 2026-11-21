@@ -27,6 +27,7 @@ from experiments.throw.f3_throw_real import slow_motor
 from experiments.throw.rl_real_plan import ruler_x
 from experiments.throw.rl_throw_real import (GRIPPER, OPEN, ROLL, TORQUE_LIMIT, check_goals_pose, run_throw,
                                              slow_gripper)
+from experiments.throw.vision_gate import live_view
 from experiments.throw.vision_snapshots import open_camera, save_jpeg
 from sim.throw_bowl import aim, policy_target_cm
 from sim.vision_model import Estimator
@@ -196,6 +197,13 @@ def main():
                             print()
                             break
                     if not camera_note:
+                        break
+                framing_due = number == len(done) or bool(camera_note)   # session start, or the camera just moved
+                if framing_due:
+                    print("  FRAMING CHECK (moved-camera session 2026-11-21: a bowl cut by the frame edge, a hand and a "
+                          "ruler in the frame went with the misses): the whole throwing area (15-45 cm out, both sides) "
+                          "and the robot's base in view; NO hands, ruler, ball or other objects in the frame.")
+                    if not live_view(camera, f"camera {camera_pose}"):
                         break
                 if not ask(f"{name} ({number + 1}/{len(spots)}): put the bowl BY EYE near x {spot[0]} cm, y {spot[1]:+} cm "
                            "(+ = robot's LEFT), one side roughly facing the arm. No ball in the cup. Hands and ruler "
