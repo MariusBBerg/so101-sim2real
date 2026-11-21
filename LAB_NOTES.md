@@ -2,6 +2,29 @@
 
 Prediction first, then result. Newest entry at the top.
 
+## 2026-11-22 — Step 5c session-1 script; Neon review of the script and the 5c plan (each claim checked)
+
+`experiments/pickup/real_session1.py` (the user runs it): both cameras (index check, dual-camera FPS test at 640×480 /
+640×360), slow screened moves held → v7_start → P2, a ruler snapshot for the wrist camera's field of view, the
+teacher's approach at 3 ball marks (14, 0), (19, 0), (17, 10) cm with snapshots, and the 5a.5 handoff check (ball
+seated at P2 → v7_start, 8 repeats). Dry run: the lookup's pre-grasp for a ball at 14 cm, (1375, 1814, 2615, 2827,
+…, 2600), is within 6–80 counts of the user's real teleop pre-grasp for a ball at 14.5 cm (1369, 1805, 2649, 2748,
+…, 2586).
+**Neon (gemini-4-neon-high) on the first version, all safety points confirmed in the code and fixed:** (high) the
+screen interpolated all 6 joints but move() drives arm → roll → gripper (L-shaped paths unscreened): now the exact
+segments are screened; (high) after Ctrl-C the mark loop still moved 3 times and the final return could leave a low
+pose by an unscreened path: now a stop retreats along screened routes only, asking before each; (high) the first goal
+write switches torque on before the torque flag was set, and the held pose could be stale: flag first, pose re-read
+right before torque on (refused if it drifted > 30 counts); (med) transit moves used the throw's screen: now the pickup
+model's transit screen (calibrated, cup, camera, sag); (med) fragile finally / Ctrl-C at the hold prompt dropped the
+arm: each restore on its own, the hold prompt repeats; (low) no upper check on the held gripper: added. All 10 routes
+pass the screen. The same goal-before-flag pattern exists in `pose_probe_held.py` (not changed here).
+**Plan (Neon, accepted):** the v7_start result's cause is not identified (step budget, nudges or the P2-built pool);
+new 5c step 1b: the teacher with a frozen (typed) ball observation in sim, then a real typed-ball teacher test before
+any distillation; the DAgger phase rule must re-approach a nudged ball; default encoders: async low-rate C920 + small
+wrist CNN, benchmark first. Agreed with the user's notes: dual-camera FPS test; memory for ball velocity / occlusion,
+with the expert's phase switch made state-based instead of the student remembering a time-based settle.
+
 ## 2026-11-22 — Pickup start v7_start vs P2 (teacher, native MuJoCo, fine cup): 70 % vs 92 %; P2 stays
 
 User's hypothesis (from the far + sag video): starting the pickup at v7_start (1381, 1168, 2507, 2800, 2048, 3200;

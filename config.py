@@ -562,3 +562,17 @@ PICKUP_WARP_CCD_PER_ENV = 64
 PICKUP_POLICY_DIR = POLICY_DIR / "gpu_pickup"
 PICKUP_PINCHED_POOL = ROOT / "outputs" / "pickup_pinched_pool.npz"   # experiments/pickup/pinched_pool.py (run 4)
 PICKUP_APPROACHED_POOL = ROOT / "outputs" / "pickup_approached_pool.npz"   # experiments/pickup/approached_pool.py (run 8)
+# Step 5c real session 1 (experiments/pickup/real_session1.py, plans/step5_pickup.md 5c step 1): wrist-camera
+# calibration snapshots, a dual-camera FPS test, the teacher's approach at 3 ball marks (snapshots), and the 5a.5
+# handoff check (ball seated at P2 -> v7_start). Light ceremony (calibration); the handoff result is logged.
+PICKUP_SESSION1 = {
+    "dir": DATA_DIR / "pickup_session1",
+    "c920_index": THROW_4B_CAMERA_INDEX,
+    "fps_sizes": ((640, 480), (640, 360)),
+    "fps_pairs": 30,
+    "p2": {1: 1381, 2: 1994, 3: 2982, 4: 1261, 5: 2048, 6: 3200},   # the teacher's start (real torque-held 5a.1)
+    "marks_cm": ((14.0, 0.0), (19.0, 0.0), (17.0, 10.0)),          # ball centres, ruler frame (y + = robot's left)
+    "pregrasp_gripper": 2600,
+    "handoff_repeats": 8,
+    "torque_limit": PICKUP_TORQUE_LIMIT,                            # register 48 for the session (restored after)
+}

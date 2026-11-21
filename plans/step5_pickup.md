@@ -134,7 +134,9 @@ Trained 100 % in sim; real data only measures (camera calibration, tests).
    pose (frames of known table marks from known arm poses; the model's mount was placed by photo, ±2–4 cm), and frames
    of the ball at the claw pre-grasp (is it visible, or hidden by the cup / jaw?); (b) the **5a.5 handoff check**:
    ball seated in the cup at the teacher's success pose → scripted move to v7_start → does it stay seated (~10 repeats,
-   descriptive). Light ceremony (calibration), but the handoff result is written down before 5c depends on it.
+   descriptive); (c) a **dual-camera FPS test**: both cameras open, 30 paired reads at 640×480 and 640×360 (the real
+   simultaneous capture rate and read latency on macOS). Script: `experiments/pickup/real_session1.py`. Light ceremony
+   (calibration), but the handoff result is written down before 5c depends on it.
 2. **Renderer:** Step 4b's VisionScene (C920 pose / FOV / lighting / texture / clutter randomization) + a wrist camera
    at the measured pose and FOV (randomized around them); the real ball's look (white taped ball) and the cup.
    Rendering cost is the main budget risk: measure frames/s on CPU (parallel workers / Modal CPU) before choosing the
@@ -146,6 +148,12 @@ Trained 100 % in sim; real data only measures (camera calibration, tests).
 4. **Student:** image encoders (DINOv2-small as in 4b for the C920; a small CNN or a shared encoder for the wrist
    camera) + proprioception (encoder angles, goals, last action) → 6 actions, plus auxiliary heads (ball xy, bowl xy).
    Must run at 30 Hz on the Mac (measure the encoder latency first; v7a's loop already has 17 ms mean latency).
+   **Encoder budget:** if DINOv2 on the C920 plus a wrist encoder exceeds the ~15 ms left on Mac MPS, use lighter
+   options: a small ResNet / CNN, or the C920 encoded once / asynchronously (it is a static scene) and only the wrist
+   camera per step. **Memory:** a short history (a small GRU or a frame / proprio stack) for the ball's velocity and
+   brief occlusions (the cup / jaw may hide the ball from the wrist camera in the pinch). The teacher's time-based
+   settle (10 steps) would also need memory to imitate; better make the DAgger expert's phase switch **state-based**
+   (e.g. the arm nearly still at the pre-grasp) and test whether the settle is needed at all.
 5. **Training:** behaviour cloning on teacher rollouts, then DAgger rounds (student acts with mixing β, the teacher
    labels, the dataset grows), with visual and dynamics randomization as in 5b.
 6. **Sim gate (pre-registered):** the student, on native MuJoCo with the fine cup and full randomization, from the
