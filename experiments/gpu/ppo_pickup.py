@@ -202,6 +202,9 @@ def make_train(env, n_envs, n_steps, iterations):
                    "success_approach": (b_done & (b_kind == 4) & (b_outcome == CODE["success"])).sum()
                    / jnp.maximum((b_done & (b_kind == 4)).sum(), 1),
                    "milestone_approach": (b_done & (b_kind == 4) & b_milestone).sum() / jnp.maximum((b_done & (b_kind == 4)).sum(), 1),
+                   "success_approached": (b_done & (b_kind == 5) & (b_outcome == CODE["success"])).sum()
+                   / jnp.maximum((b_done & (b_kind == 5)).sum(), 1),
+                   "milestone_approached": (b_done & (b_kind == 5) & b_milestone).sum() / jnp.maximum((b_done & (b_kind == 5)).sum(), 1),
                    **losses}
         return Runner(params, opt, env_state, obs, episode_return, key, it + 1), metrics
 
@@ -240,6 +243,7 @@ def train(env, seed, total_steps, log=print, checkpoint=None, resume=None, n_env
         if i % 5 == 0 or i == iterations - 1 or i < first + 10:
             log(f"iter {i + 1}/{iterations}: {metrics['steps']:,} steps, return {metrics['mean_return']:.2f}, "
                 f"success full {metrics['success_full']:.3f} claw {metrics['success_scoop']:.3f} pinched {metrics['success_pinched']:.3f} "
+                f"APPROACHED {metrics['success_approached']:.3f} (lift1st {metrics['milestone_approached']:.3f}), "
                 f"approach {metrics['success_approach']:.3f}, lift1st claw {metrics['milestone_claw']:.3f} "
                 f"approach {metrics['milestone_approach']:.3f} full {metrics['milestone_full']:.3f}, "
                 f"level {metrics['level']:.2f}, carried {metrics['carried_share']:.3f}, refused {metrics['refused_share']:.3f} "

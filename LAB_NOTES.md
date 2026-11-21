@@ -2,6 +2,21 @@
 
 Prediction first, then result. Newest entry at the top.
 
+## 2026-11-21 — Step 5b: hover 8 cm (approach nudges 11 / 32 → 2 / 32 balls); run 8 trains on post-approach states
+
+**Approach nudging** (nominal, 32 episodes, ball moved > 0.5 cm by the time the arm reaches the hover): 5 cm hover
+11 / 32 (balls 13–22 cm out); **8 cm hover 2 / 32**; 5 cm + a raised via pose 2 / 32; 8 cm + via 2 / 32 (3 by the end);
+10 cm + via 2 / 32 (7 by the end: the longer descent nudges). All reach the pre-grasp 32 / 32. Chosen: 8 cm, no via
+(the same two balls are nudged in every variant). Turning pan / roll / wrist at the start height first: 3 / 32 arrive.
+**Approached pool** (`experiments/pickup/approached_pool.py`, `outputs/pickup_approached_pool.npz`): 512 full-start
+episodes with full randomization run the teacher's approach (8 cm hover, jaw open until down, close to 2600, 10
+settle steps); **501 / 512** handoff states kept, each with its hidden lift offset (−1.0 … 4.5°), ball bias and the
+ball's original start. (A first 2048-episode run was stopped after 2 of 8 batches: ~10 min per 256 on the Mac CPU,
+and it saved only at the end: own error, 496 states lost; it saves per batch now.)
+**Run 8** (`pickup_20261121_232558_warm7`, warm from run 7's final checkpoint, log std floored at −1.0): starts approached 0.70 / claw 0.15 /
+pinched 0.15, no full starts and no curriculum (the teacher always hands over after the approach); claw and pinched
+starts no longer cancel the hidden lift offset, and claw balls are placed for the intended (unsagged) cup pose.
+
 ## 2026-11-21 — Step 5b run 7 stopped; teacher = lookup "IK" approach -> RL grasp: 38 % end-to-end (coarse sim)
 
 **Run 7** (`pickup_20261121_202859_warm6`): stopped at 52.4M steps (user's call: option A). Approach success flat at

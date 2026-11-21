@@ -27,7 +27,7 @@ from sim.throw_cup import CUP_BODY, CUP_VISUAL
 from sim.throw_frame import ruler_heading
 from sim.throw_model import counts_to_angles
 
-HOVER_RISE_M = 0.05
+HOVER_RISE_M = 0.08                      # 3 cm: path dips; 5 cm: 11 / 32 balls nudged; 8 cm: 2 / 32 (nominal)
 HOVER_STEP_M = 0.005
 
 

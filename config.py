@@ -561,3 +561,4 @@ PICKUP_WARP_NJMAX = 768
 PICKUP_WARP_CCD_PER_ENV = 64
 PICKUP_POLICY_DIR = POLICY_DIR / "gpu_pickup"
 PICKUP_PINCHED_POOL = ROOT / "outputs" / "pickup_pinched_pool.npz"   # experiments/pickup/pinched_pool.py (run 4)
+PICKUP_APPROACHED_POOL = ROOT / "outputs" / "pickup_approached_pool.npz"   # experiments/pickup/approached_pool.py (run 8)

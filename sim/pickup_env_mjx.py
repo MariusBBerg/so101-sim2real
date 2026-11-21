@@ -134,7 +134,8 @@ CODE = {name: i for i, name in enumerate(OUTCOMES)}
 #   above the ball's centre: 0 / 88 scripted scoops worked.)
 # "seated" = cup tilt <= 20 deg, lip <= 6 cm, the ball at the seat point.
 # The easy share falls linearly from EASY_SHARE[0] to EASY_SHARE[1] over curriculum_steps (reset's level 0 -> 1).
-EASY_SHARE = (0.7, 0.15)                 # run 7 (runs 2-6: 0.6 -> 0.2)
+EASY_SHARE = (1.0, 1.0)                  # run 8: no full starts (the teacher always hands over after the IK
+                                         # approach); run 7: 0.7 -> 0.15; runs 2-6: 0.6 -> 0.2
 # Run 4: of the easy starts, claw / pinched / seated. "pinched" = states from experiments/pickup/pinched_pool.py (the
 # ball pinched against the rim and carried > 1.5 cm by a scripted claw): a reverse-curriculum step between the claw
 # pre-grasp and the seated start. Run 3 (claw / seated 0.7 / 0.3, no pinched) solved seated starts (~100 %) but never a
@@ -142,9 +143,15 @@ EASY_SHARE = (0.7, 0.15)                 # run 7 (runs 2-6: 0.6 -> 0.2)
 # "approach" (kind 4, prepared during run 6, off until enabled): the arm a fraction APPROACH_FRAC of the straight
 # joint path from the full start toward a claw pre-grasp, the ball where that claw pose expects it. Bridges the full start
 # (run 6: no first lift from it) to the claw starts (run 6: success 0.15 at 25.6M steps).
-APPROACH_OF_EASY = 0.7                   # run 7: approach 0.7 / claw 0.2 / pinched 0.1 (run 6 solved claw 0.8, pinched
+# Run 8: "approached" (kind 5) = real post-approach states (experiments/pickup/approached_pool.py: the teacher's scripted
+# approach in the randomized sim, stored at the handoff with its sag, ball bias and ball start); claw / pinched starts
+# no longer cancel the hidden lift offset (CANCEL_SAG): the policy had never trained on a sagged pre-grasp, and the
+# teacher eval lost most far / sagged episodes (38 % overall, 10-20 % at 15-25 cm, 20 % at 3-4.6 deg sag).
+APPROACHED_OF_EASY = 0.7
+CANCEL_SAG = False
+APPROACH_OF_EASY = 0.0                   # run 7: approach 0.7 / claw 0.2 / pinched 0.1 (run 6 solved claw 0.8, pinched
 APPROACH_FRAC = (0.05, 0.95)             # 0.96: small retention shares); the fraction spans the full start to the claw
-CLAW_OF_EASY, PINCHED_OF_EASY, SEATED_OF_EASY = 0.2, 0.1, 0.0   # run 4: seated dropped (fresh-eyes audit: its
+CLAW_OF_EASY, PINCHED_OF_EASY, SEATED_OF_EASY = 0.15, 0.15, 0.0   # run 8 (run 7: 0.2, 0.1, 0)   # run 4: seated dropped (fresh-eyes audit: its
                                                                  # short +15 episodes dominated advantage scale)
 POOL_GRID_STEP = 32
 POOL_ROLLS = (1948, 2048, 2148)
@@ -245,7 +252,7 @@ class Episode(NamedTuple):
     lift_offset: jax.Array      # rad
     ball_bias: jax.Array        # (2,) m
     delay_ticks: jax.Array      # () int
-    kind: jax.Array             # () int: 0 full start, 1 claw pool, 2 seated pool, 3 pinched pool, 4 approach
+    kind: jax.Array             # () int: 0 full start, 1 claw pool, 2 seated pool, 3 pinched pool, 4 approach, 5 approached
     target: jax.Array           # (6,) counts: the claw pose the ball is placed for (kinds 1 and 4)
     pool_index: jax.Array       # () int
 
@@ -370,11 +377,29 @@ class PickupMJX:
         self.scoop_offsets = jnp.asarray(pools["scoop"][1], dtype=jnp.float32)
         self.seated_poses = jnp.asarray(pools["seated"], dtype=jnp.float32)
         self.load_pinched()
+        self.load_approached()
         self.opening = float(np.max(model.mesh_vert[model.mesh_vertadr[model.geom_dataid[cup_visual]]:
                                                     model.mesh_vertadr[model.geom_dataid[cup_visual]]
                                                     + model.mesh_vertnum[model.geom_dataid[cup_visual]]] @ _quat_rot(
                                                         model.geom_quat[cup_visual]).T[:, 2]
                                      + model.geom_pos[cup_visual][2]))
+
+    def load_approached(self):
+        """The approached pool (config.PICKUP_APPROACHED_POOL); without the file, approached draws fall back to claw."""
+        path = config.PICKUP_APPROACHED_POOL
+        nq, nv = self.model.nq, self.model.nv
+        if path.exists():
+            pool = np.load(path)
+            arrays = [pool[k] for k in ("qpos", "qvel", "goal", "lift_offset", "ball_bias", "ball_start")]
+        else:
+            arrays = [np.zeros((0, nq)), np.zeros((0, nv)), np.zeros((0, 6)), np.zeros(0), np.zeros((0, 2)), np.zeros((0, 2))]
+        self.has_approached = len(arrays[0]) > 0
+        pad = lambda a: a if len(a) else np.zeros((1,) + a.shape[1:])
+        qpos, qvel, goal, lift, bias, ball0 = (pad(a) for a in arrays)
+        self.approached_qpos, self.approached_qvel = jnp.asarray(qpos), jnp.asarray(qvel)
+        self.approached_goal = jnp.asarray(goal, dtype=jnp.float32)
+        self.approached_lift, self.approached_bias = jnp.asarray(lift), jnp.asarray(bias)
+        self.approached_ball0 = jnp.asarray(ball0)
 
     def load_pinched(self):
         """The pinched pool (config.PICKUP_PINCHED_POOL); without the file, pinched draws fall back to claw starts."""
@@ -443,7 +468,7 @@ class PickupMJX:
 
     def sample_episode(self, key, level=1.0):
         """level 0..1: curriculum progress (the easy-start share falls from EASY_SHARE[0] to EASY_SHARE[1])."""
-        k = jax.random.split(key, 17)
+        k = jax.random.split(key, 18)
         x_edge = jax.random.uniform(k[0], (), minval=ZONE_X_CM[0], maxval=ZONE_X_CM[1]) / 100
         angle = jnp.radians(jax.random.uniform(k[1], (), minval=-ZONE_ANGLE_DEG, maxval=ZONE_ANGLE_DEG))
         r = x_edge + self.edge_x - self.axis[0]
@@ -455,10 +480,14 @@ class PickupMJX:
         easy_share = EASY_SHARE[0] + (EASY_SHARE[1] - EASY_SHARE[0]) * jnp.clip(level, 0.0, 1.0)
         draw = jax.random.uniform(k[12], ())
         pinched = PINCHED_OF_EASY if self.has_pinched else 0.0
-        kind = jnp.where(draw < easy_share * SEATED_OF_EASY, 2,
-                         jnp.where(draw < easy_share * (SEATED_OF_EASY + pinched), 3,
-                                   jnp.where(draw < easy_share * (SEATED_OF_EASY + pinched + APPROACH_OF_EASY), 4,
-                                             jnp.where(draw < easy_share, 1, 0))))
+        approached = APPROACHED_OF_EASY if self.has_approached else 0.0
+        b1 = SEATED_OF_EASY
+        b2 = b1 + pinched
+        b3 = b2 + APPROACH_OF_EASY
+        b4 = b3 + approached
+        kind = jnp.where(draw < easy_share * b1, 2, jnp.where(draw < easy_share * b2, 3, jnp.where(
+            draw < easy_share * b3, 4, jnp.where(draw < easy_share * b4, 5, jnp.where(draw < easy_share, 1, 0)))))
+        approached_i = jax.random.randint(k[16], (), 0, self.approached_goal.shape[0])
         scoop_i = jax.random.randint(k[13], (), 0, self.scoop_poses.shape[0])
         seated_i = jax.random.randint(k[13], (), 0, self.seated_poses.shape[0])
         pinched_i = jax.random.randint(k[13], (), 0, self.pinched_goal.shape[0])
@@ -466,7 +495,7 @@ class PickupMJX:
         pool_pose = jnp.where(kind == 3, self.pinched_goal[pinched_i], pool_pose)
         pan = jax.random.uniform(k[14], (), minval=-POOL_PAN_COUNTS, maxval=POOL_PAN_COUNTS)
         # The physical pose = the screened pool pose: the encoder's lift count is shifted by the hidden offset.
-        lift_shift = -lift_offset / (COUNTS_TO_RAD * self.sign[1])
+        lift_shift = -lift_offset / (COUNTS_TO_RAD * self.sign[1]) if CANCEL_SAG else 0.0
         pool_pose = pool_pose.at[0].add(pan).at[1].add(lift_shift)
         full_start = jnp.clip(jnp.asarray(START_POSE, float) + jitter, self.low, self.high)
         target = jnp.clip(pool_pose, self.low, self.high)
@@ -474,14 +503,19 @@ class PickupMJX:
         between = jnp.round(full_start + frac * (target - full_start))
         between = jnp.where(self.goal_unsafe(between), target, between)        # an unsafe midpoint: start at the claw
         start = jnp.where(kind == 0, full_start, jnp.where(kind == 4, between, target))
+        # Approached starts carry their own goal, hidden lift offset and ball-observation bias (the stored episode's).
+        start = jnp.where(kind == 5, self.approached_goal[approached_i], start)
+        lift_offset = jnp.where(kind == 5, self.approached_lift[approached_i], lift_offset)
+        ball_bias = jnp.where(kind == 5, self.approached_bias[approached_i], jax.random.normal(k[10], (2,)) * BALL_BIAS_M)
         return Episode(
             ball_xy=self.from_ruler(ruler_xy), start=start,
             ball_slide=u(k[3], BALL_SLIDE), ball_roll=u(k[4], BALL_ROLL), jaw_friction=u(k[5], JAW_FRICTION),
             joint_friction=u(k[6], JOINT_FRICTION, (6,)), acceleration=u(k[7], ACCELERATION),
             torque_scale=u(k[8], TORQUE_SCALE), lift_offset=lift_offset,
-            ball_bias=jax.random.normal(k[10], (2,)) * BALL_BIAS_M,
+            ball_bias=ball_bias,
             delay_ticks=jax.random.randint(k[11], (), DELAY_TICKS[0], DELAY_TICKS[1] + 1),
-            kind=kind, pool_index=jnp.where((kind == 1) | (kind == 4), scoop_i, jnp.where(kind == 3, pinched_i, seated_i)),
+            kind=kind, pool_index=jnp.where((kind == 1) | (kind == 4), scoop_i, jnp.where(
+                kind == 3, pinched_i, jnp.where(kind == 5, approached_i, seated_i))),
             target=target)
 
     def episode_model(self, episode):
@@ -496,7 +530,9 @@ class PickupMJX:
     def reset_from(self, episode, k_noise):
         """The reset for a given draw (scripted checks and tests set the draw themselves)."""
         q = self.counts_to_q(episode.start, episode.lift_offset)
-        q_target = self.counts_to_q(episode.target, episode.lift_offset)   # approach starts: the ball is placed for
+        # The ball is placed for the INTENDED cup pose (no sag) unless the sag is cancelled (runs 2-7): a sagging arm
+        # then sits lower than planned, as after the real approach.
+        q_target = self.counts_to_q(episode.target, episode.lift_offset if CANCEL_SAG else 0.0)
         kin = mjx.kinematics(self.mx, self.data0.replace(qpos=self.data0.qpos.at[:6].set(q_target)))   # the claw pose
         cup_pos, cup_rot = kin.xpos[self.cup_body], kin.xmat[self.cup_body]
         # Easy starts place the ball relative to the cup: seated (kind 2) or 3-6 cm from the opening (kind 1, the
@@ -534,7 +570,13 @@ class PickupMJX:
         stored_v = stored_v.at[v:v + 2].set(turn @ stored_v[v:v + 2]).at[v + 3:v + 5].set(turn @ stored_v[v + 3:v + 5])
         qpos = jnp.where(pinched, turned_q, qpos)
         qvel = jnp.where(pinched, stored_v, qvel)
-        episode = episode._replace(ball_xy=qpos[self.ball_q:self.ball_q + 2])
+        # Approached starts: the stored post-approach state (the plant pose with its sag) and the ball's original start.
+        approached = episode.kind == 5
+        a_index = jnp.minimum(episode.pool_index, self.approached_qpos.shape[0] - 1)
+        qpos = jnp.where(approached, self.approached_qpos[a_index].astype(qpos.dtype), qpos)
+        qvel = jnp.where(approached, self.approached_qvel[a_index].astype(qvel.dtype), qvel)
+        episode = episode._replace(ball_xy=jnp.where(approached, self.approached_ball0[a_index].astype(qpos.dtype),
+                                                     qpos[self.ball_q:self.ball_q + 2]))
         q = qpos[:6]
         data = mjx.forward(self.episode_model(episode), self.data0.replace(qpos=qpos, qvel=qvel))
         _, seat_distance, _ = self.ball_in_cup(data)
