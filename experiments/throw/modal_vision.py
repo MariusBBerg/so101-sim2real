@@ -49,3 +49,15 @@ def train(data: str = "vision_data_v2"):
     run = time.strftime("vision_%Y%m%d_%H%M%S")
     print("run", run, "data", data, flush=True)
     train_remote.remote(run, data)
+
+
+# Robust launch (2026-11-21: a `modal run --detach` job was cancelled when the local client lost its connection):
+# deploy the app, then spawn the job; a spawned call on a deployed app does not depend on the local client.
+#     MODAL_PROFILE=wynzieu MODAL_IMAGE_BUILDER_VERSION=2025.06 modal deploy experiments/throw/modal_vision.py
+#     MODAL_PROFILE=wynzieu python -m experiments.throw.modal_vision spawn vision_data_v2
+if __name__ == "__main__":
+    import sys
+    if sys.argv[1:2] == ["spawn"]:
+        run = time.strftime("vision_%Y%m%d_%H%M%S")
+        call = modal.Function.from_name("so101-vision", "train_remote").spawn(run, sys.argv[2])
+        print("run", run, "call", call.object_id, flush=True)
