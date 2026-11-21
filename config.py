@@ -510,3 +510,20 @@ PICKUP_POSE_PROBE = {
     "sim_jaw_cup_count": 2129,
     "sim_jaw_ball_count": 2456,
 }
+# Step 5a.2: sim reach sweep (experiments/pickup/reach_sweep.py). How low can the cup's lip get near the table, at each
+# tilt and distance? Grid over lift / elbow / wrist counts, pan straight (the result is the same at any pan: a rotation
+# about the pan axis on a flat table), roll held at 2048 like the throw, moving jaw at 3200 (open). First run (strict
+# rule, other parts >= 1 cm): no pose with the cup tilted < 114 deg, because the fixed jaw sits ~2.2 cm below a level
+# cup. So every part except the moving jaw may now touch the table (>= floor_cm) and the sweep reports the cup's
+# lowest height. Not modelled: the real wrist camera (the sim's camera_mount is the Menagerie part), link-link contact.
+PICKUP_REACH_SWEEP = {
+    "step_counts": 16,                  # grid step for motors 2, 3, 4
+    "limit_margin_counts": 50,          # from the calibrated range ends and the model's joint stops
+    "roll_count": 2048,
+    "gripper_count": 3200,
+    "floor_cm": 0.0,                    # every part except the moving jaw: at or above the table
+    "opening_max_cm": 8.0,              # only poses with the cup opening this low are kept
+    "tilt_bins_deg": (10, 20, 30, 45, 60),   # cup axis from vertical
+    "x_bin_cm": 3,
+    "out": ROOT / "outputs" / "pickup_reach_sweep.json",
+}

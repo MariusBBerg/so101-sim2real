@@ -47,7 +47,13 @@ Keep 5a.5–5a.7 lightweight (user, 2026-11-21): a few descriptive repeats each,
    and the pose is re-read afterwards (drift > 10 counts flagged). Light ceremony (a calibration, not a test).
    Limits: torque-off ≠ torque-held sag; ruler ~±0.5 cm.
 2. **Reach sweep (sim):** where can the cup be held flat at table height? Defines the pickup zone and checks
-   that the probe's low poses are realistic.
+   that the probe's low poses are realistic. **Done 2026-11-21** (`experiments/pickup/reach_sweep.py`, roll 2048,
+   jaw 3200, Menagerie jaw shape): the **fixed jaw sits ~2.2 cm below a level cup**, so it touches the table
+   first; with it touching, the lip's lowest point is 2.9 cm (tilt ≤ 10°), **1.7 cm (≤ 20°, leaning outward)**,
+   1.4 cm (≤ 45°), at 15–39 cm from the base edge (opening centre). The ball's centre is at 2.0 cm: the lip gets
+   only ~3 mm under it at 20°, so the ball must be pushed over the lip (the open moving jaw is ~4.9 cm up, above the
+   ball's top). The jaw rides on the table in every scoop. Check on the real arm: lip height with the jaw resting
+   on the table at ~20° (ruler, torque off), since the 2.2 cm comes from the Menagerie jaw mesh.
 3. **Wrist camera into the sim:** measure the mount (box + bracket) and camera mass, add as collision + inertia.
    Check its clearance, its cable, and its field of view / occlusion at the low pickup poses.
 4. **Safety upgrade:** clearance check with `calibrated=True`, the cup and the wrist camera. Two zones: 5 cm for
