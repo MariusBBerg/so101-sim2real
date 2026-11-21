@@ -2,6 +2,22 @@
 
 Prediction first, then result. Newest entry at the top.
 
+## 2026-11-21 — Step 4b MOVED-CAMERA RESULT: 4/6 in (PASS, rule ≥ 4); P4 3/3, P2 1/3 with a leftward error
+
+`data/throw_4b_throws_moved/throw00–05`, v4 zero-shot, camera notes logged: P2 "59 −10 50", P4 "59 10 50".
+**By the pre-registered rule: 4/6 = PASS.**
+- **P4 (camera ~10 cm left): 3/3 in.** Two of these bowls stood on the other side from their listed spot (estimates
+  −16.2 for spot +12, +13.6 for spot −3); both went in, so the camera placed them right.
+- **P2 (camera ~10 cm right): 1/3.** throw00 in but "barely, on the left side"; throw01 refused (29.4 cm along the line,
+  just short of the band); throw02 **side**, "hit the left side again". The estimates lean to the robot's left (+y).
+**Photos of the P2 throws (descriptive):** the bowl sits at the bottom edge of the frame, partly cut off (01, 02), the
+user's hand holding the ball is in the frame (01, 02), and a wooden ruler lies on the table. All three are outside the
+protocol (hands / ruler out of the frame) or the training data. Likely causes of the P2 error, not verified (no true
+positions were typed). The user's guess ("moved the camera too much to the right") does not match the logged note,
+which equals the instruction; the camera's turn after the move is not recorded.
+**Reading:** moved-camera throws work zero-shot when the throwing area is fully in the frame (P4); framing and clutter
+in the frame matter. The throw script, unlike the gate script, has no framing preview: add one before more throws.
+
 ## 2026-11-21 — Step 4b MOVED-CAMERA PRE-REGISTRATION: v4 zero-shot, 6 throws with the camera moved
 
 **Why:** the v4 session ran with the camera at P1 only (deviation, see below), so moved-camera throws are untested.
