@@ -490,3 +490,23 @@ THROW_4B_THROWS_MOVED = {
     "rule_hits": 4,
 }
 THROW_4B_THROW_SESSION = "moved"  # "option2" (done 7/10), "v4" (done 8/10 at P1), "moved" = THROW_4B_THROWS_MOVED
+
+# Step 5 pickup (plans/step5_pickup.md). 5a.1: read-only pose probe (experiments/pickup/pose_probe.py). Torque
+# stays off; the user holds the arm at each pose and measures the cup's opening centre with a ruler (ruler frame:
+# x from the base's front edge, y + = the robot's LEFT seen from behind, z above the table). One timestamped file
+# per run, never overwritten.
+PICKUP_POSE_PROBE = {
+    "dir": DATA_DIR / "pickup_pose_probe",
+    "poses": (
+        ("P1", "v7_start: match the start counts shown (each within ~20). Cup tilted ~20 deg, pan straight."),
+        ("P2", "low near: pan straight, cup roughly level, opening ~4 cm above the table, ~15 cm out from the edge."),
+        ("P3", "low far: pan straight, cup roughly level, opening ~4 cm above the table, ~25 cm out."),
+        ("P4", "low side: like P2/P3 at ~20 cm out, with the pan turned ~30 deg to the robot's LEFT."),
+    ),
+    "reads_per_pose": 5,          # encoder reads per kept pose (median)
+    "max_drift_counts": 10,       # pose re-read after the ruler measurement: more than this = flagged (arm moved)
+    "jaw_repeats": 3,             # torque-off jaw-contact readings per target (median)
+    # Sim references (LAB_NOTES cup entry, 2026-11-20): the moving jaw meets the cup at ~2129, a seated ball at ~2456.
+    "sim_jaw_cup_count": 2129,
+    "sim_jaw_ball_count": 2456,
+}
