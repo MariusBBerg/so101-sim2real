@@ -55,11 +55,20 @@ def test_screen_known_poses():
     assert screen_path([deeper], "pickup", start=scoop)
 
 
+def _full_start(env, reset):
+    """A reset with a full start (kind 0); the curriculum draws easy starts too."""
+    for i in range(50):
+        state, obs = reset(jax.random.PRNGKey(i), 1.0)
+        if int(state.episode.kind) == 0:
+            return state, obs
+    raise AssertionError("no full start in 50 draws")
+
+
 @pytest.mark.slow
 def test_env_contract():
     from sim.pickup_env_mjx import PickupMJX
     env = PickupMJX(impl="jax")
-    state, obs = jax.jit(env.reset)(jax.random.PRNGKey(0))
+    state, obs = _full_start(env, jax.jit(env.reset))
     assert obs.shape == (32,)
     assert not bool(env.goal_unsafe(state.episode.start))
     state, obs, reward, terminated, truncated, info = jax.jit(env.step)(state, jnp.zeros(6), jax.random.PRNGKey(1))
@@ -72,7 +81,7 @@ def test_env_success_and_upside_down():
     from mujoco import mjx
     from sim.pickup_env_mjx import CODE, PickupMJX
     env = PickupMJX(impl="jax")
-    state, _ = jax.jit(env.reset)(jax.random.PRNGKey(0))
+    state, _ = _full_start(env, jax.jit(env.reset))
     d = state.data
     rot = d.xmat[env.cup_body]
     seat = d.xpos[env.cup_body] + rot @ env.rest
@@ -87,7 +96,7 @@ def test_env_success_and_upside_down():
     assert bool(env.ball_in_cup(d.replace(xpos=d.xpos.at[env.ball_body].set(seat)))[0])
     state = state._replace(data=d)
     step = jax.jit(env.step)
-    for i in range(12):                      # ball seated, cup level ~10 cm up, jaw goal 3200: success after 10 steps
+    for i in range(12):                      # ball seated, cup level ~9 cm up, jaw goal 3200: success after 10 steps
         state, _, reward, terminated, _, info = step(state, jnp.zeros(6), jax.random.PRNGKey(i))
         if bool(terminated):
             break

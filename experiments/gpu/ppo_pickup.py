@@ -131,16 +131,16 @@ class Runner(NamedTuple):
 
 
 def make_train(env, n_envs, n_steps, iterations):
-    reset = jax.vmap(env.reset)
+    reset = jax.vmap(env.reset, in_axes=(0, None))
     step = jax.vmap(env.step)
 
     def init(key):
         k_params, k_env, key = jax.random.split(key, 3)
-        env_state, obs = reset(jax.random.split(k_env, n_envs))
+        env_state, obs = reset(jax.random.split(k_env, n_envs), 0.0)
         params = init_params(k_params, obs.shape[-1])
         return Runner(params, adam_init(params), env_state, obs, jnp.zeros(n_envs), key, jnp.array(0, jnp.int32))
 
-    def rollout(params, env_state, obs, episode_return, key, deterministic=False):
+    def rollout(params, env_state, obs, episode_return, key, deterministic=False, level=1.0):
         def env_step(carry, key):
             env_state, obs, episode_return = carry
             k_act, k_env, k_reset = jax.random.split(key, 3)
@@ -151,19 +151,20 @@ def make_train(env, n_envs, n_steps, iterations):
                                                                             jax.random.split(k_env, n_envs))
             done = terminated | truncated
             episode_return = episode_return + reward
-            fresh, fresh_obs = reset(jax.random.split(k_reset, n_envs))
+            fresh, fresh_obs = reset(jax.random.split(k_reset, n_envs), level)
             env_state = where_done(done, fresh, env_state)
             next_obs = jnp.where(done[:, None], fresh_obs, next_obs)
             out = (obs, action, logp, val, reward, done, jnp.where(done, info["outcome"], 0),
-                   jnp.where(done, episode_return, 0.0), info["in_cup"], info["saturated"], info["refused"])
+                   jnp.where(done, episode_return, 0.0), info["in_cup"], info["saturated"], info["refused"], info["kind"])
             return (env_state, next_obs, jnp.where(done, 0.0, episode_return)), out
         return jax.lax.scan(env_step, (env_state, obs, episode_return), jax.random.split(key, n_steps))
 
     def iteration(runner):
         params, opt, env_state, obs, episode_return, key, it = runner
         key, k_roll, k_update = jax.random.split(key, 3)
-        (env_state, obs, episode_return), traj = rollout(params, env_state, obs, episode_return, k_roll)
-        b_obs, b_act, b_logp, b_val, b_rew, b_done, b_outcome, b_return, b_in_cup, b_sat, b_refused = traj
+        level = jnp.clip(it * n_envs * n_steps / T["curriculum_steps"], 0.0, 1.0)
+        (env_state, obs, episode_return), traj = rollout(params, env_state, obs, episode_return, k_roll, level=level)
+        b_obs, b_act, b_logp, b_val, b_rew, b_done, b_outcome, b_return, b_in_cup, b_sat, b_refused, b_kind = traj
         advantages, returns = gae(b_rew, b_val, b_done, value(params, obs))
         flat = lambda x: x.reshape((n_steps * n_envs,) + x.shape[2:])
         batch = tuple(map(flat, (b_obs, b_act, b_logp, advantages, returns)))
@@ -177,6 +178,11 @@ def make_train(env, n_envs, n_steps, iterations):
                    "saturated_share": b_sat.mean(), "refused_share": b_refused.mean(), "lr": lr, "std": jnp.exp(log_std_of(params)).mean(),
                    "worlds_buffer_overflow": overflow, "worlds_iteration_limit": iteration_limit,
                    **{f"out_{name}": (b_done & (b_outcome == code)).sum() / per for name, code in CODE.items() if name},
+                   # The real goal: success from the full start (kind 0), not the easy curriculum starts.
+                   "success_full": (b_done & (b_kind == 0) & (b_outcome == CODE["success"])).sum()
+                   / jnp.maximum((b_done & (b_kind == 0)).sum(), 1),
+                   "success_easy": (b_done & (b_kind > 0) & (b_outcome == CODE["success"])).sum()
+                   / jnp.maximum((b_done & (b_kind > 0)).sum(), 1), "level": level,
                    **losses}
         return Runner(params, opt, env_state, obs, episode_return, key, it + 1), metrics
 
@@ -212,7 +218,7 @@ def train(env, seed, total_steps, log=print, checkpoint=None, resume=None, n_env
         history.append(metrics)
         if i % 5 == 0 or i == iterations - 1 or i < first + 10:
             log(f"iter {i + 1}/{iterations}: {metrics['steps']:,} steps, return {metrics['mean_return']:.2f}, "
-                f"success {metrics['out_success']:.3f} refused {metrics['refused_share']:.3f} "
+                f"success full {metrics['success_full']:.3f} easy {metrics['success_easy']:.3f} level {metrics['level']:.2f} refused {metrics['refused_share']:.3f} "
                 f"knocked {metrics['out_knocked_away']:.3f} timeout {metrics['out_timeout']:.3f}, "
                 f"in_cup {metrics['in_cup_share']:.3f}, sat {metrics['saturated_share']:.3f}, std {metrics['std']:.3f}, "
                 f"ovf {metrics['worlds_buffer_overflow']:.0f} itlim {metrics['worlds_iteration_limit']:.0f}, "

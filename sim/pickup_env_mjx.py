@@ -28,9 +28,11 @@ Randomized per episode (DOMAIN): ball start (zone), start pose jitter, ball-tabl
 friction (all gripper / cup / mount geoms), joint friction, servo acceleration, the torque clip, a hidden lift offset
 (the plant's lift sits LIFT_OFFSET_DEG lower than the encoder says: 5a.1's z sag), the ball observation's bias.
 
-Reward per control step (all x REWARD_SCALE): approach 0.3 (1 - tanh(d / 0.08)) (d = ball to the cup seat point),
-in_cup 0.5, lift 1.0 x in_cup x clip(height / 0.08), stall -STALL_PENALTY x the share of saturated torque ticks,
-action rate -0.005, a refused goal -REFUSED_PENALTY. in_cup needs the cup's opening facing up (tilt < 60 deg).
+Reward per control step (all x REWARD_SCALE): progress PROGRESS_GAIN x (previous - current d) (d = ball to the cup
+seat point, clipped at 0.25 m; potential-based, so hovering pays 0), lift 1.0 x in_cup x clip(height / 0.08), stall -STALL_PENALTY x the share of saturated torque ticks,
+action rate -0.005, a refused goal -REFUSED_PENALTY. in_cup needs the cup's opening not facing down (tilt < 105 deg).
+Second revision (after run pickup_20261121_162531 hovered for 4.3M steps, never in the cup): potential-based progress
+instead of a per-step approach reward, no flat in_cup reward, and a start-state curriculum (start_pools()).
 Success also needs the jaw goal open (>= 2900, the handoff). A new command takes effect DELAY_TICKS into the step.
 Revised after Neon's review 2026-11-21 (upside-down cup counted as in_cup; refusal and knock-away penalties drove a
 "keep away" optimum in the first GPU benchmark; value-target scale; ball velocity frame; latency). Terminal: success +SUCCESS_BONUS + the remaining steps x
@@ -42,6 +44,7 @@ Usage:
     state, obs, reward, terminated, truncated, info = env.step(state, action, key)
 """
 
+import functools
 import math
 from typing import NamedTuple
 
@@ -60,7 +63,7 @@ from sim.pickup_safety import ALLOWED_ON_TABLE, count_ranges, torque_limit_nm
 from sim.servo_v2 import ArmServos
 from sim.throw_cup import CUP_BODY, CUP_VISUAL
 from sim.throw_frame import ruler_heading
-from sim.throw_model import BALL_RADIUS, CALIBRATION_DELTA_DEG, _mapping, gripper_count_to_rad
+from sim.throw_model import BALL_RADIUS, CALIBRATION_DELTA_DEG, _mapping, counts_to_angles, gripper_count_to_rad
 
 CONTROL_HZ = 30
 PHYSICS_PER_CONTROL = 33
@@ -89,10 +92,13 @@ SUCCESS_STEPS = 10
 SUCCESS_GRIPPER_MIN = config.THROW_RL_GRIPPER_MIN   # success needs the jaw goal open (the handoff), not a pinch
 IN_CUP_RADIAL_M = 0.012                  # ball centre within this of the seat point's axis line ...
 IN_CUP_BELOW_M, IN_CUP_ABOVE_M = 0.008, 0.006   # ... and this far below / above the seat point (cup frame)
-IN_CUP_MAX_TILT_DEG = 60.0               # ... with the cup's opening facing up (an upside-down cup over the ball is not in)
+IN_CUP_MAX_TILT_DEG = 105.0              # ... with the cup's opening not facing down (an upside-down cup over the ball is
+                                         # not in; 60 before the curriculum: a sideways pinch may roll upright later)
 KNOCKED_AWAY_M = 0.15                    # the ball moved this far from its start without being in the cup: failure
 SUCCESS_BONUS = 10.0
-MAX_STEP_REWARD = 1.8
+MAX_STEP_REWARD = 1.0                    # the lift reward's maximum (the success bonus pays the remaining steps at this)
+PROGRESS_GAIN = 5.0                      # x (previous - current) distance to the seat point, m (potential-based: hovering pays 0)
+PROGRESS_CLIP_M = 0.25                   # distances beyond this count as this
 FAILURE_REWARD = -0.5                    # knocked away (was -2 with a displacement penalty: the policy learned to keep away)
 ACTION_RATE_PENALTY = 0.005
 REFUSED_PENALTY = 0.05                   # was 0.5 > the approach reward: exploration near the table was punished
@@ -100,6 +106,89 @@ STALL_PENALTY = 0.5
 REWARD_SCALE = 0.1                       # all rewards x this (the success bonus reaches ~280 unscaled)
 OUTCOMES = ("", "success", "knocked_away", "timeout")
 CODE = {name: i for i, name in enumerate(OUTCOMES)}
+
+
+# Start-state curriculum (after the first run hovered: 4.3M steps, never in the cup). Easy starts, from host-built
+# pools: "scoop" = the cup lip <= 3 cm above the table, cup tilt <= 45 deg, jaws / cup >= 2 mm above it, the pose passes
+# the real pickup screen; the ball 3-6 cm from the cup opening where it overlaps nothing. "seated" = cup tilt <= 20 deg,
+# lip <= 6 cm, the ball at the seat point (the policy learns lift + jaw-open first). The easy share falls linearly from
+# EASY_SHARE[0] to EASY_SHARE[1] over the training's curriculum_steps (reset's level 0 -> 1) and stays there.
+EASY_SHARE = (0.6, 0.2)
+SEATED_OF_EASY = 0.3
+POOL_GRID_STEP = 48
+POOL_ROLLS = (1748, 2048, 2348)
+POOL_PAN_COUNTS = 350                    # easy starts: pan = straight +- this (~31 deg)
+BALL_RING_M = (0.03, 0.06)
+
+
+@functools.cache
+def start_pools():
+    """Host-built easy-start pools: {"scoop": (poses (n, 6), ball offsets (n, 2) in the radial frame),
+    "seated": poses (m, 6)}. Radial frame: x from the pan axis through the cup opening centre, y to its left."""
+    from sim.pickup_safety import _screen, screen_pose
+    from sim.pickup_model import ball_rest_in_cup
+    model, data, *_ , ranges = _screen()
+    cup = model.body(CUP_BODY).id
+    g = model.geom(CUP_VISUAL).id
+    mesh = model.geom_dataid[g]
+    verts = model.mesh_vert[model.mesh_vertadr[mesh]:model.mesh_vertadr[mesh] + model.mesh_vertnum[mesh]]
+    rot = np.zeros(9)
+    mujoco.mju_quat2Mat(rot, model.geom_quat[g])
+    in_body = verts @ rot.reshape(3, 3).T + model.geom_pos[g]
+    opening_m = float(in_body[:, 2].max())                  # cup body frame, m: the lip's top
+    lip = in_body[in_body[:, 2] >= opening_m - 0.001]
+    axis_xy = np.asarray(ruler_heading()[0], float)
+    ball_q = model.jnt_qposadr[model.joint("ball").id]
+    ball_geom, table = model.geom("ball").id, model.geom("table").id
+    scoop, offsets, seated = [], [], []
+    rng = np.random.default_rng(0)
+    for roll in POOL_ROLLS:
+        for c2 in range(ranges[2][0], ranges[2][1], POOL_GRID_STEP):
+            for c3 in range(ranges[3][0], ranges[3][1], POOL_GRID_STEP):
+                for c4 in range(ranges[4][0], ranges[4][1], POOL_GRID_STEP):
+                    pose = {1: config.THROW_STRAIGHT_PAN_COUNT, 2: c2, 3: c3, 4: c4, 5: roll, 6: config.PICKUP_GRIPPER_MAX}
+                    data.qpos[:6] = counts_to_angles(pose, calibrated=True)
+                    data.qpos[ball_q:ball_q + 3] = [0, 0, -1]
+                    mujoco.mj_kinematics(model, data)
+                    r, o = data.xmat[cup].reshape(3, 3), data.xpos[cup]
+                    if o[2] > 0.1:
+                        continue
+                    lip_z = (lip @ r.T + o)[:, 2].min()
+                    tilt = math.degrees(math.acos(min(1.0, max(-1.0, r[2, 2]))))
+                    kind = "scoop" if (lip_z <= 0.03 and tilt <= 45) else "seated" if (lip_z <= 0.06 and tilt <= 20) else None
+                    if kind is None:
+                        continue
+                    problems, low = screen_pose(pose, "pickup")
+                    if problems or low["allowed_m"] < 0.002:
+                        continue
+                    row = [pose[m] for m in range(1, 7)]
+                    if kind == "seated":
+                        seated.append(row)
+                        continue
+                    data.qpos[:6] = counts_to_angles(pose, calibrated=True)
+                    mujoco.mj_kinematics(model, data)
+                    opening = data.xpos[cup] + data.xmat[cup].reshape(3, 3) @ np.array([0, 0, opening_m])
+                    radial = opening[:2] - axis_xy
+                    heading = math.atan2(radial[1], radial[0])
+                    c, s = math.cos(heading), math.sin(heading)
+                    placed = 0
+                    for _ in range(6):            # up to 2 ball places per pose that overlap nothing
+                        a = rng.uniform(-math.pi, math.pi)
+                        d = rng.uniform(*BALL_RING_M)
+                        local = np.array([d * math.cos(a), d * math.sin(a)])
+                        world = opening[:2] + np.array([c * local[0] - s * local[1], s * local[0] + c * local[1]])
+                        data.qpos[ball_q:ball_q + 3] = [*world, BALL_RADIUS + 5e-4]
+                        data.qpos[ball_q + 3:ball_q + 7] = [1, 0, 0, 0]
+                        mujoco.mj_forward(model, data)
+                        hit = any(ball_geom in (con.geom1, con.geom2) and table not in (con.geom1, con.geom2)
+                                  and con.dist < 0.002 for con in data.contact[:data.ncon])
+                        if not hit:
+                            scoop.append(row)
+                            offsets.append(local)
+                            placed += 1
+                            if placed == 2:
+                                break
+    return {"scoop": (np.array(scoop, float), np.array(offsets, float)), "seated": np.array(seated, float)}
 
 
 class Episode(NamedTuple):
@@ -114,6 +203,8 @@ class Episode(NamedTuple):
     lift_offset: jax.Array      # rad
     ball_bias: jax.Array        # (2,) m
     delay_ticks: jax.Array      # () int
+    kind: jax.Array             # () int: 0 full start, 1 scoop pool, 2 seated pool
+    pool_index: jax.Array       # () int
 
 
 class State(NamedTuple):
@@ -126,6 +217,13 @@ class State(NamedTuple):
     step_count: jax.Array
     held_steps: jax.Array       # consecutive steps meeting the success condition
     outcome: jax.Array
+    seat_distance: jax.Array    # () m, last step's ball-to-seat distance (progress reward)
+
+
+def _quat_rot(quat):
+    rot = np.zeros(9)
+    mujoco.mju_quat2Mat(rot, np.asarray(quat, float))
+    return rot.reshape(3, 3)
 
 
 def _hull(points):
@@ -222,6 +320,15 @@ class PickupMJX:
         self.jaw_mask = jnp.zeros(model.ngeom).at[jnp.asarray(grip)].set(1.0)
         self.base_friction = jnp.asarray(model.geom_friction)
         self.steps = CONTROL_STEPS
+        pools = start_pools()
+        self.scoop_poses = jnp.asarray(pools["scoop"][0], dtype=jnp.float32)
+        self.scoop_offsets = jnp.asarray(pools["scoop"][1], dtype=jnp.float32)
+        self.seated_poses = jnp.asarray(pools["seated"], dtype=jnp.float32)
+        self.opening = float(np.max(model.mesh_vert[model.mesh_vertadr[model.geom_dataid[cup_visual]]:
+                                                    model.mesh_vertadr[model.geom_dataid[cup_visual]]
+                                                    + model.mesh_vertnum[model.geom_dataid[cup_visual]]] @ _quat_rot(
+                                                        model.geom_quat[cup_visual]).T[:, 2]
+                                     + model.geom_pos[cup_visual][2]))
 
     # ---- mapping and geometry ----
 
@@ -274,22 +381,37 @@ class PickupMJX:
 
     # ---- reset ----
 
-    def sample_episode(self, key):
-        k = jax.random.split(key, 12)
+    def sample_episode(self, key, level=1.0):
+        """level 0..1: curriculum progress (the easy-start share falls from EASY_SHARE[0] to EASY_SHARE[1])."""
+        k = jax.random.split(key, 16)
         x_edge = jax.random.uniform(k[0], (), minval=ZONE_X_CM[0], maxval=ZONE_X_CM[1]) / 100
         angle = jnp.radians(jax.random.uniform(k[1], (), minval=-ZONE_ANGLE_DEG, maxval=ZONE_ANGLE_DEG))
         r = x_edge + self.edge_x - self.axis[0]
         ruler_xy = self.axis + r * jnp.stack([jnp.cos(angle), jnp.sin(angle)])
         jitter = jax.random.uniform(k[2], (6,), minval=-1.0, maxval=1.0) * jnp.asarray(START_JITTER, float)
         u = lambda key, lo_hi, shape=(): jax.random.uniform(key, shape, minval=lo_hi[0], maxval=lo_hi[1])
+        lift_offset = jnp.radians(u(k[9], LIFT_OFFSET_DEG))
+
+        easy_share = EASY_SHARE[0] + (EASY_SHARE[1] - EASY_SHARE[0]) * jnp.clip(level, 0.0, 1.0)
+        draw = jax.random.uniform(k[12], ())
+        kind = jnp.where(draw < easy_share * SEATED_OF_EASY, 2, jnp.where(draw < easy_share, 1, 0))
+        scoop_i = jax.random.randint(k[13], (), 0, self.scoop_poses.shape[0])
+        seated_i = jax.random.randint(k[13], (), 0, self.seated_poses.shape[0])
+        pool_pose = jnp.where(kind == 1, self.scoop_poses[scoop_i], self.seated_poses[seated_i])
+        pan = jax.random.uniform(k[14], (), minval=-POOL_PAN_COUNTS, maxval=POOL_PAN_COUNTS)
+        # The physical pose = the screened pool pose: the encoder's lift count is shifted by the hidden offset.
+        lift_shift = -lift_offset / (COUNTS_TO_RAD * self.sign[1])
+        pool_pose = pool_pose.at[0].add(pan).at[1].add(lift_shift)
+        full_start = jnp.clip(jnp.asarray(START_POSE, float) + jitter, self.low, self.high)
+        start = jnp.where(kind == 0, full_start, jnp.clip(pool_pose, self.low, self.high))
         return Episode(
-            ball_xy=self.from_ruler(ruler_xy),
-            start=jnp.clip(jnp.asarray(START_POSE, float) + jitter, self.low, self.high),
+            ball_xy=self.from_ruler(ruler_xy), start=start,
             ball_slide=u(k[3], BALL_SLIDE), ball_roll=u(k[4], BALL_ROLL), jaw_friction=u(k[5], JAW_FRICTION),
             joint_friction=u(k[6], JOINT_FRICTION, (6,)), acceleration=u(k[7], ACCELERATION),
-            torque_scale=u(k[8], TORQUE_SCALE), lift_offset=jnp.radians(u(k[9], LIFT_OFFSET_DEG)),
+            torque_scale=u(k[8], TORQUE_SCALE), lift_offset=lift_offset,
             ball_bias=jax.random.normal(k[10], (2,)) * BALL_BIAS_M,
-            delay_ticks=jax.random.randint(k[11], (), DELAY_TICKS[0], DELAY_TICKS[1] + 1))
+            delay_ticks=jax.random.randint(k[11], (), DELAY_TICKS[0], DELAY_TICKS[1] + 1),
+            kind=kind, pool_index=jnp.where(kind == 1, scoop_i, seated_i))
 
     def episode_model(self, episode):
         friction = self.base_friction.at[:, 0].multiply(1.0 + self.jaw_mask * (episode.jaw_friction - 1.0))
@@ -298,15 +420,32 @@ class PickupMJX:
 
     def reset(self, key, level=1.0):
         k_episode, k_noise = jax.random.split(key)
-        episode = self.sample_episode(k_episode)
+        episode = self.sample_episode(k_episode, level)
         q = self.counts_to_q(episode.start, episode.lift_offset)
+        kin = mjx.kinematics(self.mx, self.data0.replace(qpos=self.data0.qpos.at[:6].set(q)))
+        cup_pos, cup_rot = kin.xpos[self.cup_body], kin.xmat[self.cup_body]
+        # Easy starts place the ball relative to the cup: seated (kind 2) or 3-6 cm from the opening (kind 1, the
+        # pool's overlap-free offset in the radial frame: x from the pan axis through the opening centre).
+        opening = cup_pos + cup_rot @ jnp.array([0.0, 0.0, self.opening])
+        radial = opening[:2] - self.axis
+        heading = jnp.arctan2(radial[1], radial[0])
+        c, s = jnp.cos(heading), jnp.sin(heading)
+        offset = self.scoop_offsets[jnp.minimum(episode.pool_index, self.scoop_offsets.shape[0] - 1)]
+        scoop_xy = opening[:2] + jnp.stack([c * offset[0] - s * offset[1], s * offset[0] + c * offset[1]])
+        table_ball = jnp.concatenate([jnp.where(episode.kind == 1, scoop_xy, episode.ball_xy),
+                                      jnp.array([BALL_RADIUS + 5e-4])])
+        seated_ball = cup_pos + cup_rot @ (self.rest + jnp.array([0.0, 0.0, 0.002]))
+        ball = jnp.where(episode.kind == 2, seated_ball, table_ball)
+        episode = episode._replace(ball_xy=ball[:2])
         qpos = self.data0.qpos.at[:6].set(q)
-        qpos = qpos.at[self.ball_q:self.ball_q + 3].set(jnp.concatenate([episode.ball_xy, jnp.array([BALL_RADIUS + 5e-4])]))
+        qpos = qpos.at[self.ball_q:self.ball_q + 3].set(ball)
         qpos = qpos.at[self.ball_q + 3:self.ball_q + 7].set(jnp.array([1.0, 0, 0, 0]))
         data = mjx.forward(self.episode_model(episode), self.data0.replace(qpos=qpos))
+        _, seat_distance, _ = self.ball_in_cup(data)
         state = State(data=data, servo=servo.reset(q), episode=episode, goal_counts=episode.start,
                       prev_action=jnp.zeros(6), command=q, step_count=jnp.array(0, jnp.int32),
-                      held_steps=jnp.array(0, jnp.int32), outcome=jnp.array(0, jnp.int32))
+                      held_steps=jnp.array(0, jnp.int32), outcome=jnp.array(0, jnp.int32),
+                      seat_distance=jnp.minimum(seat_distance, PROGRESS_CLIP_M))
         return state, self.observation(state, k_noise)
 
     # ---- step ----
@@ -362,8 +501,9 @@ class PickupMJX:
         held_steps = jnp.where(held, state.held_steps + 1, 0)
         step_count = state.step_count + 1
 
-        reward = (0.3 * (1 - jnp.tanh(seat_distance / 0.08)) + 0.5 * in_cup
-                  + 1.0 * in_cup * jnp.clip(height / 0.08, 0.0, 1.0)
+        distance = jnp.minimum(seat_distance, PROGRESS_CLIP_M)
+        reward = (PROGRESS_GAIN * (state.seat_distance - distance)
+                  + MAX_STEP_REWARD * in_cup * jnp.clip(height / 0.08, 0.0, 1.0)
                   - STALL_PENALTY * saturated - ACTION_RATE_PENALTY * jnp.mean((action - state.prev_action) ** 2)
                   - REFUSED_PENALTY * refused)
         success = held_steps >= SUCCESS_STEPS
@@ -376,7 +516,7 @@ class PickupMJX:
                                     jnp.where(outcome == CODE["knocked_away"], FAILURE_REWARD, 0.0))
         reward = reward * REWARD_SCALE
         state = State(data=data, servo=servo_state, episode=e, goal_counts=goal, prev_action=action, command=command,
-                      step_count=step_count, held_steps=held_steps, outcome=outcome)
-        info = {"outcome": outcome, "refused": refused, "in_cup": in_cup, "height": height, "tilt_deg": jnp.degrees(tilt),
+                      step_count=step_count, held_steps=held_steps, outcome=outcome, seat_distance=distance)
+        info = {"outcome": outcome, "kind": e.kind, "refused": refused, "in_cup": in_cup, "height": height, "tilt_deg": jnp.degrees(tilt),
                 "saturated": saturated, "displacement": displacement}
         return state, self.observation(state, key), reward, outcome != 0, jnp.array(False), info

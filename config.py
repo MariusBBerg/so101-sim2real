@@ -547,7 +547,8 @@ PICKUP_TRAIN = {
     "envs": 1024, "rollout": 32,             # 32,768 samples per update (64 before Neon's review: few updates)
     "minibatch": 4096, "epochs": 5,
     "gamma": 0.99, "gae_lambda": 0.95, "clip": 0.2, "vf_coef": 0.5, "max_grad_norm": 0.5,
-    "ent_coef": 0.003, "lr": (3e-4, 3e-5),   # linear decay over the run
+    "ent_coef": 0.005, "lr": (3e-4, 3e-5),   # linear decay over the run (ent 0.003 in the first, hovering run)
+    "curriculum_steps": 30_000_000,          # easy-start share falls 0.6 -> 0.2 over these steps (pickup_env_mjx)
     "hidden": (256, 256), "log_std_range": (-2.5, 0.5),
     "steps": 100_000_000,                    # upper limit per seed; stop early once the success rate plateaus
     "checkpoint_every": 20,                  # iterations (a preempted Modal run resumes from the last one)
