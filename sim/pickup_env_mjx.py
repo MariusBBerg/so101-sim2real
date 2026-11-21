@@ -139,6 +139,11 @@ EASY_SHARE = (0.6, 0.2)
 # ball pinched against the rim and carried > 1.5 cm by a scripted claw): a reverse-curriculum step between the claw
 # pre-grasp and the seated start. Run 3 (claw / seated 0.7 / 0.3, no pinched) solved seated starts (~100 %) but never a
 # claw start in 13.6M steps; seated was all of its positive reward, so its share is now small.
+# "approach" (kind 4, prepared during run 6, off until enabled): the arm a fraction APPROACH_FRAC of the straight
+# joint path from the full start toward a claw pre-grasp, the ball where that claw pose expects it. Bridges the full start
+# (run 6: no first lift from it) to the claw starts (run 6: success 0.15 at 25.6M steps).
+APPROACH_OF_EASY = 0.0
+APPROACH_FRAC = (0.2, 0.8)
 CLAW_OF_EASY, PINCHED_OF_EASY, SEATED_OF_EASY = 0.5, 0.5, 0.0   # run 4: seated dropped (fresh-eyes audit: its
                                                                  # short +15 episodes dominated advantage scale)
 POOL_GRID_STEP = 32
@@ -240,7 +245,8 @@ class Episode(NamedTuple):
     lift_offset: jax.Array      # rad
     ball_bias: jax.Array        # (2,) m
     delay_ticks: jax.Array      # () int
-    kind: jax.Array             # () int: 0 full start, 1 claw pool, 2 seated pool, 3 pinched pool
+    kind: jax.Array             # () int: 0 full start, 1 claw pool, 2 seated pool, 3 pinched pool, 4 approach
+    target: jax.Array           # (6,) counts: the claw pose the ball is placed for (kinds 1 and 4)
     pool_index: jax.Array       # () int
 
 
@@ -437,7 +443,7 @@ class PickupMJX:
 
     def sample_episode(self, key, level=1.0):
         """level 0..1: curriculum progress (the easy-start share falls from EASY_SHARE[0] to EASY_SHARE[1])."""
-        k = jax.random.split(key, 16)
+        k = jax.random.split(key, 17)
         x_edge = jax.random.uniform(k[0], (), minval=ZONE_X_CM[0], maxval=ZONE_X_CM[1]) / 100
         angle = jnp.radians(jax.random.uniform(k[1], (), minval=-ZONE_ANGLE_DEG, maxval=ZONE_ANGLE_DEG))
         r = x_edge + self.edge_x - self.axis[0]
@@ -451,18 +457,23 @@ class PickupMJX:
         pinched = PINCHED_OF_EASY if self.has_pinched else 0.0
         kind = jnp.where(draw < easy_share * SEATED_OF_EASY, 2,
                          jnp.where(draw < easy_share * (SEATED_OF_EASY + pinched), 3,
-                                   jnp.where(draw < easy_share, 1, 0)))
+                                   jnp.where(draw < easy_share * (SEATED_OF_EASY + pinched + APPROACH_OF_EASY), 4,
+                                             jnp.where(draw < easy_share, 1, 0))))
         scoop_i = jax.random.randint(k[13], (), 0, self.scoop_poses.shape[0])
         seated_i = jax.random.randint(k[13], (), 0, self.seated_poses.shape[0])
         pinched_i = jax.random.randint(k[13], (), 0, self.pinched_goal.shape[0])
-        pool_pose = jnp.where(kind == 1, self.scoop_poses[scoop_i], self.seated_poses[seated_i])
+        pool_pose = jnp.where((kind == 1) | (kind == 4), self.scoop_poses[scoop_i], self.seated_poses[seated_i])
         pool_pose = jnp.where(kind == 3, self.pinched_goal[pinched_i], pool_pose)
         pan = jax.random.uniform(k[14], (), minval=-POOL_PAN_COUNTS, maxval=POOL_PAN_COUNTS)
         # The physical pose = the screened pool pose: the encoder's lift count is shifted by the hidden offset.
         lift_shift = -lift_offset / (COUNTS_TO_RAD * self.sign[1])
         pool_pose = pool_pose.at[0].add(pan).at[1].add(lift_shift)
         full_start = jnp.clip(jnp.asarray(START_POSE, float) + jitter, self.low, self.high)
-        start = jnp.where(kind == 0, full_start, jnp.clip(pool_pose, self.low, self.high))
+        target = jnp.clip(pool_pose, self.low, self.high)
+        frac = jax.random.uniform(k[15], (), minval=APPROACH_FRAC[0], maxval=APPROACH_FRAC[1])
+        between = jnp.round(full_start + frac * (target - full_start))
+        between = jnp.where(self.goal_unsafe(between), target, between)        # an unsafe midpoint: start at the claw
+        start = jnp.where(kind == 0, full_start, jnp.where(kind == 4, between, target))
         return Episode(
             ball_xy=self.from_ruler(ruler_xy), start=start,
             ball_slide=u(k[3], BALL_SLIDE), ball_roll=u(k[4], BALL_ROLL), jaw_friction=u(k[5], JAW_FRICTION),
@@ -470,7 +481,8 @@ class PickupMJX:
             torque_scale=u(k[8], TORQUE_SCALE), lift_offset=lift_offset,
             ball_bias=jax.random.normal(k[10], (2,)) * BALL_BIAS_M,
             delay_ticks=jax.random.randint(k[11], (), DELAY_TICKS[0], DELAY_TICKS[1] + 1),
-            kind=kind, pool_index=jnp.where(kind == 1, scoop_i, jnp.where(kind == 3, pinched_i, seated_i)))
+            kind=kind, pool_index=jnp.where((kind == 1) | (kind == 4), scoop_i, jnp.where(kind == 3, pinched_i, seated_i)),
+            target=target)
 
     def episode_model(self, episode):
         friction = self.base_friction.at[:, 0].multiply(1.0 + self.jaw_mask * (episode.jaw_friction - 1.0))
@@ -484,7 +496,8 @@ class PickupMJX:
     def reset_from(self, episode, k_noise):
         """The reset for a given draw (scripted checks and tests set the draw themselves)."""
         q = self.counts_to_q(episode.start, episode.lift_offset)
-        kin = mjx.kinematics(self.mx, self.data0.replace(qpos=self.data0.qpos.at[:6].set(q)))
+        q_target = self.counts_to_q(episode.target, episode.lift_offset)   # approach starts: the ball is placed for
+        kin = mjx.kinematics(self.mx, self.data0.replace(qpos=self.data0.qpos.at[:6].set(q_target)))   # the claw pose
         cup_pos, cup_rot = kin.xpos[self.cup_body], kin.xmat[self.cup_body]
         # Easy starts place the ball relative to the cup: seated (kind 2) or 3-6 cm from the opening (kind 1, the
         # pool's overlap-free offset in the radial frame: x from the pan axis through the opening centre).
@@ -494,7 +507,7 @@ class PickupMJX:
         c, s = jnp.cos(heading), jnp.sin(heading)
         offset = self.scoop_offsets[jnp.minimum(episode.pool_index, self.scoop_offsets.shape[0] - 1)]
         scoop_xy = opening[:2] + jnp.stack([c * offset[0] - s * offset[1], s * offset[0] + c * offset[1]])
-        table_ball = jnp.concatenate([jnp.where(episode.kind == 1, scoop_xy, episode.ball_xy),
+        table_ball = jnp.concatenate([jnp.where((episode.kind == 1) | (episode.kind == 4), scoop_xy, episode.ball_xy),
                                       jnp.array([BALL_RADIUS + 5e-4])])
         seated_ball = cup_pos + cup_rot @ (self.rest + jnp.array([0.0, 0.0, 0.002]))
         ball = jnp.where(episode.kind == 2, seated_ball, table_ball)

@@ -36,7 +36,8 @@ def main():
 
     def episode(i):
         e = env.sample_episode(jax.random.PRNGKey(0), 0.0)
-        e = e._replace(kind=jnp.array(1), pool_index=i, start=env.scoop_poses[i], lift_offset=jnp.array(0.0),
+        e = e._replace(kind=jnp.array(1), pool_index=i, start=env.scoop_poses[i], target=env.scoop_poses[i],
+                       lift_offset=jnp.array(0.0),
                        torque_scale=jnp.array(1.0), jaw_friction=jnp.array(1.0), ball_slide=jnp.array(0.6),
                        ball_roll=jnp.array(1e-4), acceleration=jnp.array(1.0), joint_friction=jnp.ones(6),
                        delay_ticks=jnp.array(15), ball_bias=jnp.zeros(2))
