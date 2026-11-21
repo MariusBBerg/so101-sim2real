@@ -29,7 +29,9 @@ friction (all gripper / cup / mount geoms), joint friction, servo acceleration, 
 (the plant's lift sits LIFT_OFFSET_DEG lower than the encoder says: 5a.1's z sag), the ball observation's bias.
 
 Reward per control step (all x REWARD_SCALE): progress PROGRESS_GAIN x (previous - current d) (d = ball to the cup
-seat point, clipped at 0.25 m; potential-based, so hovering pays 0), lift 1.0 x in_cup x clip(height / 0.08), stall -STALL_PENALTY x the share of saturated torque ticks,
+seat point, clipped at 0.25 m; potential-based, so hovering pays 0), lift 1.0 x carried x clip(height / 0.08) (carried =
+in_cup or near: within NEAR_SEAT_M of the seat and off the table, the real pinch phase), a one-time MILESTONE_BONUS
+the first time the ball is carried > 3 cm (not on seated starts), stall -STALL_PENALTY x the share of saturated torque ticks,
 action rate -0.005, a refused goal -REFUSED_PENALTY. in_cup needs the cup's opening not facing down (tilt < 105 deg).
 Second revision (after run pickup_20261121_162531 hovered for 4.3M steps, never in the cup): potential-based progress
 instead of a per-step approach reward, no flat in_cup reward, and a start-state curriculum (start_pools()).
@@ -72,7 +74,8 @@ P_GAIN = 32
 CONTACT_CAP = 12
 START_POSE = (1381, 1994, 2982, 1261, 2048, 3200)   # the real torque-held probe pose P2 (screened, 5a.1)
 START_JITTER = (100, 60, 60, 60, 150, 0)            # +- counts, uniform
-ZONE_X_CM = (18.0, 33.0)                 # ball centre, cm from the base edge along its line through the pan axis
+ZONE_X_CM = (10.0, 25.0)                 # ball centre, cm from the base edge along its line through the pan axis
+                                         # (claw balls lie 6.7-26.8 cm, p10-p90; clear of the 30-37 cm throw band)
 ZONE_ANGLE_DEG = 35.0                    # +- about the pan axis
 BALL_SLIDE = (0.3, 1.0)                  # ball-table sliding friction
 BALL_ROLL = (2e-5, 3e-4)                 # ball-table rolling friction (m)
@@ -94,7 +97,12 @@ IN_CUP_RADIAL_M = 0.012                  # ball centre within this of the seat p
 IN_CUP_BELOW_M, IN_CUP_ABOVE_M = 0.008, 0.006   # ... and this far below / above the seat point (cup frame)
 IN_CUP_MAX_TILT_DEG = 105.0              # ... with the cup's opening not facing down (an upside-down cup over the ball is
                                          # not in; 60 before the curriculum: a sideways pinch may roll upright later)
-KNOCKED_AWAY_M = 0.15                    # the ball moved this far from its start without being in the cup: failure
+KNOCKED_AWAY_M = 0.15                    # the ball moved this far from its start, neither in nor near the cup: failure
+NEAR_SEAT_M = 0.04                       # "near": the ball within this of the seat point and off the table (pinched
+NEAR_MIN_HEIGHT_M = 0.005                # against the rim while lifted / curled, before the jaw opens): lift shaping
+                                         # and knock-away protection apply; success still needs in_cup
+MILESTONE_HEIGHT_M = 0.03                # once per episode (not seated starts): the ball carried this high, near / in
+MILESTONE_BONUS = 2.0
 SUCCESS_BONUS = 10.0
 MAX_STEP_REWARD = 1.0                    # the lift reward's maximum (the success bonus pays the remaining steps at this)
 PROGRESS_GAIN = 5.0                      # x (previous - current) distance to the seat point, m (potential-based: hovering pays 0)
@@ -234,6 +242,7 @@ class State(NamedTuple):
     held_steps: jax.Array       # consecutive steps meeting the success condition
     outcome: jax.Array
     seat_distance: jax.Array    # () m, last step's ball-to-seat distance (progress reward)
+    milestone_paid: jax.Array   # () bool
 
 
 def _quat_rot(quat):
@@ -464,7 +473,8 @@ class PickupMJX:
         state = State(data=data, servo=servo.reset(q), episode=episode, goal_counts=episode.start,
                       prev_action=jnp.zeros(6), command=q, step_count=jnp.array(0, jnp.int32),
                       held_steps=jnp.array(0, jnp.int32), outcome=jnp.array(0, jnp.int32),
-                      seat_distance=jnp.minimum(seat_distance, PROGRESS_CLIP_M))
+                      seat_distance=jnp.minimum(seat_distance, PROGRESS_CLIP_M),
+                      milestone_paid=episode.kind == 2)        # seated starts begin carried: no milestone
         return state, self.observation(state, k_noise)
 
     # ---- step ----
@@ -521,12 +531,16 @@ class PickupMJX:
         step_count = state.step_count + 1
 
         distance = jnp.minimum(seat_distance, PROGRESS_CLIP_M)
+        near = (seat_distance < NEAR_SEAT_M) & (height > NEAR_MIN_HEIGHT_M)
+        carried = in_cup | near
+        milestone = carried & (height > MILESTONE_HEIGHT_M) & ~state.milestone_paid
         reward = (PROGRESS_GAIN * (state.seat_distance - distance)
-                  + MAX_STEP_REWARD * in_cup * jnp.clip(height / 0.08, 0.0, 1.0)
+                  + MAX_STEP_REWARD * carried * jnp.clip(height / 0.08, 0.0, 1.0)
+                  + MILESTONE_BONUS * milestone
                   - STALL_PENALTY * saturated - ACTION_RATE_PENALTY * jnp.mean((action - state.prev_action) ** 2)
                   - REFUSED_PENALTY * refused)
         success = held_steps >= SUCCESS_STEPS
-        knocked = ~in_cup & (displacement > KNOCKED_AWAY_M)
+        knocked = ~carried & (displacement > KNOCKED_AWAY_M)
         outcome = jnp.where(success, CODE["success"], jnp.where(knocked, CODE["knocked_away"], 0))
         timeout = (outcome == 0) & (step_count >= self.steps)
         outcome = jnp.where(timeout, CODE["timeout"], outcome).astype(jnp.int32)
@@ -535,7 +549,8 @@ class PickupMJX:
                                     jnp.where(outcome == CODE["knocked_away"], FAILURE_REWARD, 0.0))
         reward = reward * REWARD_SCALE
         state = State(data=data, servo=servo_state, episode=e, goal_counts=goal, prev_action=action, command=command,
-                      step_count=step_count, held_steps=held_steps, outcome=outcome, seat_distance=distance)
-        info = {"outcome": outcome, "kind": e.kind, "refused": refused, "in_cup": in_cup, "height": height, "tilt_deg": jnp.degrees(tilt),
+                      step_count=step_count, held_steps=held_steps, outcome=outcome, seat_distance=distance,
+                      milestone_paid=state.milestone_paid | milestone)
+        info = {"outcome": outcome, "kind": e.kind, "refused": refused, "in_cup": in_cup, "carried": carried, "height": height, "tilt_deg": jnp.degrees(tilt),
                 "saturated": saturated, "displacement": displacement}
         return state, self.observation(state, key), reward, outcome != 0, jnp.array(False), info

@@ -30,7 +30,7 @@ def init_params(key, n_obs):
     k_pi, k_vf = jax.random.split(key)
     return {"pi": init_mlp(k_pi, (n_obs, *T["hidden"], N_ACT), 0.01),
             "vf": init_mlp(k_vf, (n_obs, *T["hidden"], 1), 1.0),
-            "log_std": jnp.zeros(N_ACT, jnp.float32)}
+            "log_std": jnp.full(N_ACT, T["log_std_init"], jnp.float32)}
 
 
 def log_std_of(params):
@@ -155,7 +155,7 @@ def make_train(env, n_envs, n_steps, iterations):
             env_state = where_done(done, fresh, env_state)
             next_obs = jnp.where(done[:, None], fresh_obs, next_obs)
             out = (obs, action, logp, val, reward, done, jnp.where(done, info["outcome"], 0),
-                   jnp.where(done, episode_return, 0.0), info["in_cup"], info["saturated"], info["refused"], info["kind"])
+                   jnp.where(done, episode_return, 0.0), info["in_cup"], info["saturated"], info["refused"], info["kind"], info["carried"])
             return (env_state, next_obs, jnp.where(done, 0.0, episode_return)), out
         return jax.lax.scan(env_step, (env_state, obs, episode_return), jax.random.split(key, n_steps))
 
@@ -164,7 +164,7 @@ def make_train(env, n_envs, n_steps, iterations):
         key, k_roll, k_update = jax.random.split(key, 3)
         level = jnp.clip(it * n_envs * n_steps / T["curriculum_steps"], 0.0, 1.0)
         (env_state, obs, episode_return), traj = rollout(params, env_state, obs, episode_return, k_roll, level=level)
-        b_obs, b_act, b_logp, b_val, b_rew, b_done, b_outcome, b_return, b_in_cup, b_sat, b_refused, b_kind = traj
+        b_obs, b_act, b_logp, b_val, b_rew, b_done, b_outcome, b_return, b_in_cup, b_sat, b_refused, b_kind, b_carried = traj
         advantages, returns = gae(b_rew, b_val, b_done, value(params, obs))
         flat = lambda x: x.reshape((n_steps * n_envs,) + x.shape[2:])
         batch = tuple(map(flat, (b_obs, b_act, b_logp, advantages, returns)))
@@ -181,8 +181,11 @@ def make_train(env, n_envs, n_steps, iterations):
                    # The real goal: success from the full start (kind 0), not the easy curriculum starts.
                    "success_full": (b_done & (b_kind == 0) & (b_outcome == CODE["success"])).sum()
                    / jnp.maximum((b_done & (b_kind == 0)).sum(), 1),
-                   "success_easy": (b_done & (b_kind > 0) & (b_outcome == CODE["success"])).sum()
-                   / jnp.maximum((b_done & (b_kind > 0)).sum(), 1), "level": level,
+                   "success_scoop": (b_done & (b_kind == 1) & (b_outcome == CODE["success"])).sum()
+                   / jnp.maximum((b_done & (b_kind == 1)).sum(), 1),
+                   "success_seated": (b_done & (b_kind == 2) & (b_outcome == CODE["success"])).sum()
+                   / jnp.maximum((b_done & (b_kind == 2)).sum(), 1), "level": level,
+                   "carried_share": b_carried.mean(),
                    **losses}
         return Runner(params, opt, env_state, obs, episode_return, key, it + 1), metrics
 
@@ -218,7 +221,8 @@ def train(env, seed, total_steps, log=print, checkpoint=None, resume=None, n_env
         history.append(metrics)
         if i % 5 == 0 or i == iterations - 1 or i < first + 10:
             log(f"iter {i + 1}/{iterations}: {metrics['steps']:,} steps, return {metrics['mean_return']:.2f}, "
-                f"success full {metrics['success_full']:.3f} easy {metrics['success_easy']:.3f} level {metrics['level']:.2f} refused {metrics['refused_share']:.3f} "
+                f"success full {metrics['success_full']:.3f} scoop {metrics['success_scoop']:.3f} seated {metrics['success_seated']:.3f} "
+                f"level {metrics['level']:.2f}, carried {metrics['carried_share']:.3f}, refused {metrics['refused_share']:.3f} "
                 f"knocked {metrics['out_knocked_away']:.3f} timeout {metrics['out_timeout']:.3f}, "
                 f"in_cup {metrics['in_cup_share']:.3f}, sat {metrics['saturated_share']:.3f}, std {metrics['std']:.3f}, "
                 f"ovf {metrics['worlds_buffer_overflow']:.0f} itlim {metrics['worlds_iteration_limit']:.0f}, "

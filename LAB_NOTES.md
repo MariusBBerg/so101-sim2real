@@ -2,6 +2,35 @@
 
 Prediction first, then result. Newest entry at the top.
 
+## 2026-11-21 — Step 5a.9 teleop replay; run 2 stopped; claw start pool; run 3 launched
+
+**Run 2** (`pickup_20261121_164629`): stopped at 17M steps (user's call). Easy-start success rose 0.21 → 0.34, full-start
+success 0.000, the action std hit its cap (1.65: clipped bang-bang): the entropy bonus 0.005 beat a weak signal.
+**Scripted sanity checks on run 2's scoop pool:** close-and-lift 0 / 72, a Jacobian "shovel" 0 / 16 balls ever in the
+cup. Own error: the pool (lip ≤ 3 cm, tilt ≤ 45°, ball in any direction) left the fixed-jaw tip 1.9–2.6 cm up, at or
+above the ball's centre, and the cup sits ~2.5 cm behind the jaw tips; run 2's curriculum trained on mostly
+unscoopable starts.
+**5a.9 teleop replay** (`experiments/pickup/teleop_replay.py`; data `data/throw_teleop/20261121_17{3839,4102,4208}.json`,
+3 real pickups, ball starts measured by the user ~(29, 0), (14.5, 0), (14, 7) cm): the goal stream drives servo v2 in
+the pickup model. **Model bug found:** the Menagerie lift / elbow / wrist ranges are ~10° narrower than the real arm
+(the teleop drove the lift to 814–816 counts, the model stops at ~924; the replayed lift lagged the real follower by
+6.9° median). Widened to the calibrated range (pickup model only; `widen_to_calibration`); tracking then 0.1° on every
+joint. **Result:** sample 2 reproduced (ball into the cup, 9.3 cm up at the end) in both cups; samples 1 and 3 never,
+at any of 25 ball starts within ±2 cm. With the lift lowered 2–3.5° (5a.1's sag) sample 1 succeeds at 3 / 25 starts;
+sample 3 stays 0 / 50 (unexplained). Capture window ~1–2 cm. **Mechanism (sample 2):** cup tilted ~85°, opening
+facing outward, 3.3 cm up; the jaw closes 2630 → 2388 and pinches the ball against the rim; lift and curl upright
+(64° → 9°); the jaw opens and the ball drops into the seat. Neon's analysis (user-relayed) had the mechanism right;
+two claims were wrong: "samples 2 and 3 pass the screen with 0 violations" (the screen then refused lift < 974) and
+"into the cup at t = 10 s" (pinched at ~11 s, in the seat at ~18 s).
+**Claw start pool:** cup tilt 70–95° facing outward, cup 2.8–4 cm up, jaw 2600, ball 1.5–2.6 cm ahead of the opening
+with the moving-jaw tip ≤ 2.8 cm up and just beyond the ball (matched to sample 2's pre-grasp: ball 1.9 cm ahead, tip
+5.4 cm out at 2.3 cm). 716 starts. Scripted close → lift → open: 1 / 40 success, 9 / 40 balls lifted > 3 cm (a first
+claw pool with the ball 2.5–4.5 cm ahead: 0 / 40). Screen margin 50 → 15 counts.
+**Run 3** (commit below), changes from run 2: the claw pool; full-start zone 10–25 cm (claw balls lie 6.7–26.8 cm,
+p10–p90; user's call); lift shaping and knock-away protection also while the ball is "near" (within 4 cm of the seat,
+off the table: the pinch phase); a one-time +2 when the ball is first carried > 3 cm (not on seated starts); entropy
+0.001, log std starts at −0.3 and is capped at 0 (std ≤ 1); success logged per start kind (full / scoop / seated).
+
 ## 2026-11-21 — Step 5b run 1 stopped (hovering), run 2 launched with a curriculum
 
 **Run 1** (`pickup_20261121_162531`, seed 0, A10G, ~14,800 steps/s): stopped by the user's call at 4.3M of 100M steps.
