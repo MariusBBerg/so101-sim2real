@@ -88,6 +88,18 @@ def pregrasp_table():
             "side": np.asarray(offsets)[:, 1], "rad_per_count": rad_per_count, "axis": axis}
 
 
+def lookup(table, ball_xy):
+    """numpy version of PregraspLookup for one ball (world xy, m): (pre-grasp counts (6,), hover counts (6,)).
+    Moved from experiments/pickup/teacher_cpu.py (2026-11-22), unchanged."""
+    t = table
+    rel = ball_xy - t["axis"]
+    r, theta = np.linalg.norm(rel), math.atan2(rel[1], rel[0])
+    i = int(np.argmin(np.abs(t["ball_r"] - r) + 0.5 * np.abs(t["side"])))
+    turn = math.atan2(math.sin(theta - t["ball_heading"][i]), math.cos(theta - t["ball_heading"][i]))
+    pan = round(turn / t["rad_per_count"])
+    return t["poses"][i] + np.r_[pan, 0, 0, 0, 0, 0], t["hovers"][i] + np.r_[pan, 0, 0, 0, 0, 0]
+
+
 class PregraspLookup:
     """JAX version of the lookup (vmap-able): lookup(ball_world_xy) -> (pre-grasp (6,), hover (6,), distance error m)."""
 
