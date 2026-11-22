@@ -169,9 +169,12 @@ Trained 100 % in sim; real data only measures (camera calibration, tests).
    processes). Known gap: the ball through the arm's kinematics is ~1–2 cm off in session 1 (commanded counts, sag).
    Augmentations done (`sim/image_augment.py`). The sim render takes the PHYSICAL qpos (sag applied), the student
    the encoder angles (`sim/pickup_cpu.PickupCPU.encoders`; test: 4.5° sag moves the wrist camera 1.4 cm at reach).
-3. (status 2026-11-22) Expert built (`sim/pickup_expert.py`): state-based phase, clock held at 0, no settle; 92 %
-   clean, 89 % with action noise 0.1; recovery after the ball moves is weak (free-spot nudge 42 %, noise 0.3 6 %).
-   DAgger waits for the recovery diagnosis.
+3. **DONE 2026-11-22** (`sim/pickup_ik.py` damped/screened `hover()` with 0 / 718 unsafe hovers or paths;
+   `sim/pickup_expert.py` observable-state-driven recovery & noise-robust controller). Pre-registered fresh-seed
+   held-out gate (`SEED = 1900`, 64 draws, fine cup): `clean` **63 / 64 (98 %)**, `noise_0.1` **60 / 64 (94 %)**,
+   `noise_0.3` **54 / 64 (84 %)**, `noise_0.5` **40 / 64 (62 %)**, `nudge` **53 / 64 (83 %, 64 / 64 re-approached)**,
+   `bad_student` **41 / 64 (64 %)**; `teacher_cpu` parity (`SEED = 900`): **61 / 64 (95 %)** (64 / 64 arrived). Ready
+   for 5c.4 / DAgger.
 4. (status 2026-11-22) Latency: per step ~1 ms (wrist CNN + GRU); DINOv2 12 ms on MPS per async update.
    Rendering cost is the main budget risk: measure frames/s on CPU (parallel workers / Modal CPU) before choosing the
    dataset size.

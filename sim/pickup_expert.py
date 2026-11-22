@@ -2,46 +2,55 @@
 
 PolicyMLP: the 5b RL grasp policy (policies/gpu_pickup/run8_final.pkl) in numpy, moved from teacher_cpu (unchanged).
 
-PickupExpert (privileged: it reads the true ball and the plant from sim/pickup_cpu.PickupCPU). Phase rule, written
-down from the teacher's own rollouts (LAB_NOTES 2026-11-22: 0 / 2194 policy steps and 0 / 4227 approach steps
-disagree on the 60 successful clock-0 episodes):
-  POLICY  if (the ball is within SEAT_NEAR_M of the cup's seat point AND the gripper goal <= GRIP_CLOSED)
-          or the ball is > LIFTED_M off the table, or it is in / near the cup (the env's rules);
-  APPROACH otherwise. The approach targets come from the ball's CURRENT place (seen with the episode's bias) every
-  step, so a nudged ball sends the arm back automatically; the stage comes from the commanded goal (proprioception):
-     goal within NEAR_TARGET counts of the pre-grasp -> move there and close the jaw (2600, the pre-grasp opening);
-     goal on the hover -> pre-grasp segment (within SEGMENT_TOL counts)  -> descend, jaw open (3200);
-     anywhere else                                                     -> go to the hover (8 cm up), jaw open.
-Two small memories (first evaluation, LAB_NOTES 2026-11-22: 51 / 64 clean, 11 of 13 failures from these):
-  - an ANCHOR: the ball place the targets were built for; re-target only when the ball moves > RETARGET_M from it
-    (the lookup picks one of 718 discrete poses, so mm of ball motion could jump the target and send the arm back
-    up: close -> hover -> descend -> hover ... thrash);
-  - HOVER REACHED: descend only after the goal reached the hover for the current anchor (the P2 -> hover transit
-    crossed the descent band 89-224 counts before the hover in 63 / 64 episodes: a corner cut that brings back the
-    nudges the 8 cm hover removed).
-  - RETREAT (pre-registered fix for the nudge test < 50 %): on a re-target, first rise to the OLD anchor's hover
-    (straight up over where the arm was), then cross high to the new hover. Going straight from a low pose to the
-    new hover swept the low cup / jaws through the ball again: push, re-target, loop.
-  The PHASE stays state-based; also POLICY when the goal is at the pre-grasp with the jaw closed (the teacher's own
-  handoff; one episode waited there forever with the ball just outside SEAT_NEAR_M).
+PickupExpert (privileged: it reads the true ball and the plant from sim/pickup_cpu.PickupCPU). All transitions are
+driven by observable physical state (cup-frame pinch geometry, cup height, encoder settling at hover, ball speed, jaw
+width) with minimal hidden state (only anchor hysteresis for the discrete 718-pose lookup and hover_reached to prevent
+corner-cutting from P2):
+
+  POLICY  if the ball is lifted (> LIFTED_M), in_cup, or near; OR the ball sits in the cup-frame pinch window
+          (centered in front of the opening, |rel_y| < PINCH_SIDE_M) and the jaw is closed (<= GRIP_CLOSED to enter,
+          <= GRIP_POLICY_MAX while already in policy so jaw noise does not kick it out). Escapes back to approach if
+          the policy stalls on unsafe() actions while the ball is still on the table.
+  APPROACH otherwise (arm [:5] and jaw [5] actions decoupled so jaw motion does not throttle arm tracking):
+     close   -> goal near pre-grasp (hysteresis via observable jaw < 3100 once closing) and ball still: hold pre-grasp
+                and close jaw to 2600;
+     descend -> hover_reached, goal within SEGMENT_TOL of hover->target on joints 1-4, ball slow: follow a lookahead
+                carrot along hover->target with jaw open (3200);
+     retreat -> cup height below CLEAR_Z and not near retreat hover: rise straight up at current pan/roll with jaw
+                width held fixed (no sideways jaw-opening swat into a nearby ball);
+     hover   -> cup clear: fly to target's hover with jaw open (3200), wait until BOTH goal and physical encoders
+                settle at hover and the ball slows down before setting hover_reached.
+
 No hidden time: the teacher's 10 settle steps are dropped (settle 0: 60 / 64 vs 59 / 64) and the policy's clock input
-is held at 0 (58 / 64; a clock frozen at 0.3 gives 1 / 64: the policy does read it). The student therefore has no
-clock to infer.
+is held at 0 (58 / 64; a clock frozen at 0.3 gives 1 / 64: the policy does read it).
 """
 
 import pickle
 
 import numpy as np
 
+from sim.pickup_cpu import unsafe
 from sim.pickup_ik import lookup
 
-SEAT_NEAR_M = 0.055
+SEAT_NEAR_M = 0.052
+PINCH_SIDE_M = 0.020           # cup-frame |y| (clean on-table policy max 1.3 cm; 4 cm sideways nudges >= 2.7 cm)
+PINCH_X_MIN, PINCH_X_MAX = -0.015, 0.032
+PINCH_Z_MIN, PINCH_Z_MAX = 0.0, 0.048
 GRIP_CLOSED = 2650.0
+GRIP_POLICY_MAX = 2850.0       # hysteresis once in policy so jaw noise (sigma 0.3 = 18 counts) does not exit policy
 LIFTED_M = 0.005
-NEAR_TARGET = 25.0             # counts (max over joints 1-5). 10 (first version) was tighter than a noisy student's goal
-NEAR_HOVER = 30.0              # jitter: with action noise 0.3 (~12 counts per step) it never "arrived": 0 / 64
+POLICY_UNSAFE_MAX = 10         # consecutive refused policy steps on the table before retreating
+
+NEAR_TARGET_ARM, NEAR_TARGET_ROLL = 35.0, 55.0
+CLOSE_EXIT_ARM, CLOSE_EXIT_ROLL = 80.0, 110.0   # once closing (goal[5] < 3100), stay in close instead of snapping open
+NEAR_HOVER_ARM, NEAR_HOVER_ROLL = 35.0, 60.0
+HOVER_QVEL_MAX = 0.40          # rad/s (joints 1-4) to brake/settle at hover before descending (no lag sweep, no torque-droop hang)
+SEGMENT_TOL = 120.0            # counts off hover->target on joints 1-4 before aborting descent back to hover
+DESCEND_LOOKAHEAD = 0.25       # carrot fraction along hover->target to pull lateral noise back onto the vertical line
+CLEAR_Z = 0.080                # m: cup height to reach before cruising horizontally or opening jaw during retreat
+LOW_OPEN_Z = 0.060             # m: if jaw is already open, only retreat when genuinely near the table (not P2 transit droop)
+BALL_STILL_MPS = 0.06          # wait at hover while a knocked/nudged ball is still rolling fast
 RETARGET_M = 0.015
-SEGMENT_TOL = 40.0             # counts
 JAW_OPEN, JAW_PREGRASP = 3200.0, 2600.0
 
 
@@ -59,9 +68,11 @@ class PolicyMLP:
 
 
 def toward(goal, waypoint, max_delta):
-    """The teacher's approach action: a straight joint-space step to the waypoint, each joint within its max delta."""
+    """Straight joint-space step to waypoint, arm [:5] and jaw [5] scaled independently within max_delta."""
     diff = waypoint - goal
-    return diff / max(np.max(np.abs(diff) / max_delta), 1.0) / max_delta
+    arm = diff[:5] / max(float(np.max(np.abs(diff[:5]) / max_delta[:5])), 1.0) / max_delta[:5]
+    jaw = float(np.clip(diff[5] / max_delta[5], -1.0, 1.0))
+    return np.r_[arm, jaw]
 
 
 class PickupExpert:
@@ -72,59 +83,125 @@ class PickupExpert:
 
     def reset(self):
         """Call at the start of every episode."""
-        self.anchor, self.hover_reached, self.retreat = None, False, None
+        self.anchor = None
+        self.hover_reached = False
+        self.in_policy = False
+        self.policy_unsafe = 0
 
     def seen_ball(self, env):
         """The ball's current place as the camera would see it (true + the episode's bias, no noise), world xy."""
         xy = env.data.xpos[env.ball][:2]
         return (env.to_ruler(xy) + env.draw["ball_bias"] - env.axis) @ env.rot + env.axis
 
-    def targets(self, env):
-        """(pre-grasp, hover) for the anchor; the anchor follows the ball only when it moved > RETARGET_M."""
-        c = self.const
+    def _ball_speed(self, env):
+        return float(np.linalg.norm(env.data.qvel[env.ball_v:env.ball_v + 2]))
+
+    def _update_anchor(self, env):
         seen = self.seen_ball(env)
         if self.anchor is None or np.linalg.norm(seen - self.anchor) > RETARGET_M:
-            if self.anchor is not None:
-                self.retreat = np.clip(lookup(c["table"], self.anchor)[1], c["low"], c["high"])
-                self.retreat[5] = JAW_OPEN
-            self.anchor, self.hover_reached = seen, False
+            self.anchor = seen
+            self.hover_reached = False
+
+    def _targets_for_anchor(self):
+        c = self.const
         target, hover = lookup(c["table"], self.anchor)
         target, hover = np.clip(target, c["low"], c["high"]), np.clip(hover, c["low"], c["high"])
         hover[5] = JAW_OPEN
         return target, hover
 
-    def phase(self, env, target):
+    def _in_pinch_window(self, env):
         d, c = env.data, self.const
         cr = d.xmat[env.cup].reshape(3, 3)
         seat = d.xpos[env.cup] + cr @ c["rest"]
-        in_cup, near, _, height = env.ball_in_cup()
-        seated_close = np.linalg.norm(d.xpos[env.ball] - seat) < SEAT_NEAR_M and env.goal[5] <= GRIP_CLOSED
-        at_pregrasp = np.max(np.abs(env.goal[:5] - target[:5])) <= NEAR_TARGET and env.goal[5] <= GRIP_CLOSED
-        return "policy" if (seated_close or at_pregrasp or height > LIFTED_M or in_cup or near) else "approach"
+        rel = cr.T @ (d.xpos[env.ball] - seat)
+        return (np.linalg.norm(rel) < SEAT_NEAR_M and abs(rel[1]) < PINCH_SIDE_M
+                and PINCH_X_MIN < rel[0] < PINCH_X_MAX and PINCH_Z_MIN < rel[2] < PINCH_Z_MAX)
 
-    def approach_stage(self, env, target, hover):
-        goal = env.goal
-        if np.max(np.abs(goal[:5] - target[:5])) <= NEAR_TARGET:
-            return "close"
-        if np.max(np.abs(goal[:5] - hover[:5])) <= NEAR_HOVER:
+    def _want_policy(self, env):
+        in_cup, near, _, height = env.ball_in_cup()
+        if height > LIFTED_M or in_cup or near:
+            return True, True
+        if self.policy_unsafe >= POLICY_UNSAFE_MAX:
+            return False, False
+        jaw_ok = env.goal[5] <= (GRIP_POLICY_MAX if self.in_policy else GRIP_CLOSED)
+        return bool(jaw_ok and self._in_pinch_window(env)), False
+
+    def _retreat_waypoint(self, env):
+        """Straight-up hover above the arm's current cup xy, holding pan, roll and jaw width fixed."""
+        c = self.const
+        cup_xy = env.data.xpos[env.cup][:2]
+        _, h_cur = lookup(c["table"], cup_xy)
+        wp = env.goal.copy()
+        wp[1:4] = h_cur[1:4]
+        return np.clip(wp, c["low"], c["high"])
+
+    def _approach_action(self, env, target, hover):
+        goal, c = env.goal, self.const
+        arm_err_t = float(np.max(np.abs(goal[:4] - target[:4])))
+        roll_err_t = float(abs(goal[4] - target[4]))
+        ball_spd = self._ball_speed(env)
+
+        # 1. Close jaw at pre-grasp (hysteresis via observable goal[5] < 3100 once closing).
+        closing = goal[5] < 3100.0
+        t_arm = CLOSE_EXIT_ARM if closing else NEAR_TARGET_ARM
+        t_roll = CLOSE_EXIT_ROLL if closing else NEAR_TARGET_ROLL
+        if arm_err_t <= t_arm and roll_err_t <= t_roll and ball_spd < BALL_STILL_MPS and (self.hover_reached or closing):
+            return toward(goal, target, c["max_delta"]), "close"
+
+        # 2. Check if goal is at hover and physical arm has braked/settled while ball is still -> allow descent.
+        arm_err_h = float(np.max(np.abs(goal[:4] - hover[:4])))
+        roll_err_h = float(abs(goal[4] - hover[4]))
+        qvel_arm = float(np.max(np.abs(env.data.qvel[:4])))
+        if arm_err_h <= NEAR_HOVER_ARM and roll_err_h <= NEAR_HOVER_ROLL and qvel_arm <= HOVER_QVEL_MAX and ball_spd < BALL_STILL_MPS:
             self.hover_reached = True
-        seg = target[:5] - hover[:5]
-        s = float(np.clip(np.dot(goal[:5] - hover[:5], seg) / max(np.dot(seg, seg), 1e-9), 0.0, 1.0))
-        on_segment = np.max(np.abs(goal[:5] - (hover[:5] + s * seg))) <= SEGMENT_TOL
-        if not on_segment:
+
+        # 3. Descend along hover->target using a lookahead carrot to correct lateral noise without aborting.
+        if self.hover_reached:
+            seg = target[:5] - hover[:5]
+            s = float(np.clip(np.dot(goal[:5] - hover[:5], seg) / max(float(np.dot(seg, seg)), 1e-9), 0.0, 1.0))
+            proj = hover[:5] + s * seg
+            off_arm = float(np.max(np.abs(goal[:4] - proj[:4])))
+            if off_arm <= SEGMENT_TOL and ball_spd < BALL_STILL_MPS * 1.5:
+                carrot = hover[:5] + min(1.0, s + DESCEND_LOOKAHEAD) * seg
+                return toward(goal, np.r_[carrot, JAW_OPEN], c["max_delta"]), "descend"
             self.hover_reached = False
-        return "descend" if (self.hover_reached and on_segment) else "hover"
+
+        # 4. Observable retreat: if cup is low and not already close to target's hover, rise straight up first
+        #    with jaw width held fixed so opening the jaw does not swat a nearby ball.
+        cup_z = float(env.data.xpos[env.cup][2])
+        low_for_retreat = (cup_z < CLEAR_Z and goal[5] < 3100.0) or cup_z < LOW_OPEN_Z
+        if low_for_retreat and arm_err_h > NEAR_HOVER_ARM:
+            retreat_wp = self._retreat_waypoint(env)
+            if float(np.max(np.abs(goal[1:4] - retreat_wp[1:4]))) > NEAR_HOVER_ARM:
+                return toward(goal, retreat_wp, c["max_delta"]), "retreat"
+
+        # 5. Cruise high to hover with jaw open.
+        return toward(goal, hover, c["max_delta"]), "hover"
 
     def act(self, env):
         """(action, phase, stage) for the env's current state. Calls env.observe (its noise draws) in the policy phase."""
-        target, hover = self.targets(env)
-        if self.phase(env, target) == "policy":
-            self.retreat = None
-            return self.policy(env.observe(0.0)), "policy", None
-        if self.retreat is not None:
-            if np.max(np.abs(env.goal[:5] - self.retreat[:5])) > NEAR_HOVER:
-                return toward(env.goal, self.retreat, self.const["max_delta"]), "approach", "retreat"
-            self.retreat = None
-        stage = self.approach_stage(env, target, hover)
-        waypoint = {"close": target, "descend": np.r_[target[:5], JAW_OPEN], "hover": hover}[stage]
-        return toward(env.goal, waypoint, self.const["max_delta"]), "approach", stage
+        want_pol, lifted = self._want_policy(env)
+        if want_pol:
+            action = self.policy(env.observe(0.0))
+            c = self.const
+            proposed = np.clip(env.goal + action * c["max_delta"], c["low"], c["high"])
+            if not lifted and unsafe(proposed):
+                self.policy_unsafe += 1
+            else:
+                self.policy_unsafe = 0
+            if self.policy_unsafe < POLICY_UNSAFE_MAX or lifted:
+                self.in_policy = True
+                self.hover_reached = False
+                return action, "policy", None
+
+        # Transitioning out of policy (or already in approach): update anchor cleanly.
+        if self.in_policy:
+            self.in_policy = False
+            self.hover_reached = False
+            self.anchor = None
+        if self.policy_unsafe >= POLICY_UNSAFE_MAX and float(env.data.xpos[env.cup][2]) >= CLEAR_Z:
+            self.policy_unsafe = 0
+        self._update_anchor(env)
+        target, hover = self._targets_for_anchor()
+        action, stage = self._approach_action(env, target, hover)
+        return action, "approach", stage

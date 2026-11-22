@@ -40,14 +40,14 @@ VIDEOS = {"near": (12.0, 0.0, 0.5), "mid": (18.0, -20.0, 2.0), "far_sagged": (24
 # ---------------------------------------------------------------------------------------------------------------
 # Parent: episode draws, the lookup table and the constants the workers need (plain numpy).
 
-def make_job_data():
+def make_job_data(seed=SEED):
     import jax
     import jax.numpy as jnp
     from sim.pickup_env_mjx import PickupMJX
     from sim.pickup_ik import pregrasp_table
     env = PickupMJX(impl="jax")
     draws = jax.device_get(jax.vmap(env.sample_episode, in_axes=(0, None))(
-        jax.random.split(jax.random.PRNGKey(SEED), EPISODES), 1.0))
+        jax.random.split(jax.random.PRNGKey(seed), EPISODES), 1.0))
     full = np.clip(np.array(START, float), np.asarray(env.low), np.asarray(env.high))
     episodes = []
     for i in range(EPISODES):

@@ -37,7 +37,7 @@ def pregrasp_table():
     "ball_heading": (n,) rad (world, about the pan axis), "side": (n,) m (the ball's sideways offset in the pool),
     "rad_per_count": pan heading change per pan count (sign included, measured)}."""
     from sim.pickup_env_mjx import _quat_rot, start_pools
-    from sim.pickup_safety import _screen
+    from sim.pickup_safety import _screen, count_ranges, screen_pose
     model, data, *_ = _screen()
     poses, offsets = start_pools()["scoop"]
     cup = model.body(CUP_BODY).id
@@ -46,6 +46,9 @@ def pregrasp_table():
     verts = model.mesh_vert[model.mesh_vertadr[mesh]:model.mesh_vertadr[mesh] + model.mesh_vertnum[mesh]]
     opening_m = float((verts @ _quat_rot(model.geom_quat[g]).T + model.geom_pos[g])[:, 2].max())
     axis = np.asarray(ruler_heading()[0], float)
+    ranges = count_ranges()
+    lo3 = np.array([ranges[m][0] for m in (2, 3, 4)], float)
+    hi3 = np.array([ranges[m][1] for m in (2, 3, 4)], float)
 
     def opening_xy(pose):
         data.qpos[:6] = counts_to_angles({m + 1: float(c) for m, c in enumerate(pose)}, calibrated=True)
@@ -59,15 +62,26 @@ def pregrasp_table():
         return np.r_[data.xpos[cup], math.degrees(math.acos(np.clip(r[2, 2], -1, 1)))]
 
     def hover(pose):
-        """The pose with the cup raised HOVER_RISE_M straight up (x, y and tilt held), motors 2-4."""
+        """The pose with the cup raised HOVER_RISE_M straight up (x, y and tilt held), motors 2-4.
+        Damped least squares + per-step joint-limit clamping and pickup-screen check prevent singularity
+        blow-ups and unsafe clipped hovers near full reach."""
         p = np.array(pose, float)
+        p[5] = 3200.0
+        w = np.array([1.0, 1.0, 1.5, 0.002])
+        rhs = np.array([0.0, 0.0, HOVER_STEP_M, 0.0]) * w
         for _ in range(round(HOVER_RISE_M / HOVER_STEP_M)):
             f0, jac = features(p), np.zeros((4, 3))
             for j, motor in enumerate((1, 2, 3)):
                 q = p.copy()
                 q[motor] += 5
                 jac[:, j] = (features(q) - f0) / 5
-            p[1:4] += np.linalg.lstsq(jac, np.array([0, 0, HOVER_STEP_M, 0]), rcond=None)[0]
+            jw = jac * w[:, None]
+            dp = np.clip(np.linalg.solve(jw.T @ jw + 1e-9 * np.eye(3), jw.T @ rhs), -80.0, 80.0)
+            cand = p.copy()
+            cand[1:4] = np.clip(p[1:4] + dp, lo3, hi3)
+            if screen_pose({m + 1: int(round(c)) for m, c in enumerate(cand)}, "pickup")[0]:
+                break
+            p = cand
         return np.round(p)
 
     ball_r, ball_heading, hovers = [], [], []

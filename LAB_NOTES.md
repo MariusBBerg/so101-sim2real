@@ -2,6 +2,56 @@
 
 Prediction first, then result. Newest entry at the top.
 
+## 2026-11-22 — Step 5c.3: DAgger expert diagnosis, fixes (`sim/pickup_ik.py`, `sim/pickup_expert.py`) & held-out gate
+
+**Diagnosis of the 42 % nudge / 6 % noise σ=0.3 collapse** (on the validation 64 draws, `SEED = 900`):
+1. **Hidden bug in `sim/pickup_ik.py` `hover()`:** 16 undamped, unconstrained Jacobian `lstsq` steps blew up near full
+   reach (max `|pose - hover|[:5]` = 25,144 counts; 115 / 718 > 500 counts); after clipping, **40 / 718 table hovers
+   failed `screen_pose(..., "pickup")`** (commanding jaws/cup 0.4–0.5 cm into the table). Caused both non-knock `clean`
+   timeouts (`ep=33, 56`) and 2 / 37 `nudge` pre-nudge freezes.
+2. **Physical elbow-lag horizontal sweep (14 / 37 `nudge` fails):** `approach_stage` checked only `env.goal` reaching
+   `hover`, not that the physical arm had braked. After `retreat -> hover`, elbow/lift arrived moving at 1.6–1.8 rad/s
+   (11–16° lag); `descend` immediately reversed the elbow, which spent 7–8 steps braking while lift/wrist dropped to
+   table height, arriving 23–42° behind and then whipping `gripper` sideways into the ball at 13–67 cm/s during `close`.
+   (Note: `0 / 35` nudged balls started outside lookup reach.)
+3. **Other `nudge` causes:** `SEAT_NEAR_M = 5.5 cm` kept `phase = "policy"` on 4 cm sideways nudges (`|rel_y| = 2.7–4.2 cm`
+   vs clean max `1.3 cm`: 6 / 37 fails); `retreat` opened the jaw to 3200 while still on the table (5 / 37 struck by jaw
+   or `camera_box2`); `targets()` ran during `policy` and overwrote `retreat` every 1.5 cm of ball roll (up to 322
+   retargets).
+4. **`noise_0.3` (57 / 60 fails never entered `policy`):** `SEGMENT_TOL = 40` aborted `descend -> hover` in 59 / 60 fails
+   (median 12 resets/ep, dragging cup/jaw across the ball); `NEAR_TARGET = 25` flipped `close -> open (3200)` 333 times
+   across 56 / 60 fails (and `toward()` scaled joints 1–5 down 10× while jaw closed 600 counts); jaw noise bumped
+   `goal[5] > 2650` and exited `policy` in all 3 / 3 fails that reached it.
+
+**Fixes implemented** (observable-state-driven, minimal hidden state: only `anchor` + `hover_reached` + `policy_unsafe`):
+- `sim/pickup_ik.py`: damped least squares (`λ = 1e-9`, `w = [1, 1, 1.5, 0.002]`, step cap 80), per-step joint-limit
+  clamping and `screen_pose(..., "pickup")` check → **0 / 718 unsafe hovers, 0 / 718 unsafe `hover -> pose` descents,
+  0 / 718 unsafe `P2 -> hover`**, rise 7.6–8.3 cm, max `|pose - hover|` 442 counts.
+- `sim/pickup_expert.py`: cup-frame pinch window (`|rel_y| < 2.0 cm`, `rel_x in [-1.5, 3.2] cm`, `rel_z in [0, 4.8] cm`)
+  with jaw hysteresis (`<= 2650` enter, `<= 2850` stay) and unsafe-stall escape (`10` steps); observable `retreat`
+  (when cup is low, rise straight up at current pan/roll with jaw width held fixed until `cup_z >= 8 cm`); wait at
+  `hover` until arm brakes (`max |qvel[:4]| <= 0.40 rad/s` — avoids both elbow-lag sweep and low-torque gravity-droop
+  hangs) and ball slows (`< 6 cm/s`); carrot-guided `descend` (`SEGMENT_TOL = 120` on joints 1–4); observable `close`
+  hysteresis (`goal[5] < 3100`, exit at 80/110 counts); decoupled arm/jaw scaling in `toward()`.
+- **Validation result (`SEED = 900`, 64 draws — steered the fixes, NOT a clean test):**
+  `clean` **60 / 64 (94 %)**; `noise_0.1` **57 / 64 (89 %)**; `noise_0.3` **57 / 64 (89 %)** (was 6 %); `noise_0.5`
+  **37 / 64 (58 %)** (was 0 %); `nudge` **47 / 64 (73 %, 63 / 63 re-approached)** (was 42 %); `bad_student`
+  **36 / 64 (56 %)** (was 5 %).
+
+**Pre-registered held-out gate (`SEED = 1900`, 64 fresh disjoint draws, native MuJoCo fine cup, full randomization):**
+- `clean`: prediction 88–95 %; **pass rule ≥ 84 %.**
+- `noise_0.3`: prediction 78–92 %; **pass rule ≥ 75 %.**
+- `nudge`: prediction 65–82 %; **pass rule ≥ 60 %.**
+- `noise_0.1` (pred 85–95 %), `noise_0.5` (pred 45–65 %), `bad_student` (pred 45–65 %): descriptive (flag if `bad_student < 40 %`).
+- `teacher_cpu` parity (`SEED = 900`, 64 draws, fine cup, with fixed `hover()`): prediction ≥ 90 % (was 59 / 64 = 92 %).
+- **Result (ALL PASS):**
+  - `clean`: **63 / 64 (98 %)** (rule ≥ 84 %; 1 timeout, 0 knocked away; median 115 steps).
+  - `noise_0.3`: **54 / 64 (84 %)** (rule ≥ 75 %; median 124 steps).
+  - `nudge`: **53 / 64 (83 %)** (rule ≥ 60 %; **64 / 64 nudged, 64 / 64 re-approached**; median 168 steps).
+  - Descriptive: `noise_0.1` **60 / 64 (94 %)**; `noise_0.5` **40 / 64 (62 %)**; `bad_student` **41 / 64 (64 %)**.
+  - `teacher_cpu` parity (`SEED = 900`, fine cup, 64 draws, no video): **61 / 64 (95 %)** (was 59 / 64 = 92 %; **64 / 64 arrived**; 3 knocked away).
+  - Regression tests added in `tests/test_pickup_expert.py`. **Decision: Step 5c.3 PASS — proceed to Step 5c.4 (dual-camera student architecture).**
+
 ## 2026-11-22 — Step 5c.4: student latency on the Mac (candidate architecture, random weights)
 
 `experiments/pickup/student_latency.py`: wrist small CNN (4 conv) + proprio MLP (encoders, goals, last action) +

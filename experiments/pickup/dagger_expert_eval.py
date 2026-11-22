@@ -90,12 +90,13 @@ def run(args):
             "pushed": env.knocked}
 
 
-def main():
+def run_eval(seed=SEED):
     started = time.time()
-    episodes, const = make_job_data()
+    episodes, const = make_job_data(seed=seed)
+    print(f"DAgger expert eval: seed={seed}, {len(episodes)} episodes", flush=True)
     with Pool(WORKERS, initializer=_init, initargs=(const,)) as pool:
         for condition in STEPS:
-            rows = pool.map(run, [(e, SEED + i, condition) for i, e in enumerate(episodes)])
+            rows = pool.map(run, [(e, seed + i, condition) for i, e in enumerate(episodes)])
             names = np.array([r["outcome"] for r in rows])
             ok = names == "success"
             extra = f"; ball pushed > knock-away distance in {sum(r['pushed'] for r in rows)}"
@@ -105,6 +106,10 @@ def main():
                   f"{ {n: int((names == n).sum()) for n in set(names)} }; median steps "
                   f"{np.median([r['steps'] for r in rows]):.0f}{extra}", flush=True)
     print(f"total {time.time() - started:.0f} s")
+
+
+def main():
+    run_eval(SEED)
 
 
 if __name__ == "__main__":
