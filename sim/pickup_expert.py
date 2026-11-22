@@ -54,6 +54,11 @@ BALL_STILL_MPS = 0.06          # wait at hover while a knocked/nudged ball is st
 RETARGET_M = 0.015
 RETARGET_PERCEPTION_HOVER_M = 0.022
 RETARGET_PERCEPTION_DESCEND_M = 0.025
+ANCHOR_REFINE_MIN_M = 0.005    # fine-center anchor during perception descent without resetting hover_reached
+ANCHOR_REFINE_ALPHA = 0.35
+ANCHOR_REFINE_CLOSE_M = 0.060  # snap directly once wrist is within 6 cm (~3.5 mm accurate)
+PAN_HOLD_HEIGHT_M = 0.04       # hold pan steady (action[0]=0) once lifted >4 cm or curled <65 deg in policy
+PAN_HOLD_TILT_DEG = 65.0
 JAW_OPEN, JAW_PREGRASP = 3200.0, 2600.0
 
 
@@ -108,9 +113,21 @@ class PickupExpert:
             thresh = RETARGET_PERCEPTION_DESCEND_M if self.hover_reached else RETARGET_PERCEPTION_HOVER_M
         else:
             thresh = RETARGET_M
-        if self.anchor is None or np.linalg.norm(seen - self.anchor) > thresh:
+        if self.anchor is None:
             self.anchor = seen
             self.hover_reached = False
+            return
+        err = float(np.linalg.norm(seen - self.anchor))
+        if err > thresh:
+            self.anchor = seen
+            self.hover_reached = False
+        elif perception is not None and self.hover_reached and env.goal[5] >= 3100.0 and err > ANCHOR_REFINE_MIN_M:
+            # Fine-center self.anchor during descent as wrist.pt sharpens from ~10 mm (hover) to ~3.5 mm (close)
+            # without resetting hover_reached = False (genuine nudges > thresh still reset cleanly above).
+            close_wrist = (perception.source == "wrist" and perception.rel_cup is not None
+                           and float(np.linalg.norm(perception.rel_cup)) < ANCHOR_REFINE_CLOSE_M)
+            alpha = 1.0 if close_wrist else ANCHOR_REFINE_ALPHA
+            self.anchor = alpha * seen + (1.0 - alpha) * self.anchor
 
     def _targets_for_anchor(self):
         c = self.const
@@ -174,7 +191,13 @@ class PickupExpert:
         closing = goal[5] < 3100.0
         t_arm = CLOSE_EXIT_ARM if closing else NEAR_TARGET_ARM
         t_roll = CLOSE_EXIT_ROLL if closing else NEAR_TARGET_ROLL
-        if arm_err_t <= t_arm and roll_err_t <= t_roll and ball_spd < BALL_STILL_MPS and (self.hover_reached or closing):
+        close_centered = True
+        if not closing and perception is not None and perception.source == "wrist" and perception.rel_cup is not None:
+            rel = perception.rel_cup
+            if (rel[0] > 0.035 or abs(rel[1]) > 0.015) and (arm_err_t > 8.0 or roll_err_t > 15.0):
+                close_centered = False
+        if (arm_err_t <= t_arm and roll_err_t <= t_roll and ball_spd < BALL_STILL_MPS
+                and (self.hover_reached or closing) and close_centered):
             return toward(goal, target, c["max_delta"]), "close"
 
         # 2. Check if goal is at hover and physical arm has braked/settled while ball is still -> allow descent.
@@ -224,10 +247,20 @@ class PickupExpert:
             if perception is not None:
                 e = env.encoders() if enc is None else enc
                 obs = perception.policy_obs(e, env.data.qvel[:6], env.goal, env.prev_action, 0.0)
+                in_cup, _, tilt, height = perception.ball_in_cup()
             else:
                 obs = env.observe(0.0)
-            action = self.policy(obs)
+                in_cup, _, tilt, height = env.ball_in_cup()
             c = self.const
+            if in_cup and height >= 0.06 and tilt <= 20.0:
+                # Ball is already seated upright above 6 cm: hold arm steady (zero pan drift) and finish
+                # opening the jaw to JAW_OPEN (run8_final.pkl otherwise waits on pan hitting the stop to open).
+                action = toward(env.goal, np.r_[env.goal[:5], JAW_OPEN], c["max_delta"])
+            else:
+                action = self.policy(obs).copy()
+                # Hold pan steady once clearly lifted or curling upright so run8_final.pkl does not swing +120 deg.
+                if height > PAN_HOLD_HEIGHT_M or tilt < PAN_HOLD_TILT_DEG:
+                    action[0] = 0.0
             proposed = np.clip(env.goal + action * c["max_delta"], c["low"], c["high"])
             if not lifted and unsafe(proposed):
                 self.policy_unsafe += 1

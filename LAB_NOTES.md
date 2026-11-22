@@ -2,6 +2,26 @@
 
 Prediction first, then result. Newest entry at the top.
 
+## 2026-11-22 — Step 5c-A.4 Commissioning Run (`20261122_211447`, 6 trials) + post-lift pan-hold & descent fine-centering
+
+**Commissioning / validation run (`data/pickup_5ca_real/20261122_211447/`, 6 real trials, 100% sim-trained, 0 real demos):**
+- **5/6 (83%) pickups** (T01–T04 Att 1, T06 Att 2; T05 Att 1 also physically lifted the ball upright to `tilt=10.5°, bz=15.4 cm` but timed out at `k=239` while still panning), **5/5 (100%) level handoffs**, **3/6 (50%) full autonomous end-to-end pick-and-throws into the red bowl** (T01, T02, T04; T03 & T06 throws missed bowl).
+- Logged explicitly as **commissioning / validation** before the clean pre-registered 10-trial Step 5c-A benchmark, because traces revealed two clean control improvements:
+  1. **Post-lift pan drift (`+671..+1615` counts straight to pan rail `2566`):** `run8_final.pkl` had no pan-holding reward once lifted and actually used pan hitting the rail as its implicit cue to finish opening the jaw (`2800 -> 2950+`; ablation on `PickupCPU`: zeroing `action[0]` alone dropped `16/16 -> 4/16` because the jaw stalled at `2765–2854` with `in_cup=True, tilt=10.7–13.3°, h=14.1 cm`).
+  2. **Frozen hover glare bias during descent:** `_update_anchor()` ignored `< 2.5 cm` errors while descending (`hover_reached=True`), keeping 1–2 cm hover glare offsets frozen into `close` (`rel_x = 27 mm` misses on T05/T06 Att 1).
+
+**Fixes (`sim/pickup_expert.py`, frozen checkpoints unchanged):**
+1. **Post-lift pan hold + upright jaw-open:** Once `in_cup and height >= 6 cm and tilt <= 20°`, hold the arm steady (`action[:5] = 0`) and finish opening the jaw smoothly to `3200`; while still lifting/curling (`height > 4 cm` or `tilt < 65°`), zero `action[0] = 0.0`.
+2. **Descent fine-centering:** While `perception is not None`, `hover_reached=True`, and `goal[5] >= 3100` (not yet closing), refine `self.anchor` toward `seen` when `0.5 cm < err <= 2.5 cm` (`alpha = 0.35`, snapping directly once wrist is within `6 cm`) without resetting `hover_reached` (nudges `> 2.5 cm` still reset cleanly); also finish centering before entering `close` if wrist sees `rel_x > 3.5 cm` or `|rel_y| > 1.5 cm` and arm still has `> 8` counts to move.
+
+**Verification:**
+- **Closed-loop fine-cup sim (`eval_5ca_sim.py`, `seed=2900`):**
+  - Clean (`n=64`): **57/64 (89%)** (up from 78% → 81% → 84% → 86%), median steps `119`, wrist `rel_cup` med **4.0 mm** (`p90 9.2 mm`), table `ball_z` med **0.00 mm** (`p90 1.69 mm`), post-lift `|pan_end - pan_pol0|` slashed from `~959` counts down to **median 265 counts (`23°`), p90 310, max 336**.
+  - 4 cm lateral nudge during descent (`n=16`): **13/16 (81%)**, median steps `145`, `|pan_end - pan_pol0|` med `284` counts.
+  - Injected `1.5 cm` hover-distance wrist jitter (`n=32`): **23/32 (72%)**, median steps `156`, `|pan_end - pan_pol0|` med `277` counts.
+- **Pytest** (`tests/test_pickup_vision.py`, `tests/test_pickup_expert.py`, `tests/test_real_5ca.py`): **18/18 passed**.
+- Ready for the clean pre-registered 10-trial Step 5c-A real benchmark.
+
 ## 2026-11-22 — Step 5c-A.4 Trial 1 Run 4 shakedown breakthrough & mid-lift guard bugfix
 
 **Observation (`data/pickup_5ca_real/20261122_205352/trial01.json`, Run 4 + slow-mo `outputs/IMG_6389.mov`):**

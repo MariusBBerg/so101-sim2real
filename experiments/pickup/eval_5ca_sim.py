@@ -47,7 +47,7 @@ def run_eval(seed=EVAL_SEED, n_episodes=EPISODES, augment=AUGMENT_SIM, hover_jit
     outcomes, steps_list = [], []
     z_table_errs_mm, high_sag_z_errs_mm = [], []
     wrist_rel_errs_mm, c920_errs_cm = [], []
-    bowl_errs_cm = []
+    bowl_errs_cm, pan_drifts = [], []
 
     for i, draw in enumerate(episodes):
         ep_rng = np.random.default_rng(seed + i + 50_000)
@@ -61,6 +61,7 @@ def run_eval(seed=EVAL_SEED, n_episodes=EPISODES, augment=AUGMENT_SIM, hover_jit
         outcome = "timeout"
         nudged = False
         pol_step_count = 0
+        pan_pol_start = None
 
         for t in range(MAX_STEPS):
             scene.set_state(env.data.qpos)
@@ -111,6 +112,8 @@ def run_eval(seed=EVAL_SEED, n_episodes=EPISODES, augment=AUGMENT_SIM, hover_jit
                         high_sag_z_errs_mm.append(ez)
 
             action, phase, stage = expert.act(env, perception=fusion, enc=enc)
+            if phase == "policy" and pan_pol_start is None:
+                pan_pol_start = float(env.goal[0])
             if nudge and not nudged and stage == "descend":
                 # Lateral 4 cm nudge in ruler frame during descent (matches dagger_expert_eval nudge stress test)
                 side = 1.0 if (i % 2 == 0) else -1.0
@@ -124,6 +127,8 @@ def run_eval(seed=EVAL_SEED, n_episodes=EPISODES, augment=AUGMENT_SIM, hover_jit
 
         if bowl_true is not None and fusion.bowl_cm is not None:
             bowl_errs_cm.append(math.hypot(fusion.bowl_cm[0] - bowl_true[0], fusion.bowl_cm[1] - bowl_true[1]))
+        if outcome == "success" and pan_pol_start is not None:
+            pan_drifts.append(abs(float(env.goal[0]) - pan_pol_start))
         outcomes.append(outcome)
         steps_list.append(t + 1)
         if (i + 1) % 8 == 0 or i + 1 == len(episodes):
@@ -148,6 +153,9 @@ def run_eval(seed=EVAL_SEED, n_episodes=EPISODES, augment=AUGMENT_SIM, hover_jit
         print(f"  C920 ball error: median {np.median(c920_errs_cm):.2f} cm, p90 {np.percentile(c920_errs_cm, 90):.2f} cm")
     if bowl_errs_cm:
         print(f"  C920 bowl error: median {np.median(bowl_errs_cm):.2f} cm, max {np.max(bowl_errs_cm):.2f} cm")
+    if pan_drifts:
+        print(f"  post-lift |pan_end - pan_pol0|: median {np.median(pan_drifts):.0f} counts, "
+              f"p90 {np.percentile(pan_drifts, 90):.0f}, max {np.max(pan_drifts):.0f}")
 
 
 if __name__ == "__main__":
