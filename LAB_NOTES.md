@@ -2,6 +2,17 @@
 
 Prediction first, then result. Newest entry at the top.
 
+## 2026-11-22 — Step 5c.2: rendering throughput on the Mac CPU (the dual-camera budget)
+
+`experiments/pickup/render_fps.py`: Step 4b's VisionScene (textures, clutter, bowl) with the wrist camera at candidate
+s2, housing hidden; joints jittered every frame; render loops timed without scene builds. **Single process: 95–100
+frames/s at every size** (C920 640×360 / 224², wrist 640×480 / 320×240 / 160×120). **Paired (C920 224² + wrist
+320×240): 48 pairs/s in 1 process, 103 in 4, 105 in 8.** Reading (not measured): a fixed ~10 ms per frame (not pixel
+fill: scene upload / synchronous readback / draw calls), and the processes share one GPU / driver, so it saturates at
+~4. Rendering is ~6× slower than the physics (~600 steps/s on 8 processes, teacher_cpu). Budget at 105 pairs/s:
+100k student steps ≈ 16 min, 1M ≈ 2.6 h. Not yet tried: a lighter scene (fewer geoms / textures) to see whether the
+10 ms falls, rendering the C920 only every few steps (the plan's async low-rate C920), Modal CPU workers.
+
 ## 2026-11-22 — Step 5c.2: calibration result; mount pose NOT pinned down by the frames; visibility gate re-run at 43.1°: pass
 
 **Checkerboard calibration** (`data/wrist_cam_calib/20261122_104703/`, the user ran it; 22 views): RMS 0.22 px (worst

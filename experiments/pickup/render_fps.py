@@ -1,0 +1,91 @@
+"""Step 5c.2: CPU rendering throughput for the dual-camera student (the renderer's main budget risk). Sim only.
+
+Per student step: one C920 frame (Step 4b's VisionScene: textures, clutter, bowl, lights) and one wrist-camera frame
+(sim/wrist_camera.py candidate, housing hidden). Each frame the arm's joints are jittered and the scene re-sampled
+lightly (camera pose, no recompile), so nothing is cached. Measured: frames/s per process, then the paired
+throughput of N processes in parallel (each its own OpenGL context).
+
+Run from the repo root:  .venv/bin/python -m experiments.pickup.render_fps
+"""
+
+import time
+from multiprocessing import Pool
+
+import mujoco
+import numpy as np
+
+from sim.vision_scene import VisionScene
+from sim.wrist_camera import CANDIDATES, hide_housing, set_wrist_camera
+
+SIZES = {"c920": ((640, 360), (224, 224)), "wrist": ((640, 480), (320, 240), (160, 120))}
+FRAMES = 150
+WORKERS = (1, 4, 8)
+PAIR = ((224, 224), (320, 240))      # the paired setting timed in parallel (C920 for DINOv2, a small wrist CNN)
+
+
+def _scene(seed):
+    scene = VisionScene(seed=seed, width=640, height=360)
+    m = scene.model
+    set_wrist_camera(m, CANDIDATES["s2"])
+    option = hide_housing(m)
+    return scene, option
+
+
+def time_single(seed=0):
+    scene, option = _scene(seed)
+    m, d = scene.model, scene.data
+    rng = np.random.default_rng(seed)
+    q0 = d.qpos[:6].copy()
+    out = {}
+    for cam_label, sizes in SIZES.items():
+        for w, h in sizes:
+            r = mujoco.Renderer(m, h, w)
+            cam = scene.cam if cam_label == "c920" else m.camera("wrist_cam").id
+            t0 = time.perf_counter()
+            for _ in range(FRAMES):
+                d.qpos[:6] = q0 + rng.normal(size=6) * 0.03
+                mujoco.mj_kinematics(m, d)
+                mujoco.mj_camlight(m, d)
+                r.update_scene(d, camera=cam, scene_option=option)
+                r.render()
+            out[f"{cam_label} {w}x{h}"] = FRAMES / (time.perf_counter() - t0)
+            r.close()
+    return out
+
+
+def _pairs(args):
+    seed, n = args
+    scene, option = _scene(seed)
+    m, d = scene.model, scene.data
+    rng = np.random.default_rng(seed)
+    q0 = d.qpos[:6].copy()
+    (cw, ch), (ww, wh) = PAIR
+    rc, rw = mujoco.Renderer(m, ch, cw), mujoco.Renderer(m, wh, ww)
+    wrist = m.camera("wrist_cam").id
+    t0 = time.perf_counter()
+    for _ in range(n):
+        d.qpos[:6] = q0 + rng.normal(size=6) * 0.03
+        mujoco.mj_kinematics(m, d)
+        mujoco.mj_camlight(m, d)
+        rc.update_scene(d, camera=scene.cam, scene_option=option)
+        rc.render()
+        rw.update_scene(d, camera=wrist, scene_option=option)
+        rw.render()
+    return time.perf_counter() - t0
+
+
+def main():
+    single = time_single()
+    print("Single process, frames/s:")
+    for k, v in single.items():
+        print(f"  {k}: {v:.0f}")
+    print(f"\nPaired (C920 {PAIR[0][0]}x{PAIR[0][1]} + wrist {PAIR[1][0]}x{PAIR[1][1]}) in parallel:")
+    for workers in WORKERS:
+        with Pool(workers) as pool:
+            loops = pool.map(_pairs, [(s, FRAMES) for s in range(workers)])
+        # Render loops only (scene builds excluded); the slowest worker bounds the throughput (loops overlap).
+        print(f"  {workers} processes: {workers * FRAMES / max(loops):.0f} pairs/s (slowest loop {max(loops):.1f} s)")
+
+
+if __name__ == "__main__":
+    main()
