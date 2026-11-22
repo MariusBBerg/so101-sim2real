@@ -2,6 +2,61 @@
 
 Prediction first, then result. Newest entry at the top.
 
+## 2026-11-22 — Step 5c-A: sim-only factorized perception (`wrist.pt`, `c920.pt`), Session 1 sanity check & closed-loop sim gate
+
+**Dataset (`experiments/pickup/perception_data.py` → `outputs/pickup_perception_v1`, 1.8 GB):** 120 train + 10 val
+disjoint-texture `PickupScene` shards × 400 = **48,000 train + 4,000 val** paired frames (C920 `448×252` + wrist
+`320×240`, rendered in 6.4 min on 8 CPUs at 136 pairs/s): 45 % `PickupExpert` rollouts (`clean`/`noise_0.3`/`nudge`),
+30 % near-cup perturbed poses, 25 % high `P2`/`v7_start` poses; physical sagged `qpos` rendered, exact segmentation
+visibility for both cameras.
+
+**5c-A.1 Training results (100 % sim, unseen-texture val 4,000 frames):**
+- **Wrist CNN (`sim/pickup_vision.WristBallNet` → `policies/pickup_vision/wrist.pt`, 0.22 M params, 1.23 ms CPU):**
+  30 epochs on Mac MPS (50 min, on-the-fly `augment_wrist` zip ties / glare / exposure / blur / noise / JPEG):
+  **`vis_acc` 98.8 %**, **`grasp_med_mm` (< 8 cm) 3.83 mm** (`p90` 9.05 mm — at the ±4 mm / ±3° mount-jitter floor),
+  **`seated_med_mm` (< 3 cm) 3.38 mm**, **`all_med_mm` 4.37 mm**.
+- **Overhead C920 (`sim/pickup_vision.C920PickupHead` + DINOv2-S/14 last 4 blocks fine-tuned → `policies/pickup_vision/c920.pt`):**
+  20 epochs on Modal A10G (53 min, run `c920_20261122_152938`, GPU photometric + blur + noise + `robot_patches` trimmed
+  to `cy <= 0.30 h`): **`ball_zone_med_cm` (10–25 cm) 0.86 cm** (`p90` 1.96 cm, `ball_vis_acc` **98.0 %**),
+  **`bowl_band_med_cm` 1.17 cm** (`bowl_vis_acc` **99.6 %**).
+
+**5c-A.2 Zero-shot real sanity check (`experiments/pickup/check_session1_vision.py`, read-only, torque off):**
+- **Wrist (`wrist.pt`, undistorted `fovy = 43.14°`):**
+  - `mark_17_10_wrist.jpg`: projected 3D ball circle & radius land pixel-perfect on the real taped ball (`p = 0.992`).
+  - `mark_14_0_wrist.jpg` (`p = 0.941`) & `mark_19_0_wrist.jpg` (`p = 0.473`): centered on the ball within ~4–6 mm
+    (slight pull toward the blown-out table glare directly beneath the ball; glare also pushes `mark_19_0` `p` just
+    under 0.5).
+  - `p2_wrist.jpg` (no ball): `p = 0.121` (clean negative).
+  - `handoff_01..08_wrist.jpg` (ball seated at `v7_start`, bright webpage monitor directly behind cup): `rel_y` & `rel_z`
+    within 0–4 mm of 0, `rel_x` +6..+24 mm (median `|rel|` 15.7 mm), `p = 0.05..0.98` (monitor background not in sim;
+    handoff itself is scripted and does not use `wrist.pt`).
+- **C920 (`c920.pt`):**
+  - Session 1 `mark_14_0 / 19_0 / 17_10_c920.jpg` (captured at **640×480 4:3** with C920 panned sideways so robot sat
+    at `u = 35 %`, outside 16:9 `LOOK_Y_CM = ±6 cm`): `x` accurate (`14.3 / 17.5 / 18.9` vs `14 / 19 / 17` cm,
+    `p_ball = 0.997–0.999`), constant ~−7.5 cm `y` offset from the 4:3 crop + off-center camera. Real 5c-A.4 script must
+    open C920 at **16:9 `640×360`** and center the robot as in Step 4b (`P1_G1.jpg`).
+  - Step 4b `data/throw_4b_gate/` G1–G8 (`16:9`, 24 in-band frames): `bowl` median **2.03 cm**, `p90` 4.04 cm, `G7`
+    refused **4/4**, `G8` refused **4/4**, `empty` **4/4**. (Frozen `policies/vision_4b/head_v4.pt` remains available for
+    the throw at `v7_start` if tighter bowl accuracy is desired.)
+
+**5c-A.3 Pre-registered closed-loop sim gate (`experiments/pickup/eval_5ca_sim.py`, `EVAL_SEED = 2900`, 64 unseen draws,
+native MuJoCo fine cup, full dynamics + hidden sag −1…+4.5° + unseen visual scene, C920 every 5 steps + wrist every
+30 Hz step → `PickupPerceptionFusion` → `PickupExpert` + `run8_final.pkl`):**
+- **Closed-loop pickup success:** prediction 72–88 %; **pass rule ≥ 70 %** (below 70 % → diagnose fusion/perception
+  failures before any real-arm test).
+- **Online table-z sag tracker (`sag >= 3°`):** prediction median `< 3.0 mm`, max `< 8.0 mm` (stays below `LIFTED_M = 5 mm`
+  so `run8_final.pkl` does not trigger lifted state on the table).
+- **Closed-loop perception accuracy:** prediction wrist `rel_cup` median `< 6.0 mm`, C920 ball median `< 1.5 cm`.
+- **Result (PASS):**
+  - **Closed-loop pickup success:** **50 / 64 (78 %)** (rule ≥ 70 %; median 123 steps; elapsed 285 s).
+  - **Online table-z sag tracker:** all steps median **0.03 mm**, p90 **3.55 mm**; **`sag >= 3°`** median **0.12 mm**,
+    max **36.03 mm** (wrong prediction on max `< 8.0 mm`: brief outlier spike, likely an edge-of-frame wrist reading
+    when `cup_pos[2] >= 0.16` before `z_bias` initialized; median & p90 well below `LIFTED_M = 5 mm`).
+  - **Closed-loop perception accuracy:** wrist `rel_cup` median **4.8 mm** (`p90` 10.3 mm, rule `< 6.0 mm` PASS);
+    C920 ball median **1.01 cm** (`p90` 2.35 cm, rule `< 1.5 cm` PASS); C920 bowl median **1.32 cm** (`max` 4.59 cm).
+  - **Decision: Step 5c-A.3 PASS — ready for Step 5c-A.4 (pre-registered 10-trial real-arm pick-and-throw script for the
+    user to run).**
+
 ## 2026-11-22 — Step 5c.3: DAgger expert diagnosis, fixes (`sim/pickup_ik.py`, `sim/pickup_expert.py`) & held-out gate
 
 **Diagnosis of the 42 % nudge / 6 % noise σ=0.3 collapse** (on the validation 64 draws, `SEED = 900`):

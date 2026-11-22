@@ -93,11 +93,13 @@ class PickupExpert:
         xy = env.data.xpos[env.ball][:2]
         return (env.to_ruler(xy) + env.draw["ball_bias"] - env.axis) @ env.rot + env.axis
 
-    def _ball_speed(self, env):
+    def _ball_speed(self, env, perception=None):
+        if perception is not None:
+            return float(np.linalg.norm(perception.ball_vel[:2]))
         return float(np.linalg.norm(env.data.qvel[env.ball_v:env.ball_v + 2]))
 
-    def _update_anchor(self, env):
-        seen = self.seen_ball(env)
+    def _update_anchor(self, env, perception=None):
+        seen = perception.ball_world[:2].copy() if perception is not None else self.seen_ball(env)
         if self.anchor is None or np.linalg.norm(seen - self.anchor) > RETARGET_M:
             self.anchor = seen
             self.hover_reached = False
@@ -109,37 +111,43 @@ class PickupExpert:
         hover[5] = JAW_OPEN
         return target, hover
 
-    def _in_pinch_window(self, env):
-        d, c = env.data, self.const
-        cr = d.xmat[env.cup].reshape(3, 3)
-        seat = d.xpos[env.cup] + cr @ c["rest"]
-        rel = cr.T @ (d.xpos[env.ball] - seat)
+    def _in_pinch_window(self, env, perception=None):
+        if perception is not None:
+            rel = perception.rel_cup
+        else:
+            d, c = env.data, self.const
+            cr = d.xmat[env.cup].reshape(3, 3)
+            seat = d.xpos[env.cup] + cr @ c["rest"]
+            rel = cr.T @ (d.xpos[env.ball] - seat)
         return (np.linalg.norm(rel) < SEAT_NEAR_M and abs(rel[1]) < PINCH_SIDE_M
                 and PINCH_X_MIN < rel[0] < PINCH_X_MAX and PINCH_Z_MIN < rel[2] < PINCH_Z_MAX)
 
-    def _want_policy(self, env):
-        in_cup, near, _, height = env.ball_in_cup()
+    def _want_policy(self, env, perception=None):
+        if perception is not None:
+            in_cup, near, _, height = perception.ball_in_cup()
+        else:
+            in_cup, near, _, height = env.ball_in_cup()
         if height > LIFTED_M or in_cup or near:
             return True, True
         if self.policy_unsafe >= POLICY_UNSAFE_MAX:
             return False, False
         jaw_ok = env.goal[5] <= (GRIP_POLICY_MAX if self.in_policy else GRIP_CLOSED)
-        return bool(jaw_ok and self._in_pinch_window(env)), False
+        return bool(jaw_ok and self._in_pinch_window(env, perception)), False
 
-    def _retreat_waypoint(self, env):
+    def _retreat_waypoint(self, env, perception=None):
         """Straight-up hover above the arm's current cup xy, holding pan, roll and jaw width fixed."""
         c = self.const
-        cup_xy = env.data.xpos[env.cup][:2]
+        cup_xy = perception.cup_pos_enc[:2] if perception is not None else env.data.xpos[env.cup][:2]
         _, h_cur = lookup(c["table"], cup_xy)
         wp = env.goal.copy()
         wp[1:4] = h_cur[1:4]
         return np.clip(wp, c["low"], c["high"])
 
-    def _approach_action(self, env, target, hover):
+    def _approach_action(self, env, target, hover, perception=None):
         goal, c = env.goal, self.const
         arm_err_t = float(np.max(np.abs(goal[:4] - target[:4])))
         roll_err_t = float(abs(goal[4] - target[4]))
-        ball_spd = self._ball_speed(env)
+        ball_spd = self._ball_speed(env, perception)
 
         # 1. Close jaw at pre-grasp (hysteresis via observable goal[5] < 3100 once closing).
         closing = goal[5] < 3100.0
@@ -168,21 +176,27 @@ class PickupExpert:
 
         # 4. Observable retreat: if cup is low and not already close to target's hover, rise straight up first
         #    with jaw width held fixed so opening the jaw does not swat a nearby ball.
-        cup_z = float(env.data.xpos[env.cup][2])
+        cup_z = float(perception.cup_pos_enc[2]) if perception is not None else float(env.data.xpos[env.cup][2])
         low_for_retreat = (cup_z < CLEAR_Z and goal[5] < 3100.0) or cup_z < LOW_OPEN_Z
         if low_for_retreat and arm_err_h > NEAR_HOVER_ARM:
-            retreat_wp = self._retreat_waypoint(env)
+            retreat_wp = self._retreat_waypoint(env, perception)
             if float(np.max(np.abs(goal[1:4] - retreat_wp[1:4]))) > NEAR_HOVER_ARM:
                 return toward(goal, retreat_wp, c["max_delta"]), "retreat"
 
         # 5. Cruise high to hover with jaw open.
         return toward(goal, hover, c["max_delta"]), "hover"
 
-    def act(self, env):
-        """(action, phase, stage) for the env's current state. Calls env.observe (its noise draws) in the policy phase."""
-        want_pol, lifted = self._want_policy(env)
+    def act(self, env, perception=None, enc=None):
+        """(action, phase, stage) for the env's current state. When perception (PickupPerceptionFusion) is given,
+        drives both phase/approach and run8_final.pkl strictly from vision + encoders (zero privileged ball access)."""
+        want_pol, lifted = self._want_policy(env, perception)
         if want_pol:
-            action = self.policy(env.observe(0.0))
+            if perception is not None:
+                e = env.encoders() if enc is None else enc
+                obs = perception.policy_obs(e, env.data.qvel[:6], env.goal, env.prev_action, 0.0)
+            else:
+                obs = env.observe(0.0)
+            action = self.policy(obs)
             c = self.const
             proposed = np.clip(env.goal + action * c["max_delta"], c["low"], c["high"])
             if not lifted and unsafe(proposed):
@@ -199,9 +213,10 @@ class PickupExpert:
             self.in_policy = False
             self.hover_reached = False
             self.anchor = None
-        if self.policy_unsafe >= POLICY_UNSAFE_MAX and float(env.data.xpos[env.cup][2]) >= CLEAR_Z:
+        cup_z = float(perception.cup_pos_enc[2]) if perception is not None else float(env.data.xpos[env.cup][2])
+        if self.policy_unsafe >= POLICY_UNSAFE_MAX and cup_z >= CLEAR_Z:
             self.policy_unsafe = 0
-        self._update_anchor(env)
+        self._update_anchor(env, perception)
         target, hover = self._targets_for_anchor()
-        action, stage = self._approach_action(env, target, hover)
+        action, stage = self._approach_action(env, target, hover, perception)
         return action, "approach", stage

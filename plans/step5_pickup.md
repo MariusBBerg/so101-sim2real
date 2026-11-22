@@ -112,102 +112,79 @@ randomization instead. Design (Claude; trade-offs noted):
   scoop pose puts the lens box 0.5 cm above the table: the screen refuses it; wrist roll must turn the camera away.
 - Real test with the ball's (X, Y) typed in (like Step 4a), isolating pickup physics from vision. Pre-registered.
 
-### 5c — visual student (plan, 2026-11-22, agreed with the user)
+### 5c — visual pickup: Factorized Perception + RL (5c-A) → End-to-End Visuomotor DAgger (5c-B)
 
-**Goal:** one visuomotor network runs the pickup on the real arm: **C920 + wrist camera + proprioception → 6 goal
-deltas**, distilled from the 5b teacher in sim with DAgger. Zero IK on the real arm (the lookup and the RL policy
-exist only in the teacher). After the pickup: `bowl_xy` (aux head) → Step 4a's aim → the frozen v7a throw, as before.
-Trained 100 % in sim; real data only measures (camera calibration, tests).
+Updated 2026-11-22 (agreed with the user): split 5c into two clean, 100 % sim-trained (zero real demos) stages to get
+autonomous pick-and-throw working on the real arm quickly **and** obtain a head-to-head research comparison
+(**Factorized Perception + RL** vs. **End-to-End Visuomotor DAgger**) on the exact same hardware and 10-trial real
+protocol.
 
-**Decisions (user, 2026-11-22):**
-- Ball localization (risk 1: the grasp window is ~1–2 cm; the sim teacher saw ~4 mm ball error; the 4b C920 model
-  had 1–3 cm) is solved by the **wrist camera + DAgger**, not by pushing the C920 alone to 4 mm: the C920 brings the
-  arm near the ball, the wrist camera closes the last centimetres.
-- **Pickup start pose: P2, not v7_start** (user's proposal: start at v7_start, 21 cm up, to avoid a cup graze seen in
-  the far + sag video; tested 2026-11-22 on native MuJoCo, fine cup, 64 episodes: **v7_start 45 / 64 = 70 %** (far balls
-  1 / 14) vs **P2 59 / 64 = 92 %**: refuted for the current teacher, whose policy and approached pool were built from
-  P2). The C920 photo / anchor can still be at v7_start (Step 4b's pose); then a screened transit move to P2. The cause
-  is NOT identified (Neon, 2026-11-22): the policy / pool built from P2, a longer transit eating the 230-step budget
-  (4 timeouts), or nudges on the way; check the 19 failure modes before relying on either reading.
+**Shared foundation (Steps 5c.1–5c.3) — DONE 2026-11-22:**
+1. **Real session 1** (`experiments/pickup/real_session1.py`, `data/pickup_session1/20261122_094150/`): handoff
+   8 / 8 seated (P2 → v7_start); ball clearly visible in the wrist camera at all 3 pre-grasps; paired capture ~30 Hz.
+1b. **Frozen-ball sim check:** 0 / 64 vs tracked 59 / 64 → live ball tracking through pinch and lift is required.
+2. **Wrist camera calibrated & renderer ready:** checkerboard undistortion to centred pinhole `fovy = 43.137°` (0.22 px
+   RMS) + Daniilidis hand-eye locked in `sim/wrist_camera.WRIST_CAMERA` (4 methods agree to ~1 mm / < 1°); visibility
+   gate **passed** (94 % grasp / 80 % lift / 0 lost policy steps); `sim/pickup_scene.PickupScene` (simplified visual
+   meshes, 234 pairs/s on 8 CPUs, physical sagged `qpos` rendered / unsagged `encoders()` to policy) +
+   `sim/image_augment.py` (zip ties, glare, blur/noise, exposure jitter).
+3. **DAgger expert (`sim/pickup_ik.py` + `sim/pickup_expert.py`) — DONE 2026-11-22:** damped/clamped/screened `hover()`
+   (0 / 718 unsafe hovers or paths) + observable-state-driven recovery & noise-robust controller. Pre-registered
+   fresh-seed held-out gate (`SEED = 1900`, 64 draws, fine cup): `clean` **63 / 64 (98 %)**, `noise_0.1`
+   **60 / 64 (94 %)**, `noise_0.3` **54 / 64 (84 %)**, `noise_0.5` **40 / 64 (62 %)**, `nudge` **53 / 64 (83 %,
+   64 / 64 re-approached)**, `bad_student` **41 / 64 (64 %)**; `teacher_cpu` parity (`SEED = 900`): **61 / 64 (95 %)**.
+4. **Latency benchmark (`experiments/pickup/student_latency.py`):** wrist CNN + GRU + heads ~1 ms on CPU/MPS; C920
+   DINOv2-S/14 ~12 ms on MPS → run C920 asynchronously at a low rate on MPS, wrist path every 30 Hz step on CPU.
 
-**Steps (each gates the next):**
-1. **Real session 1 (user runs; read-only / slow moves, screened):** (a) wrist-camera calibration snapshots: field of
-   view (sim 61° Menagerie vs a possibly ~100° M12 lens: a ruler / checkerboard at a measured distance), the mount
-   pose (frames of known table marks from known arm poses; the model's mount was placed by photo, ±2–4 cm), and frames
-   of the ball at the claw pre-grasp (is it visible, or hidden by the cup / jaw?); (b) the **5a.5 handoff check**:
-   ball seated in the cup at the teacher's success pose → scripted move to v7_start → does it stay seated (~10 repeats,
-   descriptive); (c) a **dual-camera FPS test**: both cameras open, 30 paired reads at 640×480 and 640×360 (the real
-   simultaneous capture rate and read latency on macOS). Script: `experiments/pickup/real_session1.py`. Light ceremony
-   (calibration), but the handoff result is written down before 5c depends on it.
-   **DONE 2026-11-22** (LAB_NOTES): handoff 8 / 8 seated (ball seated by hand at P2, not at the policy's end pose);
-   ball fully visible in the wrist camera at all 3 pre-grasps; approach 2 / 3 undisturbed; paired capture 30 Hz (the
-   wrist camera has no 640×360 mode: it returns 960×540; camera indices change between runs). The FOV ruler shot
-   failed (at P2 the wrist camera looks forward at the monitor): fit the FOV and mount from the pre-grasp frames.
-1b. **Teacher on the real arm, before any distillation (Neon, 2026-11-22: the biggest gap).** First in sim: the
-   teacher with the ball observation FROZEN at its typed start (as a real test without live tracking would give it);
-   if that keeps most of the 92 %, a pre-registered real test: the ball placed on a typed mark, the teacher runs
-   (approach + RL policy on the frozen observation). Separates contact physics / sag / friction transfer from vision.
-   **Sim part DONE 2026-11-22: frozen observation 0 / 64** (tracked 59 / 64, same draws): the policy needs the live
-   ball already in the pinch. No real 1b test with this policy. The student must track the ball through the pinch
-   and lift: wrist-camera visibility per phase becomes a gate in step 2.
-2. **Renderer:** Step 4b's VisionScene (C920 pose / FOV / lighting / texture / clutter randomization) + a wrist camera
-   at the measured pose and FOV (randomized around them); the real ball's look (white taped ball) and the cup.
-   **First (2026-11-22):** fit the wrist camera's pose and FOV to the real pre-grasp frames (`mark_*_wrist.jpg`, plus
-   `v7_start_wrist.jpg` / `p2_wrist.jpg`) using the cup, jaw and 40 mm ball; check with a sim-vs-real overlay. Then
-   render the teacher's rollouts from it: the ball's visible fraction in the approach, pinch, lift and seat phases.
-   Visual randomization must include the table's specular patch, the zip-tie heads and the jaw / cup shadows.
-   **Done 2026-11-22 (LAB_NOTES):** fit in `sim/wrist_camera.py` (3 candidates, vertical FOV 55 / 65 / 70°: the frames
-   do not determine it); visibility gate **passed** for all three: the ball is shown fully in the grasp and ~0.9 when
-   lifted, never lost in the policy phase; in the approach ~half the steps lose it (C920's job). Open: an intrinsic
-   checkerboard calibration (FOV + lens distortion; camera only, no arm) before the renderer's images are trusted.
-   **Then (user's call, 2026-11-22):** real wrist frames are undistorted at runtime with a precomputed cv2.remap
-   lookup to a centred pinhole (`so101/cameras.load_undistortion`), so MuJoCo stays a plain pinhole camera with the
-   calibrated `fovy`; the session-1 frames are undistorted the same way and the mount pose re-fitted (FOV fixed).
-   Script: `experiments/pickup/wrist_cam_calib.py`.
-   **Done 2026-11-22:** intrinsics (checkerboard: pinhole fovy 43.1°) and pose (hand-eye, Daniilidis) locked in
-   `sim/wrist_camera.WRIST_CAMERA`; gate re-run: pass. Renderer: `sim/pickup_scene.PickupScene` (234 pairs/s on 8
-   processes). Known gap: the ball through the arm's kinematics is ~1–2 cm off in session 1 (commanded counts, sag).
-   Augmentations done (`sim/image_augment.py`). The sim render takes the PHYSICAL qpos (sag applied), the student
-   the encoder angles (`sim/pickup_cpu.PickupCPU.encoders`; test: 4.5° sag moves the wrist camera 1.4 cm at reach).
-3. **DONE 2026-11-22** (`sim/pickup_ik.py` damped/screened `hover()` with 0 / 718 unsafe hovers or paths;
-   `sim/pickup_expert.py` observable-state-driven recovery & noise-robust controller). Pre-registered fresh-seed
-   held-out gate (`SEED = 1900`, 64 draws, fine cup): `clean` **63 / 64 (98 %)**, `noise_0.1` **60 / 64 (94 %)**,
-   `noise_0.3` **54 / 64 (84 %)**, `noise_0.5` **40 / 64 (62 %)**, `nudge` **53 / 64 (83 %, 64 / 64 re-approached)**,
-   `bad_student` **41 / 64 (64 %)**; `teacher_cpu` parity (`SEED = 900`): **61 / 64 (95 %)** (64 / 64 arrived). Ready
-   for 5c.4 / DAgger.
-4. (status 2026-11-22) Latency: per step ~1 ms (wrist CNN + GRU); DINOv2 12 ms on MPS per async update.
-   Rendering cost is the main budget risk: measure frames/s on CPU (parallel workers / Modal CPU) before choosing the
-   dataset size.
-3. **DAgger expert = the teacher, defined for any state:** approach phase (gripper far from the pre-grasp) → the
-   lookup waypoint action from the true ball position; grasp phase → the RL policy on its privileged observation. The
-   phase rule must hold off the teacher's path (the student will wander): write it down and test it on perturbed
-   states first (the RL policy only trained from handoff states), including a ball nudged away from the pre-grasp:
-   the rule must send the arm back to the approach.
-4. **Student:** image encoders (DINOv2-small as in 4b for the C920; a small CNN or a shared encoder for the wrist
-   camera) + proprioception (encoder angles, goals, last action) → 6 actions, plus auxiliary heads (ball xy, bowl xy).
-   Must run at 30 Hz on the Mac (measure the encoder latency first; v7a's loop already has 17 ms mean latency).
-   **Encoder budget:** default (Neon, 2026-11-22): the C920 encoded asynchronously at a low rate (not once: the ball
-   can roll) and a small CNN on the wrist camera per step; DINOv2 per step only if a benchmark (MPS + both cameras +
-   the servo bus together) shows it fits the ~15 ms left of the 33 ms step (v7a's loop: 17 ms mean, 37 ms max). **Memory:** a short history (a small GRU or a frame / proprio stack) for the ball's velocity and
-   brief occlusions (the cup / jaw may hide the ball from the wrist camera in the pinch). The teacher's time-based
-   settle (10 steps) would also need memory to imitate; better make the DAgger expert's phase switch **state-based**
-   (e.g. the arm nearly still at the pre-grasp) and test whether the settle is needed at all.
-5. **Training:** behaviour cloning on teacher rollouts, then DAgger rounds (student acts with mixing β, the teacher
-   labels, the dataset grows), with visual and dynamics randomization as in 5b.
-6. **Sim gate (pre-registered):** the student, on native MuJoCo with the fine cup and full randomization, from the
-   pickup start: success ≥ (to set before seeing it; the teacher's 92 % is the ceiling) and the aux ball-xy error.
-7. **Real tests (pre-registered):** (a) torque-off / camera-only: the student's ball xy vs a ruler; (b) the
-   autonomous pickup, 10 trials (ball placed by the user, then pickup → handoff → throw into the bowl).
+---
+
+#### Stage 5c-A — Factorized Perception + `PickupExpert` / `run8_final.pkl` (BUILD FIRST)
+
+**Idea:** pair two sim-only perception models (trained purely on `PickupScene` + `image_augment.py`) with the verified
+98 % `PickupExpert` + `run8_final.pkl` grasp policy + frozen `v7a` throw:
+1. **Sim-only perception training — DONE 2026-11-22:**
+   - **Dataset (`experiments/pickup/perception_data.py`):** 48,000 train + 4,000 val paired frames (`PickupScene`,
+     6.4 min on 8 CPUs, 1.8 GB).
+   - **Overhead C920 (`sim/pickup_vision.C920PickupHead` → `policies/pickup_vision/c920.pt`):** 20 epochs Modal A10G →
+     val **`ball_zone_med_cm` 0.86 cm** (`ball_vis_acc` 98.0 %), **`bowl_band_med_cm` 1.17 cm** (`bowl_vis_acc` 99.6 %).
+   - **Wrist-cam CNN (`sim/pickup_vision.WristBallNet` → `policies/pickup_vision/wrist.pt`, 0.22 M, 1.23 ms CPU):**
+     30 epochs Mac MPS (`augment_wrist`) → val **`vis_acc` 98.8 %**, **`grasp_med_mm` 3.83 mm** (`p90` 9.05 mm),
+     **`seated_med_mm` 3.38 mm**.
+2. **Zero-shot real sanity check — DONE 2026-11-22 (`experiments/pickup/check_session1_vision.py`, read-only):**
+   - Wrist: `mark_17_10` pixel-perfect (`p = 0.992`), `mark_14_0` (`p = 0.941`) & `mark_19_0` (`p = 0.473`, glare under
+     ball) within ~4–6 mm; `p2_wrist` negative (`p = 0.121`).
+   - C920: Step 4b `G1–G8` (16:9) `bowl` median 2.03 cm, `G7/G8/empty` 4/4 each; Session 1 `mark_*` had 4:3 crop +
+     off-center robot (`u = 35 %`) → real script must open C920 at **16:9 `640×360`** with robot centered.
+3. **Closed-loop sim gate — DONE 2026-11-22 (`experiments/pickup/eval_5ca_sim.py`, `EVAL_SEED = 2900`, 64 unseen fine-cup
+   episodes, pre-registered rule ≥ 70 %): PASS — 50 / 64 (78 %)**, wrist `rel_cup` median **4.8 mm**, table `ball_z`
+   under `sag >= 3°` median **0.12 mm**, C920 ball median **1.01 cm**, bowl median **1.32 cm**.
+4. **Real-arm test (pre-registered, NEXT):** 10 autonomous pick-and-throw trials (loose ball + red bowl placed by the user →
+   C920 + wrist CNN → `PickupExpert` + `run8_final.pkl` → scripted handoff to `v7_start` → frozen `v7a` throw into
+   the bowl).
+
+---
+
+#### Stage 5c-B — End-to-End Visuomotor DAgger Student (RIGHT AFTER 5c-A)
+
+**Idea:** distill `PickupExpert` into **one** visuomotor network (**async C920 DINOv2 + per-step wrist CNN + proprio →
+GRU 256 → 6 goal deltas + aux `ball_xy` / `bowl_xy` heads**), with zero IK and zero state machine on the real arm:
+1. **Student architecture:** warm-start the student's wrist CNN encoder from 5c-A's trained spatial-softmax wrist CNN
+   (giving sub-mm ball-in-cup spatial features from epoch 0).
+2. **BC → DAgger training:** behaviour cloning on `PickupExpert` rollouts → DAgger rounds (student acts with mixing β,
+   expert labels, dataset grows) with `PickupScene` + `image_augment.py` + full dynamics/sag randomization.
+3. **Closed-loop sim gate (pre-registered, native MuJoCo fine cup):** same 64-draw fine-cup benchmark as 5c-A.
+4. **Real-arm head-to-head test (pre-registered):** the exact same 10-trial autonomous pick-and-throw protocol as 5c-A
+   (Factorized Perception + RL vs. End-to-End Visuomotor DAgger on the same hardware).
 
 **Known risks carried in:** the early cup–ball contact with a sagging arm at far balls (Neon, video); ~27 % of
 training worlds hit the solver iteration limit (contact forces less accurate); the jaw / cup touch the table in the
-pinch (allowed, bounded by the torque limit: watch wear and noise on the real table); the handoff to the throw is
-untested on the real arm; the wrist camera may not see the ball at the pre-grasp (step 1c answers it).
+pinch (allowed, bounded by the torque limit: watch wear and noise on the real table); wrist-cam lighting / glare /
+zip-tie sim-to-real gap (mitigated by `image_augment.py` and checked zero-shot in 5c-A.2 before moving the arm).
 
-### 5d — pure end-to-end (optional)
+### 5d — pure end-to-end pick-and-throw (optional)
 
-One network for pick and throw. Must match 5c's real score. Encoder latency must fit the 30 Hz loop (v7a's control
-latency is already 17 ms mean, 37 ms max).
+One network for both pick and throw (replacing the scripted handoff + frozen `v7a`). Must match 5c's real score.
+Encoder latency must fit the 30 Hz loop (v7a's control latency is already 17 ms mean, 37 ms max).
 
 ## Open
 
