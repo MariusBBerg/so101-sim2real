@@ -607,7 +607,7 @@ PICKUP_5CA_REAL = {
     "c920_ckpt": POLICY_DIR / "pickup_vision" / "c920.pt",
     "c920_sha256": "d0fa9bbd2d248df561fd5374ecd8822bfc0a14abf0523a9a8141666b809558bc",
     "wrist_ckpt": POLICY_DIR / "pickup_vision" / "wrist.pt",
-    "wrist_sha256": "2590c4721948ea5fa166f50f5b86957d4233ba3f7e2a68afa7f4ae16127c083b",
+    "wrist_sha256": "b4f3b50c0a9c65b67b144ab05b1aec00f0b898e0f2631feb40643c8162adb617",
     "pickup_policy": POLICY_DIR / "gpu_pickup" / "run8_final.pkl",
     "pickup_policy_sha256": "0aebf81bfe1e05cebd09c66ac09440014a3b81b74014418f5890546f77579450",
     "throw_head": THROW_4B_THROWS_V4["head"],

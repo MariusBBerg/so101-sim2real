@@ -54,9 +54,6 @@ BALL_STILL_MPS = 0.06          # wait at hover while a knocked/nudged ball is st
 RETARGET_M = 0.015
 RETARGET_PERCEPTION_HOVER_M = 0.022
 RETARGET_PERCEPTION_DESCEND_M = 0.025
-ANCHOR_REFINE_MIN_M = 0.005    # fine-center anchor during perception descent without resetting hover_reached
-ANCHOR_REFINE_ALPHA = 0.35
-ANCHOR_REFINE_CLOSE_M = 0.060  # snap directly once wrist is within 6 cm (~3.5 mm accurate)
 PAN_HOLD_HEIGHT_M = 0.04       # hold pan steady (action[0]=0) once lifted >4 cm or curled <65 deg in policy
 PAN_HOLD_TILT_DEG = 65.0
 JAW_OPEN, JAW_PREGRASP = 3200.0, 2600.0
@@ -113,21 +110,9 @@ class PickupExpert:
             thresh = RETARGET_PERCEPTION_DESCEND_M if self.hover_reached else RETARGET_PERCEPTION_HOVER_M
         else:
             thresh = RETARGET_M
-        if self.anchor is None:
+        if self.anchor is None or np.linalg.norm(seen - self.anchor) > thresh:
             self.anchor = seen
             self.hover_reached = False
-            return
-        err = float(np.linalg.norm(seen - self.anchor))
-        if err > thresh:
-            self.anchor = seen
-            self.hover_reached = False
-        elif perception is not None and self.hover_reached and env.goal[5] >= 3100.0 and err > ANCHOR_REFINE_MIN_M:
-            # Fine-center self.anchor during descent as wrist.pt sharpens from ~10 mm (hover) to ~3.5 mm (close)
-            # without resetting hover_reached = False (genuine nudges > thresh still reset cleanly above).
-            close_wrist = (perception.source == "wrist" and perception.rel_cup is not None
-                           and float(np.linalg.norm(perception.rel_cup)) < ANCHOR_REFINE_CLOSE_M)
-            alpha = 1.0 if close_wrist else ANCHOR_REFINE_ALPHA
-            self.anchor = alpha * seen + (1.0 - alpha) * self.anchor
 
     def _targets_for_anchor(self):
         c = self.const
@@ -191,13 +176,7 @@ class PickupExpert:
         closing = goal[5] < 3100.0
         t_arm = CLOSE_EXIT_ARM if closing else NEAR_TARGET_ARM
         t_roll = CLOSE_EXIT_ROLL if closing else NEAR_TARGET_ROLL
-        close_centered = True
-        if not closing and perception is not None and perception.source == "wrist" and perception.rel_cup is not None:
-            rel = perception.rel_cup
-            if (rel[0] > 0.035 or abs(rel[1]) > 0.015) and (arm_err_t > 8.0 or roll_err_t > 15.0):
-                close_centered = False
-        if (arm_err_t <= t_arm and roll_err_t <= t_roll and ball_spd < BALL_STILL_MPS
-                and (self.hover_reached or closing) and close_centered):
+        if arm_err_t <= t_arm and roll_err_t <= t_roll and ball_spd < BALL_STILL_MPS and (self.hover_reached or closing):
             return toward(goal, target, c["max_delta"]), "close"
 
         # 2. Check if goal is at hover and physical arm has braked/settled while ball is still -> allow descent.

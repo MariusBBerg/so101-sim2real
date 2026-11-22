@@ -25,9 +25,11 @@ image = (
     .add_local_file(REPO / "sim" / "__init__.py", f"{REMOTE}/sim/__init__.py")
     .add_local_file(REPO / "sim" / "vision_model.py", f"{REMOTE}/sim/vision_model.py")
     .add_local_file(REPO / "sim" / "pickup_vision.py", f"{REMOTE}/sim/pickup_vision.py")
+    .add_local_file(REPO / "sim" / "image_augment.py", f"{REMOTE}/sim/image_augment.py")
     .add_local_file(REPO / "experiments" / "__init__.py", f"{REMOTE}/experiments/__init__.py")
     .add_local_file(REPO / "experiments" / "pickup" / "__init__.py", f"{REMOTE}/experiments/pickup/__init__.py")
     .add_local_file(REPO / "experiments" / "pickup" / "train_c920_vision.py", f"{REMOTE}/experiments/pickup/train_c920_vision.py")
+    .add_local_file(REPO / "experiments" / "pickup" / "train_wrist_vision.py", f"{REMOTE}/experiments/pickup/train_wrist_vision.py")
 )
 app = modal.App("so101-pickup-vision", image=image)
 volume = modal.Volume.from_name("so101-gpu", create_if_missing=True)
@@ -46,6 +48,18 @@ def train_c920_remote(run: str, data: str):
     volume.commit()
 
 
+@app.function(gpu="A10G", timeout=3600, volumes={"/vol": volume}, cpu=16, memory=16384)
+def train_wrist_remote(run: str, data: str):
+    import os
+    import sys
+    os.chdir(REMOTE)
+    sys.path.insert(0, REMOTE)
+    from experiments.pickup import train_wrist_vision
+    out = pathlib.Path("/vol/pickup_vision") / run
+    train_wrist_vision.main(data_dir=pathlib.Path("/vol") / data, out_dir=out, workers=12, on_epoch=volume.commit)
+    volume.commit()
+
+
 @app.local_entrypoint()
 def train(data: str = "pickup_perception_v1"):
     run = time.strftime("c920_%Y%m%d_%H%M%S")
@@ -58,4 +72,8 @@ if __name__ == "__main__":
     if sys.argv[1:2] == ["spawn"]:
         run = time.strftime("c920_%Y%m%d_%H%M%S")
         call = modal.Function.from_name("so101-pickup-vision", "train_c920_remote").spawn(run, sys.argv[2])
+        print("run", run, "call", call.object_id, flush=True)
+    elif sys.argv[1:2] == ["spawn_wrist"]:
+        run = time.strftime("wrist_%Y%m%d_%H%M%S")
+        call = modal.Function.from_name("so101-pickup-vision", "train_wrist_remote").spawn(run, sys.argv[2])
         print("run", run, "call", call.object_id, flush=True)

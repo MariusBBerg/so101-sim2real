@@ -51,10 +51,10 @@ class WristDataset(torch.utils.data.Dataset):
 
     def __getitem__(self, i):
         img = cv2.cvtColor(cv2.imdecode(self.jpegs[i], cv2.IMREAD_COLOR), cv2.COLOR_BGR2RGB)
-        if self.augment:
-            rng = np.random.default_rng()
-            img = augment_wrist(img, rng)
         small = cv2.resize(img, (WRIST_W, WRIST_H), interpolation=cv2.INTER_AREA)
+        if self.augment:
+            rng = np.random.default_rng(self.seed + i) if self.seed is not None else np.random.default_rng()
+            small = augment_wrist(small, rng)
         x = torch.from_numpy(small).permute(2, 0, 1).float().div_(255.0)
         v = float(self.vis[i] >= VIS_THRESH and np.isfinite(self.rel_m[i, 0]))
         rel = np.nan_to_num(self.rel_m[i], nan=0.0).astype(np.float32)
@@ -102,7 +102,7 @@ def evaluate(net, loader, device):
     }
 
 
-def main(data_dir=DATA, out_dir=OUT, workers=4):
+def main(data_dir=DATA, out_dir=OUT, workers=4, on_epoch=None):
     device = "cuda" if torch.cuda.is_available() else ("mps" if torch.backends.mps.is_available() else "cpu")
     torch.manual_seed(SEED)
     train_data = load_wrist_split(data_dir, "train")
@@ -113,16 +113,18 @@ def main(data_dir=DATA, out_dir=OUT, workers=4):
     loader_kw = dict(batch_size=BATCH, num_workers=workers, pin_memory=(device == "cuda"),
                      persistent_workers=workers > 0)
     train_loader = torch.utils.data.DataLoader(
-        WristDataset(*train_data, augment=True, seed=SEED), shuffle=True, drop_last=True, **loader_kw)
+        WristDataset(*train_data, augment=True, seed=None), shuffle=True, drop_last=True, **loader_kw)
     val_loader = torch.utils.data.DataLoader(
         WristDataset(*val_data, augment=False), shuffle=False, **loader_kw)
+    val_aug_loader = torch.utils.data.DataLoader(
+        WristDataset(*val_data, augment=True, seed=77_000), shuffle=False, **loader_kw)
 
     net = WristBallNet(WRIST_H, WRIST_W, WRIST_KEYPOINTS).to(device)
     opt = torch.optim.AdamW(net.parameters(), lr=LR, weight_decay=1e-4)
     sched = torch.optim.lr_scheduler.OneCycleLR(opt, max_lr=LR, total_steps=EPOCHS * len(train_loader), pct_start=0.05)
 
     out_dir.mkdir(parents=True, exist_ok=True)
-    best_grasp = float("inf")
+    best_score = float("inf")
     history = []
     t0 = time.time()
     for epoch in range(EPOCHS):
@@ -136,7 +138,15 @@ def main(data_dir=DATA, out_dir=OUT, workers=4):
             sched.step()
             losses.append(loss.item())
         metrics = evaluate(net, val_loader, device)
-        metrics.update(epoch=epoch, train_loss=float(np.mean(losses)), minutes=(time.time() - t0) / 60.0)
+        aug_m = evaluate(net, val_aug_loader, device)
+        metrics.update(
+            epoch=epoch,
+            train_loss=float(np.mean(losses)),
+            aug_vis_acc=aug_m["vis_acc"],
+            aug_grasp_med_mm=aug_m["grasp_med_mm"],
+            aug_seated_med_mm=aug_m["seated_med_mm"],
+            minutes=(time.time() - t0) / 60.0,
+        )
         history.append(metrics)
         print(json.dumps({k: round(v, 3) if isinstance(v, float) else v for k, v in metrics.items()}), flush=True)
         payload = {
@@ -149,10 +159,13 @@ def main(data_dir=DATA, out_dir=OUT, workers=4):
             "history": history,
         }
         torch.save(payload, out_dir / "wrist_last.pt")
-        if metrics["grasp_med_mm"] < best_grasp:
-            best_grasp = metrics["grasp_med_mm"]
+        score = 0.5 * (metrics["grasp_med_mm"] + aug_m["grasp_med_mm"])
+        if score < best_score:
+            best_score = score
             torch.save(payload, out_dir / "wrist.pt")
-    print(f"saved {out_dir / 'wrist.pt'} (best grasp_med_mm = {best_grasp:.2f} mm)", flush=True)
+        if on_epoch is not None:
+            on_epoch()
+    print(f"saved {out_dir / 'wrist.pt'} (best clean+aug grasp_med_mm = {best_score:.2f} mm)", flush=True)
 
 
 if __name__ == "__main__":

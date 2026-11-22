@@ -130,14 +130,11 @@ def test_expert_close_hysteresis_does_not_snap_jaw_open():
     assert act[5] < 0, f"expected jaw to keep closing, got {act[5]}"
 
 
-def test_expert_holds_pan_once_lifted_and_fine_centers_anchor_on_descent():
-    """1) Once lifted >4 cm or curled <65 deg in policy, action[0] (pan) must be 0.0.
-    2) During perception descent (hover_reached=True), 1.5 cm refinement updates self.anchor without resetting hover_reached,
-       while a >2.5 cm nudge resets hover_reached=False."""
+def test_expert_holds_pan_once_lifted_and_opens_jaw_upright():
+    """Once seated upright (>=6 cm, tilt <=20 deg) in policy, hold arm steady and open jaw;
+    while lifting/curling (>4 cm or tilt <65 deg), zero action[0] (pan)."""
     from sim.pickup_model import build_pickup_model
     from sim.pickup_vision import PickupPerceptionFusion
-    from sim.throw_env import v7_start
-    from sim.throw_model import BALL_RADIUS
 
     const = _const()
     model = build_pickup_model()
@@ -159,25 +156,7 @@ def test_expert_holds_pan_once_lifted_and_fine_centers_anchor_on_descent():
     assert np.allclose(act[:5], 0.0), f"expected arm steady once seated upright, got {act[:5]}"
     assert act[5] > 0.5, f"expected jaw to open once seated upright, got {act[5]}"
 
-    # 1b. Lifted mid-curl (not yet in_cup) -> holds pan steady (action[0]==0.0) while policy curls arm
+    # 2. Lifted mid-curl (not yet in_cup) -> holds pan steady (action[0]==0.0) while policy curls arm
     fusion.update(q_up, wrist_out=(np.array([0.025, 0.005, 0.010]), 0.99), in_policy=True)
     act_mid, phase_mid, _ = expert.act(state, perception=fusion, enc=q_up)
     assert phase_mid == "policy" and act_mid[0] == 0.0
-
-    # 2. Descent fine-centering: 1.5 cm refinement moves anchor cleanly without resetting hover_reached
-    expert.reset()
-    anchor0 = cm_to_world(17.0, 0.0)
-    expert.anchor = anchor0.copy()
-    expert.hover_reached = True
-    fusion.source = "wrist"
-    fusion.rel_cup = np.array([0.035, 0.005, 0.010])  # < 6 cm close range -> direct snap
-    fusion.ball_world = np.r_[cm_to_world(18.5, 0.0), BALL_RADIUS]  # 1.5 cm shift <= 2.5 cm
-    state_open = type("S", (), {"goal": np.array([1381, 1994, 2982, 1261, 2048, 3200], float)})()
-    expert._update_anchor(state_open, perception=fusion)
-    assert expert.hover_reached is True, "1.5 cm close-range refinement must NOT reset hover_reached"
-    assert np.allclose(expert.anchor, fusion.ball_world[:2], atol=1e-9)
-
-    # Genuine 3.5 cm nudge (> 2.5 cm) MUST reset hover_reached = False
-    fusion.ball_world = np.r_[cm_to_world(18.5, 3.5), BALL_RADIUS]
-    expert._update_anchor(state_open, perception=fusion)
-    assert expert.hover_reached is False, "3.5 cm nudge must reset hover_reached"

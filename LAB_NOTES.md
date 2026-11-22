@@ -2,6 +2,28 @@
 
 Prediction first, then result. Newest entry at the top.
 
+## 2026-11-22 — Step 5c-A.4 Glare-hardened `wrist.pt` v2 (`wrist_20261122_2223`) + revert descent anchor refinement
+
+**Diagnosis of `20261122_220108` regression (2 trials, `close=1` on 3/4 attempts):**
+1. **Fix #2 (descent anchor refinement from `c6a6386`)** updated `self.anchor` on *any* perception source during descent, so when glare flickered `wrist ↔ c920` (disagreeing by 2–3 cm), `self.anchor` bounced mid-descent and repeatedly aborted `descend`/`close`. Reverted Fix #2 cleanly while keeping Fix #1 (post-lift pan hold + upright jaw-open).
+2. **Specular glare domain gap (`trial01_a1_wrist_close_k217.jpg`, `trial02_a1_wrist_close_k137.jpg`):** placing the ball in the bright lamp reflection pool on the left of the table blew out the lower half of the ball to clipped `255` merging into a pure-white table glare pool, dropping `wrist.pt` v1 confidence to `p = 0.03–0.26` (`trial02_a1` median `wp = 0.165`).
+
+**Upgraded augmentations (`sim/image_augment.py`, `GLARE_P = 0.80`, applied identically to positive and empty-table negative frames) & Modal A10G retrain (`wrist_20261122_2223`, 30 epochs, 16.9 min, existing 48k `pickup_perception_v1` dataset, `160×120`):**
+- Rotated anisotropic clipped white specular glare pools (`amp 1.2–2.8`), localized highlight blow-out + bloom halo, bright white masking-tape distractor quads, and harsh blown-out monitor/window background bands.
+- New frozen `policies/pickup_vision/wrist.pt` sha256: `b4f3b50c0a9c65b67b144ab05b1aec00f0b898e0f2631feb40643c8162adb617`.
+- Val metrics: clean `vis_acc 98.4%`, `grasp_med 5.42 mm`, `seated_med 4.72 mm`; harsh glare-aug `vis_acc 91.0%`, `grasp_med 7.43 mm`, `seated_med 6.31 mm`.
+
+**Pre-flight verification (before touching the arm):**
+- **Real glare frames (`20261122_220108`, zero-shot, overlays in `outputs/glare_v2_check/`):**
+  - `trial02_a1_wrist_close_k137.jpg`: `v1 p=0.172` (circle off ball) → **`v2 p=0.920` (pixel-accurate overlay!)**
+  - `trial02_a1_k060`: `0.112 → 0.781`; `trial02_a1_k120`: `0.360 → 0.944`; `trial02_a2_close_k073`: `0.115 → 0.692`; `trial02_a2_pol_k168`: `0.144 → 0.974`; `trial02_a2_pol_k178`: `0.434 → 0.961`.
+- **Session 1 frames (zero-shot):** `mark_19_0` (table glare) `0.473 → 0.829`; `handoff_01` (bright monitor) `0.643 → 0.935` (`rel_x 15.6 → 8.0 mm`); empty-table **`p2_wrist.jpg` dropped `0.121 → 0.062`** and `trial01_handoff_wrist` (empty) dropped `0.235 → 0.063` (zero glare false positives!).
+- **Closed-loop fine-cup sim gate (`eval_5ca_sim.py`, `seed=2900`):**
+  - Clean (`n=64`): **57/64 (89%)** (first 32: `30/32 = 94%`), median steps `118`, table `ball_z` med `0.00 mm`, post-lift `|pan_end - pan_pol0|` med **262 counts (`23°`)**.
+  - Full harsh `augment=True` every step (`n=32`): **24/32 (75%)**, median steps `130`, table `ball_z` med `0.00 mm`, `|pan_end - pan_pol0|` med `266` counts.
+- **Pytest** (`test_image_augment.py`, `test_pickup_vision.py`, `test_pickup_expert.py`, `test_real_5ca.py`): **20/20 passed**.
+- Ready for the clean pre-registered 10-trial Step 5c-A real benchmark (and this glare-proof `WristBallNet.encode()` + `augment_wrist()` will directly warm-start Step 5c-B).
+
 ## 2026-11-22 — Step 5c-A.4 Commissioning Run (`20261122_211447`, 6 trials) + post-lift pan-hold & descent fine-centering
 
 **Commissioning / validation run (`data/pickup_5ca_real/20261122_211447/`, 6 real trials, 100% sim-trained, 0 real demos):**
