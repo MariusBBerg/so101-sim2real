@@ -25,10 +25,10 @@ from sim.pickup_model import pickup_spec
 from sim.render_meshes import simplify_visual_meshes
 from sim.throw_frame import to_ruler
 from sim.vision_scene import BOWL_ANGLE_DEG, BOWL_LINE_CM, VisionScene
-from sim.wrist_camera import CANDIDATES, HOUSING_GROUP, hide_housing, set_wrist_camera
+from sim.wrist_camera import HOUSING_GROUP, WRIST_CAMERA, hide_housing, set_wrist_camera
 
-# Wrist camera randomization around the given pose (per randomize()). Provisional: the hand-eye calibration's
-# residual should set these (the 4 edge-fit candidates differ by far more: ~22 deg / ~4 cm).
+# Wrist camera randomization around WRIST_CAMERA (per randomize()): the hand-eye methods agree within ~1 mm / ~1 deg;
+# the jitter is wider for the strap-on mount moving between sessions (user: +-3-5 mm, +-2-3 deg).
 WRIST_POS_JITTER_M = 0.004
 WRIST_ROT_JITTER_DEG = 3.0
 WRIST_FOVY_JITTER_DEG = 1.0
@@ -49,7 +49,7 @@ class PickupScene(VisionScene):
         # the default near plane was 14.8 cm and clipped the whole rig and ball out of the wrist view (seen, 2026-11-22).
         m.vis.map.znear = NEAR_CLIP_M / m.stat.extent
         m.vis.map.zfar = FAR_CLIP_M / m.stat.extent
-        self.wrist_nominal = dict(wrist_camera or CANDIDATES["s2"])
+        self.wrist_nominal = dict(wrist_camera or WRIST_CAMERA)
         set_wrist_camera(m, self.wrist_nominal)
         self.wrist_option = hide_housing(m)            # the wrist camera does not see its own housing
         self.c920_option = mujoco.MjvOption()          # the C920 does (VisionScene randomizes how the mount looks)

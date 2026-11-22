@@ -9,7 +9,7 @@ from scipy.spatial.transform import Rotation as R
 
 from experiments.pickup.wrist_handeye import (Kinematics, board_in_world, board_points, board_pose, consistency,
                                                solve, to_mujoco_camera)
-from sim.wrist_camera import CANDIDATES, set_wrist_camera
+from sim.wrist_camera import WRIST_CAMERA, set_wrist_camera
 
 F, W, H = 607.0, 640, 480
 K = np.array([[F, 0, W / 2], [0, F, H / 2], [0, 0, 1]])
@@ -26,7 +26,7 @@ def mujoco_pixels(model, data, world_points):
 
 def test_hand_eye_recovers_the_mujoco_camera():
     rng = np.random.default_rng(1)
-    true = CANDIDATES["s2"]
+    true = WRIST_CAMERA
     kin = Kinematics()
     m, d = kin.model, kin.data
     set_wrist_camera(m, true)

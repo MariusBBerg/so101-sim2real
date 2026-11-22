@@ -2,6 +2,31 @@
 
 Prediction first, then result. Newest entry at the top.
 
+## 2026-11-22 — Step 5c.2: hand-eye calibration (the user ran it): wrist camera pose locked; gate re-run: pass
+
+`experiments/pickup/wrist_handeye.py`, `data/wrist_handeye/20261122_112106/` (16 views, square 7.2 mm on the phone; an
+aborted 1-view start, `20261122_111755/`, not kept). View_01 dropped (PnP 1.53 px > 1): **15 views**. Re-solved
+offline: solve.json reproduced byte for byte.
+- **Tsai / Park / Horaud / Daniilidis agree within ~1 mm and ~1°**; Andreff is 47 mm off (its board 45 mm below the
+  table): not used. Chosen: Daniilidis, camera at (−5.7, 73.7, 10.7) mm in the camera_mount frame, quat (0.9706,
+  −0.2240, −0.0876, 0.0076). That is ~6 cm further back along the gripper than the Menagerie camera (z −53 mm) and
+  outside all four edge-fit candidates (z −28…−68 mm): the edge fit was not just ambiguous, it was off.
+- **Checks:** the board's world pose (it lay still) spreads 3.9 mm median (8.6 max), normal 1.24°; it lies **6.6 mm
+  above the table** (the phone's thickness: a check of the arm's kinematics too) and is tilted 3.0° from the table
+  plane (phone camera bump or a small kinematic error: not separated).
+- **Session-1 overlay:** the cup and both jaws (rigid to the camera) line up with the real frames (own look and Neon).
+  **The ball does not** (own measurement; Neon called it "right over the real ball", which overstates it): the
+  predicted ball is 30–60 px lower and ~15 % smaller; back-projected, the real ball sits (0.0, +2.0, +1.0) cm at (14, 0)
+  and (+0.4, +1.6, +1.4) cm at (19, 0) from its mark (world x, y, z). A ball cannot float 1 cm up, so this is the
+  chain counts → kinematics → camera, not the mount: session 1 logged COMMANDED counts with torque on, and a ~3°
+  lift sag (the sim's randomized range is −1…+4.5°) lowers the real camera ~1 cm. The sideways part may be mark
+  placement (±0.5 cm) or the known ~2 cm cup offset (Astra's audit). Not separable from 3 frames.
+**Locked** (`sim/wrist_camera.WRIST_CAMERA`): Daniilidis + fovy 43.137°; PickupScene jitters it 4 mm / 3° / 1° fovy
+(user: ±3–5 mm / ±2–3°). The edge-fit candidates are superseded.
+**Visibility gate re-run** (the locked pose is outside the candidates the gate passed for; same rule, same 64
+episodes, physics 59 / 64): **pass**: grasp median shown 0.94, lost 0 %; lifted 0.80, lost 0 %; longest lost run in
+the policy phase 0 steps (all episodes: max 8). Approach median 0.33 (C920's job).
+
 ## 2026-11-22 — Step 5c.2: dual-camera renderer (`sim/pickup_scene.py`); simplified meshes; 234 pairs/s on 8 processes
 
 **Simplified visual meshes** (`sim/render_meshes.py`, `fast-simplification` via trimesh, added to pyproject): only

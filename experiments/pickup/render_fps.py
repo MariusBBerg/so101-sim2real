@@ -1,7 +1,8 @@
 """Step 5c.2: CPU rendering throughput for the dual-camera student (the renderer's main budget risk). Sim only.
 
 Per student step: one C920 frame (Step 4b's VisionScene: textures, clutter, bowl, lights) and one wrist-camera frame
-(sim/wrist_camera.py candidate, housing hidden). Each frame the arm's joints are jittered and the scene re-sampled
+(sim/wrist_camera.WRIST_CAMERA since 2026-11-22; the first numbers used the provisional candidate s2), housing
+hidden. Each frame the arm's joints are jittered and the scene re-sampled
 lightly (camera pose, no recompile), so nothing is cached. Measured: frames/s per process, then the paired
 throughput of N processes in parallel (each its own OpenGL context).
 
@@ -19,7 +20,7 @@ import mujoco
 import numpy as np
 
 from sim.vision_scene import VisionScene
-from sim.wrist_camera import CANDIDATES, hide_housing, set_wrist_camera
+from sim.wrist_camera import WRIST_CAMERA, hide_housing, set_wrist_camera
 
 SIZES = {"c920": ((640, 360), (224, 224)), "wrist": ((640, 480), (320, 240), (160, 120))}
 FRAMES = 150
@@ -30,7 +31,7 @@ PAIR = ((224, 224), (320, 240))      # the paired setting timed in parallel (C92
 def _scene(seed):
     scene = VisionScene(seed=seed, width=640, height=360)
     m = scene.model
-    set_wrist_camera(m, CANDIDATES["s2"])
+    set_wrist_camera(m, WRIST_CAMERA)
     option = hide_housing(m)
     return scene, option
 

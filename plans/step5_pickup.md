@@ -164,6 +164,10 @@ Trained 100 % in sim; real data only measures (camera calibration, tests).
    lookup to a centred pinhole (`so101/cameras.load_undistortion`), so MuJoCo stays a plain pinhole camera with the
    calibrated `fovy`; the session-1 frames are undistorted the same way and the mount pose re-fitted (FOV fixed).
    Script: `experiments/pickup/wrist_cam_calib.py`.
+   **Done 2026-11-22:** intrinsics (checkerboard: pinhole fovy 43.1°) and pose (hand-eye, Daniilidis) locked in
+   `sim/wrist_camera.WRIST_CAMERA`; gate re-run: pass. Renderer: `sim/pickup_scene.PickupScene` (234 pairs/s on 8
+   processes). Known gap: the ball through the arm's kinematics is ~1–2 cm off in session 1 (commanded counts, sag).
+   Next: image-space augmentations (zip ties, glare, noise, blur, exposure), then the DAgger expert (step 3).
    Rendering cost is the main budget risk: measure frames/s on CPU (parallel workers / Modal CPU) before choosing the
    dataset size.
 3. **DAgger expert = the teacher, defined for any state:** approach phase (gripper far from the pre-grasp) → the
