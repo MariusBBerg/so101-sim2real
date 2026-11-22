@@ -2,6 +2,20 @@
 
 Prediction first, then result. Newest entry at the top.
 
+## 2026-11-22 — Step 5c.2: where the render time goes (lighter-scene check); my "fixed overhead" reading was wrong
+
+Single process, 320×240, render() only (update_scene ~0.02 ms): one box 0.7 ms (1350 fps; 640×480 1.1 ms); pickup
+model coarse or fine cup 4.4 ms (the fine cup's 1566 collision geoms are not drawn: only ~20 geoms are);
+VisionScene 9.2 ms (65 geoms drawn: 18 arm meshes with ~300k triangles, 2 lights, one casting shadows).
+Toggles on VisionScene: shadows off 5.0 ms; shadows and reflection off 4.3 ms; shadows on with a 512 / 1024 / 4096
+shadow map 9.1–9.3 ms (size does not matter); **shadows and reflection off with the arm meshes hidden 1.55 ms**.
+**Reading:** the cost is the arm meshes' triangles, drawn twice (main pass + shadow pass); not pixels, not a fixed
+per-frame overhead (the earlier entry's reading was wrong). Own measurement error, caught: `scene.flags` persist
+across update_scene calls, so a first pass of this test left shadows off for later rows (re-measured with a fresh
+renderer). Lever: decimated visual meshes for the arm (keeps the shadows, which the real wrist frames show
+strongly); estimate 3–5× (between 9.2 ms and the 1.55 ms floor), not measured. Needs a decimation package
+(`fast-simplification` for trimesh): not installed.
+
 ## 2026-11-22 — Step 5c.2: rendering throughput on the Mac CPU (the dual-camera budget)
 
 `experiments/pickup/render_fps.py`: Step 4b's VisionScene (textures, clutter, bowl) with the wrist camera at candidate
