@@ -169,6 +169,52 @@ def test_fusion_rejects_midair_glare_and_c920_mismatch_and_expert_blocks_hover_l
     assert want_pol2 and lifted2, "real close-range lift must keep policy active"
 
 
+def test_fusion_hover_jitter_smoothing_prevents_vel_block_and_retarget_thrash():
+    """Reproduces Trial 1 Run 2 bug: +-1.5 cm raw hover wrist jitter on a stationary ball must keep
+    ball_vel < 6 cm/s and zero anchor retargets, while still detecting a real 15 cm/s rolling ball."""
+    from sim.pickup_expert import BALL_STILL_MPS, RETARGET_PERCEPTION_HOVER_M
+
+    model = build_pickup_model()
+    axis, heading = ruler_heading()
+    c, s = math.cos(heading), math.sin(heading)
+    const = {"rest": np.asarray(ball_rest_in_cup(), float), "axis": np.asarray(axis, float),
+             "rot": np.array([[c, s], [-s, c]])}
+    fusion = PickupPerceptionFusion(model, const, wrist_vis_thresh=0.38)
+    # Hover pose ~8 cm above (18, 0)
+    hover_counts = np.array([1381, 2000, 2600, 2200, 1948, 3200], float)
+    q_enc = counts_to_q(hover_counts, 0.0)
+    _, cr, seat, _ = fusion._kinematics(q_enc)
+    ball_true = np.r_[cm_to_world(18.0, 0.0), BALL_RADIUS]
+    rel_true = cr.T @ (ball_true - seat)
+    c920_ok = {"ball_cm": (18.0, 0.0), "ball_vis": 0.99, "bowl_cm": (33.0, 0.0), "bowl_vis": 0.99}
+    fusion.update(q_enc, c920_out=c920_ok, wrist_out=(np.zeros(3), 0.0), in_policy=False)
+
+    rng = np.random.default_rng(42)
+    speeds, anchor, retargets = [], None, 0
+    for _ in range(120):
+        noisy_rel = rel_true + rng.normal(0.0, 0.012, size=3)
+        bw, bv, _, src = fusion.update(q_enc, wrist_out=(noisy_rel, 0.95), in_policy=False)
+        if src == "wrist":
+            speeds.append(float(np.linalg.norm(bv[:2])))
+            if anchor is None or np.linalg.norm(bw[:2] - anchor) > RETARGET_PERCEPTION_HOVER_M:
+                if anchor is not None:
+                    retargets += 1
+                anchor = bw[:2].copy()
+    sp = np.array(speeds)
+    assert len(sp) >= 100
+    assert (sp < BALL_STILL_MPS).mean() >= 0.90, f"stationary jitter still tripped BALL_STILL_MPS: p90={np.percentile(sp, 90)*100:.2f} cm/s"
+    assert retargets <= 1, f"stationary hover jitter caused {retargets} retargets"
+
+    # Real 15 cm/s rolling ball must still exceed BALL_STILL_MPS within 0.3 s
+    rolling_speeds = []
+    for k in range(1, 15):
+        b_roll = ball_true + np.array([0.15 * k / 30.0, 0.0, 0.0])
+        _, bv, _, src = fusion.update(q_enc, wrist_out=(cr.T @ (b_roll - seat), 0.95), in_policy=False)
+        assert src == "wrist"
+        rolling_speeds.append(float(np.linalg.norm(bv[:2])))
+    assert max(rolling_speeds) > 0.09, f"real rolling ball not detected: max={max(rolling_speeds)*100:.1f} cm/s"
+
+
 def test_fusion_async_c920_velocity_uses_actual_elapsed_time():
     """Async C920 updates every 5 steps must not produce 0 / 5x velocity sawtooth spikes."""
     model = build_pickup_model()

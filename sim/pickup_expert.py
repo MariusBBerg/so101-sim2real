@@ -51,6 +51,8 @@ CLEAR_Z = 0.080                # m: cup height to reach before cruising horizont
 LOW_OPEN_Z = 0.060             # m: if jaw is already open, only retreat when genuinely near the table (not P2 transit droop)
 BALL_STILL_MPS = 0.06          # wait at hover while a knocked/nudged ball is still rolling fast
 RETARGET_M = 0.015
+RETARGET_PERCEPTION_HOVER_M = 0.022
+RETARGET_PERCEPTION_DESCEND_M = 0.025
 JAW_OPEN, JAW_PREGRASP = 3200.0, 2600.0
 
 
@@ -100,7 +102,11 @@ class PickupExpert:
 
     def _update_anchor(self, env, perception=None):
         seen = perception.ball_world[:2].copy() if perception is not None else self.seen_ball(env)
-        if self.anchor is None or np.linalg.norm(seen - self.anchor) > RETARGET_M:
+        if perception is not None:
+            thresh = RETARGET_PERCEPTION_DESCEND_M if self.hover_reached else RETARGET_PERCEPTION_HOVER_M
+        else:
+            thresh = RETARGET_M
+        if self.anchor is None or np.linalg.norm(seen - self.anchor) > thresh:
             self.anchor = seen
             self.hover_reached = False
 

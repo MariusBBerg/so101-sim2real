@@ -245,27 +245,31 @@ def read_all_motors(bus):
     return pos, spd, load
 
 
-def run_pickup_attempt(bus, wrist_cap, map1, map2, c920_worker, wrist_est, expert, fusion, const, folder, tag):
+def run_pickup_attempt(bus, wrist_cap, map1, map2, c920_worker, wrist_est, expert, fusion, const, folder, tag,
+                       c920_seed=None):
     """30 Hz closed-loop autonomous pickup attempt. Returns (succeeded, attempt_log)."""
     pos0, _, _ = read_all_motors(bus)
     state = RealArmState(pos0)
     expert.reset()
     fusion.reset()
 
-    # Discard any pre-P2 frame (e.g., from mid-retreat occlusion before Attempt 2) and wait for a fresh visible C920 read
+    # Discard any pre-P2 frame; if an unoccluded v7_start C920 seed is available, use it immediately so P2 arm
+    # occlusion cannot cause blind fallback/hold steps or wrong initial ball coordinates.
     _, last_seq = c920_worker.poll(-1)
-    t_wait = time.monotonic()
-    c920_init = None
-    while time.monotonic() - t_wait < 2.0:
-        cand, last_seq = c920_worker.poll(last_seq)
-        if cand is not None:
-            c920_init = cand
-            if cand["ball_vis"] >= 0.5:
-                break
-        else:
-            time.sleep(0.02)
+    c920_init = c920_seed if (c920_seed is not None and c920_seed.get("ball_vis", 0.0) >= 0.5) else None
+    if c920_init is None:
+        t_wait = time.monotonic()
+        while time.monotonic() - t_wait < 1.5:
+            cand, last_seq = c920_worker.poll(last_seq)
+            if cand is not None:
+                c920_init = cand
+                if cand["ball_vis"] >= 0.5:
+                    break
+            else:
+                time.sleep(0.02)
     if c920_init is not None:
-        print(f"    C920 initial ball=({c920_init['ball_cm'][0]:.1f}, {c920_init['ball_cm'][1]:+.1f}) cm "
+        src_note = "v7_start seed" if c920_init is c920_seed else "P2 live"
+        print(f"    C920 initial ({src_note}) ball=({c920_init['ball_cm'][0]:.1f}, {c920_init['ball_cm'][1]:+.1f}) cm "
               f"p={c920_init['ball_vis']:.2f}")
 
     dt = 1.0 / RATE
@@ -497,10 +501,13 @@ def main():
                            "Hands & ruler OUT of frame. Enter to start autonomous trial."):
                     break
 
-                # 1. Bowl localization at v7_start using frozen head_v4.pt (main thread owns c920_cap exclusively here)
+                # 1. Bowl (head_v4.pt) + unoccluded initial ball seed (c920.pt) at v7_start (main thread owns c920_cap)
                 c920_frame = read_fresh(c920_cap, flush=3)
                 cv2.imwrite(str(folder / f"{tag}_v7start_c920.jpg"), c920_frame)
                 bx, by, bp = bowl_est(c920_frame, order="bgr")
+                c920_seed = c920_est(c920_frame, order="bgr")
+                print(f"  Ball (c920 @ v7_start): ({c920_seed['ball_cm'][0]:.1f}, {c920_seed['ball_cm'][1]:+.1f}) cm "
+                      f"p={c920_seed['ball_vis']:.2f}")
                 bowl_aim = aim(bx, by)
                 bowl_refused = bp < 0.5
                 throw_target = None
@@ -534,7 +541,8 @@ def main():
                 c920_worker.start()
                 try:
                     pickup_ok_det, att1 = run_pickup_attempt(
-                        bus, wrist_cap, map1, map2, c920_worker, wrist_est, expert, fusion, const, folder, f"{tag}_a1"
+                        bus, wrist_cap, map1, map2, c920_worker, wrist_est, expert, fusion, const, folder, f"{tag}_a1",
+                        c920_seed=c920_seed,
                     )
                     attempts.append(att1)
                     print(f"  Pickup attempt 1: detector_ok={pickup_ok_det}, steps={att1['steps']}, "

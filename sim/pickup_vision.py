@@ -33,12 +33,19 @@ WRIST_W, WRIST_H = 160, 120
 WRIST_KEYPOINTS = 32
 WRIST_SCALE_M = 0.10
 
-# Approach-phase wrist outlier & switch guards (prevents glare/monitor spikes from poisoning z_bias or triggering policy).
+# Approach-phase wrist outlier, switch & smoothing guards (prevents glare spikes and hover-height depth jitter
+# from poisoning z_bias, triggering >6 cm/s false ball_vel, or thrashing RETARGET_M during hover/descent).
 WRIST_APPROACH_Z_MAX_OFFSET = 0.045   # m above BALL_RADIUS (allows up to +4.5 deg lift sag + depth margin, rejects mid-air glare)
 WRIST_APPROACH_Z_MIN_OFFSET = -0.030  # m below BALL_RADIUS
 WRIST_C920_AGREE_M = 0.075            # max xy disagreement with C920 when switching c920 -> wrist during approach
 WRIST_CONFIRM_FRAMES = 2              # consecutive consistent wrist frames needed to switch c920 -> wrist during approach
 WRIST_CONFIRM_TOL_M = 0.035           # max 3D world jump between consecutive confirmation frames
+WRIST_APPROACH_MAX_STEP_M = 0.025     # max single-frame world-frame jump accepted during approach wrist tracking
+WRIST_APPROACH_POS_ALPHA = 0.20       # EMA position smoothing while hovering/descending (||rel|| >= 5 cm)
+WRIST_CLOSE_POS_ALPHA = 0.65          # faster EMA near pre-grasp/pinch (||rel|| < 5 cm, wrist.pt ~3.5 mm accurate)
+WRIST_CLOSE_DIST_M = 0.050
+VEL_WINDOW_APPROACH = 8               # 8 steps (0.27 s @ 30 Hz) finite-diff window on smoothed pos during approach
+VEL_WINDOW_POLICY = 2                 # 2 steps (0.067 s) during dynamic policy scoop/lift
 
 DINO_LOCAL_CACHE = pathlib.Path(os.path.expanduser("~/.cache/torch/hub/facebookresearch_dinov2_main"))
 
@@ -239,6 +246,9 @@ class PickupPerceptionFusion:
         self.z_bias = None
         self._wrist_streak = 0
         self._wrist_prev_raw = None
+        self._smooth_raw_world = None
+        self._step_idx = 0
+        self._pos_hist = []
         self.cup_pos_enc = None
         self.cr_enc = None
         self.seat_enc = None
@@ -259,6 +269,7 @@ class PickupPerceptionFusion:
         from sim.throw_model import BALL_RADIUS
         from sim.vision_scene import cm_to_world
         cup_pos, cr, seat, _ = self._kinematics(enc)
+        self._step_idx += 1
         self._steps_since_c920 += 1
         fresh_c920 = False
         c920_dt_steps = self._steps_since_c920
@@ -308,35 +319,63 @@ class PickupPerceptionFusion:
             self._wrist_prev_raw = None
 
         if use_wrist:
-            rel_cup = rel_cand
+            if in_policy or self._smooth_raw_world is None or self.source != "wrist":
+                self._smooth_raw_world = raw_world.copy()
+                rel_cup = rel_cand
+            else:
+                # Approach smoothing in world frame (zero arm-motion lag) + outlier jump clamp;
+                # projecting back through cr.T @ (smooth - seat) preserves exact sag-free cup-frame geometry.
+                delta = raw_world - self._smooth_raw_world
+                dxy = float(np.linalg.norm(delta[:2]))
+                if dxy > WRIST_APPROACH_MAX_STEP_M:
+                    delta = delta * (WRIST_APPROACH_MAX_STEP_M / dxy)
+                alpha = WRIST_CLOSE_POS_ALPHA if float(np.linalg.norm(rel_cand)) < WRIST_CLOSE_DIST_M else WRIST_APPROACH_POS_ALPHA
+                self._smooth_raw_world = self._smooth_raw_world + alpha * delta
+                rel_cup = cr.T @ (self._smooth_raw_world - seat)
+
             # Online table-z sag bias calibration while ball is on the table (not yet lifted in policy).
             if not in_policy and cup_pos[2] < 0.16:
-                sample_bias = float(np.clip(raw_world[2] - BALL_RADIUS, -0.015, 0.030))
+                sample_bias = float(np.clip(self._smooth_raw_world[2] - BALL_RADIUS, -0.015, 0.030))
                 if self.z_bias is None:
                     self.z_bias = sample_bias
                 else:
                     self.z_bias = self.z_bias_alpha * sample_bias + (1.0 - self.z_bias_alpha) * self.z_bias
             bias = 0.0 if self.z_bias is None else self.z_bias
-            ball_world = np.array([raw_world[0], raw_world[1], max(BALL_RADIUS, raw_world[2] - bias)])
+            ball_world = np.array([
+                self._smooth_raw_world[0],
+                self._smooth_raw_world[1],
+                max(BALL_RADIUS, self._smooth_raw_world[2] - bias),
+            ])
             source = "wrist"
         elif self.c920_ball_world is not None:
+            self._smooth_raw_world = None
             ball_world = self.c920_ball_world.copy()
             rel_cup = cr.T @ (ball_world - seat)
             source = "c920"
         elif self.ball_world is not None:
+            self._smooth_raw_world = None
             ball_world = self.ball_world.copy()
             rel_cup = cr.T @ (ball_world - seat)
             source = "hold"
         else:
+            self._smooth_raw_world = None
             ball_world = np.r_[cm_to_world(18.0, 0.0), BALL_RADIUS]
             rel_cup = cr.T @ (ball_world - seat)
             source = "fallback"
 
         if self.source != source:
             self.ball_vel = np.zeros(3)
-        elif source == "wrist" and self.ball_world is not None:
-            raw_v = (ball_world - self.ball_world) / self.dt
-            self.ball_vel = self.vel_alpha * raw_v + (1.0 - self.vel_alpha) * self.ball_vel
+            self._pos_hist = [(self._step_idx, ball_world.copy())]
+        elif source == "wrist":
+            self._pos_hist.append((self._step_idx, ball_world.copy()))
+            win = VEL_WINDOW_POLICY if in_policy else VEL_WINDOW_APPROACH
+            if len(self._pos_hist) > win + 1:
+                self._pos_hist = self._pos_hist[-(win + 1):]
+            if len(self._pos_hist) >= (2 if in_policy else 3):
+                old_step, old_pos = self._pos_hist[0]
+                dt_win = max(self._step_idx - old_step, 1) * self.dt
+                raw_v = (ball_world - old_pos) / dt_win
+                self.ball_vel = self.vel_alpha * raw_v + (1.0 - self.vel_alpha) * self.ball_vel
         elif source == "c920":
             # Only update velocity on fresh async C920 arrivals using actual elapsed time; hold between updates.
             if fresh_c920 and self._prev_c920_ball is not None:

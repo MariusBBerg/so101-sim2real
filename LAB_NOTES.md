@@ -2,6 +2,28 @@
 
 Prediction first, then result. Newest entry at the top.
 
+## 2026-11-22 — Step 5c-A.4 Trial 1 Run 2 shakedown bugfix (approach smoothing, windowed ball_vel, v7_start C920 seed)
+
+**Observation (`data/pickup_5ca_real/20261122_202613/trial01.json`, Run 2):**
+- Run 1's false mid-air policy bug is fixed: **0 refused steps, 0 false policy steps**, `178/240` steps with strong wrist lock (`wp = 0.80–1.00`) right over the ball.
+- **Root cause of hover stall (`hover: 206, descend: 19, retreat: 15, close: 0, policy: 0`):**
+  1. Raw unsmoothed frame-to-frame wrist jitter at ~8 cm hover (`0.87 cm` med / `2.94 cm` p90 / `6.01 cm` max) fed into 1-step 30 Hz finite differences (`Δx / (1/30 s)`) gave `ball_vel = 10–49 cm/s >= BALL_STILL_MPS (6 cm/s)` on `135/178` steps, blocking `hover_reached` and `descend`.
+  2. Raw `ball_world[:2]` tripped `RETARGET_M = 1.5 cm` **54 times** in 178 steps, continuously resetting `hover_reached`.
+  3. At `P2`, the forward-leaning arm partially occluded the near table in C920 (`k=0..23` `fallback`/`hold`, then `(9.3, +2.9) cm`), whereas `c920.pt` on the unoccluded `v7_start` frame read `(14.7, +1.9) cm` (`p = 1.000`).
+
+**Fixes (frozen checkpoints unchanged):**
+1. `sim/pickup_vision.py` (`PickupPerceptionFusion`): world-frame EMA smoothing (`pos_alpha = 0.20` at `||rel|| >= 5 cm`, `0.65` at `< 5 cm`, raw `1.0` in `policy`) with single-frame jump clamp (`2.5 cm`), projected back via `cr.T @ (smooth_raw_world - seat)` to stay zero-lag under arm motion and sag-free; windowed velocity over smoothed positions (`8 steps = 0.27 s` during approach, `2 steps` in policy).
+2. `sim/pickup_expert.py` (`_update_anchor`): perception-mode retarget hysteresis (`2.2 cm` in hover, `2.5 cm` while descending; privileged `RETARGET_M = 1.5 cm` unchanged).
+3. `experiments/pickup/real_5ca_pick_and_throw.py`: seed initial `c920_init` directly from the unoccluded `v7_start` frame before moving to `P2`.
+
+**Verification:**
+- **Run 2 offline replay (`20261122_202613/trial01.json`):** retargets **54 → 0**; `ball_vel` median **2.63 cm/s**, p90 **4.97 cm/s** (**96.0% `< 6 cm/s`**, up from 24%).
+- **Closed-loop fine-cup sim (`eval_5ca_sim.py`, `seed=2900`):**
+  - Clean (`n=64`): **54/64 (84%)** (up from 81%), median steps `115`, wrist `rel_cup` median `4.1 mm` (`p90 9.3 mm`), table `ball_z` median `0.00 mm` (`p90 1.96 mm`; `sag >= 3 deg` max `10.16 mm`).
+  - Injected `1.5 cm` hover-distance wrist jitter (`n=32`): **25/32 (78%)**, median steps `120`.
+  - 4 cm lateral nudge during descent (`n=16`): **13/16 (81%)**, median steps `144`.
+- **Pytest** (`tests/test_pickup_vision.py`, `tests/test_pickup_expert.py`, `tests/test_real_5ca.py`): **15/15 passed**.
+
 ## 2026-11-22 — Step 5c-A.4 Trial 1 shakedown bugfix (false mid-air policy triggers & glare outlier rejection)
 
 **Observation (`data/pickup_5ca_real/20261122_200959/trial01.json`, stopped after Trial 1):**

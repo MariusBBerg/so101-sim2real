@@ -32,7 +32,7 @@ EVAL_SEED = 2900           # disjoint from teacher/expert validation (900) and e
 AUGMENT_SIM = False        # set True to stress-test with image_augment.py during closed-loop eval
 
 
-def run_eval(seed=EVAL_SEED, n_episodes=EPISODES, augment=AUGMENT_SIM):
+def run_eval(seed=EVAL_SEED, n_episodes=EPISODES, augment=AUGMENT_SIM, hover_jitter_m=0.0, nudge=False):
     t0 = time.time()
     episodes, const = make_job_data(seed=seed)
     episodes = episodes[:n_episodes]
@@ -58,6 +58,7 @@ def run_eval(seed=EVAL_SEED, n_episodes=EPISODES, augment=AUGMENT_SIM):
         bowl_true, *_ = scene.randomize(ep_rng)
         sag_deg = math.degrees(env.lift)
         outcome = "timeout"
+        nudged = False
 
         for t in range(MAX_STEPS):
             scene.set_state(env.data.qpos)
@@ -80,6 +81,8 @@ def run_eval(seed=EVAL_SEED, n_episodes=EPISODES, augment=AUGMENT_SIM):
             if augment:
                 wrist_rgb = augment_wrist(wrist_rgb, ep_rng)
             wrist_out = wrist_est(wrist_rgb, order="rgb")
+            if hover_jitter_m > 0.0 and not expert.in_policy and float(np.linalg.norm(wrist_out[0])) >= 0.050:
+                wrist_out = (wrist_out[0] + ep_rng.normal(0.0, hover_jitter_m, size=3), wrist_out[1])
 
             bw, bv, rel_est, src = fusion.update(enc, c920_out=c920_out, wrist_out=wrist_out,
                                                  in_policy=expert.in_policy)
@@ -98,6 +101,12 @@ def run_eval(seed=EVAL_SEED, n_episodes=EPISODES, augment=AUGMENT_SIM):
                         high_sag_z_errs_mm.append(ez)
 
             action, phase, stage = expert.act(env, perception=fusion, enc=enc)
+            if nudge and not nudged and stage == "descend":
+                # Lateral 4 cm nudge in ruler frame during descent (matches dagger_expert_eval nudge stress test)
+                side = 1.0 if (i % 2 == 0) else -1.0
+                delta_w = np.array([0.0, side * 0.04]) @ const["rot"]
+                env.data.qpos[env.ball_q:env.ball_q + 2] += delta_w
+                nudged = True
             res = env.step(action)
             if res is not None:
                 outcome = res
@@ -113,7 +122,8 @@ def run_eval(seed=EVAL_SEED, n_episodes=EPISODES, augment=AUGMENT_SIM):
                   f"elapsed {time.time()-t0:.0f}s", flush=True)
 
     ok = np.array([o == "success" for o in outcomes])
-    print(f"\n5c-A CLOSED-LOOP SIM GATE (seed={seed}, n={len(ok)}, augment={augment}): "
+    print(f"\n5c-A CLOSED-LOOP SIM GATE (seed={seed}, n={len(ok)}, augment={augment}, "
+          f"hover_jitter_m={hover_jitter_m}, nudge={nudge}): "
           f"success {ok.sum()}/{len(ok)} ({ok.mean():.0%}); median steps {np.median(steps_list):.0f}")
     if wrist_rel_errs_mm:
         print(f"  wrist rel_cup error: median {np.median(wrist_rel_errs_mm):.1f} mm, "
