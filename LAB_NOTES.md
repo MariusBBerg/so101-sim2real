@@ -2,6 +2,28 @@
 
 Prediction first, then result. Newest entry at the top.
 
+## 2026-11-22 — Step 5c-A.4 Commissioning Run 2 (`20261122_225652`, 5 trials) + vision `in_cup` envelope & `upright_open` latch
+
+**Commissioning run (`data/pickup_5ca_real/20261122_225652/`, 5 real trials with glare-hardened `wrist.pt` v2 + pan-hold Fix #1):**
+- **5/5 (100%) physical pickups**, **3/3 (100%) throws into moved bowls**, and **zero `+120°` pan swing!**
+- T02 (both attempts) and T05 timed out at `k=239` while physically holding the ball dead-center upright in the cup (`tilt=2°–14°`, `bz=16–23 cm`) only because `PickupPerceptionFusion.ball_in_cup()` reused privileged MuJoCo's razor-tight `12 mm / 8 mm` box while real monocular `wrist.pt` reads `rel_x = +13..+22 mm` and occasional `rel_z = -10.5 mm` on a seated ball (cancelling upright jaw-open and slamming `g6` shut).
+
+**Fixes (frozen checkpoints unchanged; privileged `PickupCPU.ball_in_cup()` strictly untouched):**
+1. `sim/pickup_vision.py` (`PickupPerceptionFusion.ball_in_cup()`): vision-appropriate seated envelope (`hypot(rel_x, rel_y) < 32 mm`, `-20 mm < rel_z < +35 mm`, `tilt < 30°`, `height > 5 cm`, `source in ("wrist", "wrist_hold")`).
+2. `sim/pickup_expert.py`: latched `self.upright_open = True` once `in_cup and height >= 6 cm and tilt <= 20°` in `policy` (unlatches only if `height < 4 cm`, `tilt > 30°`, or exiting `policy`), preventing a 1-frame noisy `rel` spike from slamming the jaw shut.
+3. `experiments/pickup/real_5ca_pick_and_throw.py`: soft `held_steps = max(0, held_steps - 1)` on a single noisy frame while upright (`height >= 8 cm`, `tilt <= 25°`, `pos[5] >= 2900`) instead of hard-resetting to 0.
+
+**Verification:**
+- **Offline replay on `20261122_225652`:**
+  - `trial02_a1.json`: `in_cup_steps=72` (`k=94..236`), `upright_open` latches at `k=96`, succeeds cleanly (`k=163` recorded / `~107` closed-loop).
+  - `trial02_a2.json`: `in_cup_steps=79` (`k=161..239`), latches at `k=163`, succeeds at `k=174`.
+  - `trial05_a1.json`: `in_cup_steps=30` (`k=207..239`), latches at `k=207`, succeeds at `k=224`.
+- **Closed-loop fine-cup sim gate (`eval_5ca_sim.py`, `seed=2900`, judged strictly by privileged 12 mm / 8 mm `env.ball_in_cup()`):**
+  - Clean (`n=64`): **56/64 (88%)**, med `116` steps, `|pan_end - pan_pol0|` med **261 counts (`23°`)**.
+  - Harsh `augment=True` (`n=32`): **23/32 (72%)**, med `125` steps, `|pan_end - pan_pol0|` med **268 counts**.
+- **Pytest** (`test_pickup_vision.py`, `test_pickup_expert.py`, `test_real_5ca.py`): **18/18 passed**.
+- Ready for the clean pre-registered 10-trial Step 5c-A real benchmark!
+
 ## 2026-11-22 — Step 5c-A.4 Glare-hardened `wrist.pt` v2 (`wrist_20261122_2223`) + revert descent anchor refinement
 
 **Diagnosis of `20261122_220108` regression (2 trials, `close=1` on 3/4 attempts):**

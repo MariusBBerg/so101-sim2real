@@ -93,6 +93,7 @@ class PickupExpert:
         self.in_policy = False
         self.policy_unsafe = 0
         self.policy_exit_streak = 0
+        self.upright_open = False
 
     def seen_ball(self, env):
         """The ball's current place as the camera would see it (true + the episode's bias, no noise), world xy."""
@@ -232,8 +233,12 @@ class PickupExpert:
                 in_cup, _, tilt, height = env.ball_in_cup()
             c = self.const
             if in_cup and height >= 0.06 and tilt <= 20.0:
-                # Ball is already seated upright above 6 cm: hold arm steady (zero pan drift) and finish
-                # opening the jaw to JAW_OPEN (run8_final.pkl otherwise waits on pan hitting the stop to open).
+                # Latch upright jaw-open once seated upright above 6 cm so a 1-frame noisy rel spike never slams
+                # the jaw shut; unlatch if the cup tilts back down or ball drops back toward the table.
+                self.upright_open = True
+            elif height < 0.04 or tilt > 30.0:
+                self.upright_open = False
+            if self.upright_open:
                 action = toward(env.goal, np.r_[env.goal[:5], JAW_OPEN], c["max_delta"])
             else:
                 action = self.policy(obs).copy()
@@ -254,6 +259,7 @@ class PickupExpert:
         if self.in_policy:
             self.in_policy = False
             self.policy_exit_streak = 0
+            self.upright_open = False
             self.hover_reached = False
             self.anchor = None
         cup_z = float(perception.cup_pos_enc[2]) if perception is not None else float(env.data.xpos[env.cup][2])

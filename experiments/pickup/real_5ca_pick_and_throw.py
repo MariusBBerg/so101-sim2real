@@ -420,7 +420,12 @@ def run_pickup_attempt(bus, wrist_cap, map1, map2, c920_worker, wrist_est, exper
         in_cup, near, tilt, height = fusion.ball_in_cup()
         ok_hold = (in_cup and height >= SUCCESS_HEIGHT_M and tilt <= SUCCESS_TILT_DEG
                    and state.goal[5] >= SUCCESS_GRIPPER_MIN)
-        held_steps = held_steps + 1 if ok_hold else 0
+        if ok_hold:
+            held_steps += 1
+        elif held_steps > 0 and height >= 0.08 and tilt <= 25.0 and pos[5] >= SUCCESS_GRIPPER_MIN:
+            held_steps = max(0, held_steps - 1)
+        else:
+            held_steps = 0
         steps_log.append({
             "k": k, "t": round(time.monotonic() - t_start, 3),
             "pos": np.round(pos, 1).tolist(), "goal": [prop_dict[m] for m in MOTORS],

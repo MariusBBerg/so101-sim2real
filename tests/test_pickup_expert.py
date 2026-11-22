@@ -141,10 +141,11 @@ def test_expert_holds_pan_once_lifted_and_opens_jaw_upright():
     expert = PickupExpert("policies/gpu_pickup/run8_final.pkl", const)
     fusion = PickupPerceptionFusion(model, const)
 
-    # 1. Lifted upright cup (tilt ~7.6 deg, height ~16 cm) with ball seated in policy -> holds arm steady and opens jaw!
+    # 1. Lifted upright cup (tilt ~7.6 deg, height ~16 cm) with ball seated in policy -> latches upright_open,
+    #    holds arm steady and opens jaw; a 1-frame noisy rel_z=-10.5 mm spike must NOT slam jaw shut!
     up_goal = np.array([1400.0, 1304.0, 3117.0, 1749.0, 2110.0, 2650.0], float)
     q_up = counts_to_q(up_goal, 0.0)
-    fusion.update(q_up, wrist_out=(np.array([0.005, 0.001, 0.002]), 0.99), in_policy=True)
+    fusion.update(q_up, wrist_out=(np.array([0.018, 0.002, 0.005]), 0.99), in_policy=True)
     expert.in_policy = True
     state = type("S", (), {
         "goal": up_goal.copy(),
@@ -152,11 +153,19 @@ def test_expert_holds_pan_once_lifted_and_opens_jaw_upright():
         "data": type("D", (), {"qvel": np.zeros(6)})(),
     })()
     act, phase, _ = expert.act(state, perception=fusion, enc=q_up)
-    assert phase == "policy"
+    assert phase == "policy" and expert.upright_open
     assert np.allclose(act[:5], 0.0), f"expected arm steady once seated upright, got {act[:5]}"
     assert act[5] > 0.5, f"expected jaw to open once seated upright, got {act[5]}"
 
-    # 2. Lifted mid-curl (not yet in_cup) -> holds pan steady (action[0]==0.0) while policy curls arm
-    fusion.update(q_up, wrist_out=(np.array([0.025, 0.005, 0.010]), 0.99), in_policy=True)
+    # 1b. Noisy rel_z=-25 mm spike while still upright above 15 cm -> latch keeps arm steady & jaw opening!
+    fusion.rel_cup = np.array([0.015, -0.015, -0.025])
+    act_n, phase_n, _ = expert.act(state, perception=fusion, enc=q_up)
+    assert phase_n == "policy" and expert.upright_open
+    assert np.allclose(act_n[:5], 0.0) and act_n[5] > 0.5
+
+    # 2. Lifted mid-curl (not yet in_cup, fresh expert) -> holds pan steady (action[0]==0.0) while policy curls arm
+    expert.reset()
+    expert.in_policy = True
+    fusion.update(q_up, wrist_out=(np.array([0.040, 0.005, 0.010]), 0.99), in_policy=True)
     act_mid, phase_mid, _ = expert.act(state, perception=fusion, enc=q_up)
-    assert phase_mid == "policy" and act_mid[0] == 0.0
+    assert phase_mid == "policy" and not expert.upright_open and act_mid[0] == 0.0

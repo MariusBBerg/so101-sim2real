@@ -52,6 +52,14 @@ WRIST_POLICY_HOLD_MAX = 5             # max frames (0.17 s) to hold cup-frame re
 WRIST_CARRIED_SEAT_M = 0.052          # seat proximity below which a lifted upright cup can hold a ball off the table
 WRIST_CARRIED_TILT_DEG = 45.0         # max cup tilt (deg) to accept an off-table seated ball while not in_policy
 
+# Vision-estimated seated-ball envelope for PickupPerceptionFusion.ball_in_cup() (matches real monocular wrist.pt
+# seated tolerance, e.g. rel_x = +13..+22 mm; privileged PickupCPU.ball_in_cup() remains strictly 12 mm / 8 mm).
+VISION_IN_CUP_RADIAL_M = 0.032
+VISION_IN_CUP_BELOW_M = 0.020
+VISION_IN_CUP_ABOVE_M = 0.035
+VISION_IN_CUP_MAX_TILT_DEG = 30.0
+VISION_IN_CUP_MIN_HEIGHT_M = 0.05
+
 DINO_LOCAL_CACHE = pathlib.Path(os.path.expanduser("~/.cache/torch/hub/facebookresearch_dinov2_main"))
 
 
@@ -457,19 +465,24 @@ class PickupPerceptionFusion:
         return ball_world, self.ball_vel, rel_cup, source
 
     def ball_in_cup(self):
-        """(in_cup, near, tilt_deg, height_m) using perceived rel_cup, encoder cup tilt, and sag-corrected ball_z."""
+        """(in_cup, near, tilt_deg, height_m) using perceived rel_cup, encoder cup tilt, and sag-corrected ball_z.
+
+        Uses a vision-appropriate seated envelope (32 mm radial, -20..+35 mm z, tilt < 30 deg, height > 5 cm,
+        wrist source only) matching monocular wrist.pt seated tolerance while leaving privileged PickupCPU unchanged.
+        """
         import math
-        from sim.pickup_env_mjx import (
-            IN_CUP_ABOVE_M, IN_CUP_BELOW_M, IN_CUP_MAX_TILT_DEG, IN_CUP_RADIAL_M,
-            NEAR_MIN_HEIGHT_M, NEAR_SEAT_M,
-        )
+        from sim.pickup_env_mjx import NEAR_MIN_HEIGHT_M, NEAR_SEAT_M
         from sim.throw_model import BALL_RADIUS
         rel = self.rel_cup
         tilt = math.degrees(math.acos(float(np.clip(self.cr_enc[2, 2], -1.0, 1.0))))
         height = float(self.ball_world[2] - BALL_RADIUS)
-        in_cup = (math.hypot(rel[0], rel[1]) < IN_CUP_RADIAL_M
-                  and -IN_CUP_BELOW_M < rel[2] < IN_CUP_ABOVE_M
-                  and tilt < IN_CUP_MAX_TILT_DEG)
+        in_cup = (
+            self.source in ("wrist", "wrist_hold")
+            and height > VISION_IN_CUP_MIN_HEIGHT_M
+            and math.hypot(rel[0], rel[1]) < VISION_IN_CUP_RADIAL_M
+            and -VISION_IN_CUP_BELOW_M < rel[2] < VISION_IN_CUP_ABOVE_M
+            and tilt < VISION_IN_CUP_MAX_TILT_DEG
+        )
         near = float(np.linalg.norm(rel)) < NEAR_SEAT_M and height > NEAR_MIN_HEIGHT_M
         return in_cup, near, tilt, height
 
