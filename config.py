@@ -584,3 +584,14 @@ WRIST_CAM_CALIB = {
     "board": (9, 6),             # inner corners (10 x 7 squares); K and distortion do not depend on the square size
     "min_views": 15,
 }
+
+# Step 5c.2: wrist-camera hand-eye calibration (experiments/pickup/wrist_handeye.py; READ-ONLY bus, torque off).
+WRIST_HANDEYE = {
+    "dir": DATA_DIR / "wrist_handeye",
+    "calib": DATA_DIR / "wrist_cam_calib" / "20261122_104703" / "calib.json",   # K + distortion (checkerboard)
+    "square_mm": None,           # None: typed at the start (measure the board as shown on the phone)
+    "min_views": 15,
+    "min_rotation_deg": 15.0,    # hint: a new view should be rotated at least this much from every saved one
+    "max_motion_counts": 3,      # a view is refused if any encoder moved more between the reads around the frame
+    "solve_folder": None,        # a saved session folder: solve + check only, no bus or camera
+}
