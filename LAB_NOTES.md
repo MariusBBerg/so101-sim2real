@@ -2,6 +2,35 @@
 
 Prediction first, then result. Newest entry at the top.
 
+## 2026-11-22 — Step 5c.2: calibration result; mount pose NOT pinned down by the frames; visibility gate re-run at 43.1°: pass
+
+**Checkerboard calibration** (`data/wrist_cam_calib/20261122_104703/`, the user ran it; 22 views): RMS 0.22 px (worst
+view 0.51); raw fovy 47.9°, fovx 61.4°; principal point offset (−6.8, −24.7) px; dist (0.090, −0.361, 0.007, 0.004,
+0.505). Own checks: corners cover the frame except the bottom-left (6–15 corners per cell, the rig); the net
+distortion is mild (a point 380 px from the centre moves ~10 px, 2.5 %): **not the strong wide lens we suspected**, a
+~61° × 48° lens. Centred pinhole for the sim: **fovy 43.1°** (the loss from 47.9° is mostly the −24.7 px vertical
+principal-point offset; centring is the price of a plain MuJoCo `fovy` camera). Neon checked the undistortion preview
+(no black border).
+**My prediction was wrong:** the raw fovy 47.9° is outside the edge fit's 55–70°: that fit was biased.
+**Own bug, found in the overlay:** the fits rendered the camera's own visual lens cylinder and mount mesh (geom groups
+1 / 2 on camera_mount), which covered part of the view: the optimizer partly fitted around it. Fixed
+(`sim/wrist_camera.hide_housing`, used by the fit and by the visibility run); **the 55 / 65 / 70° candidates and the
+first fit are void**. The first visibility gate is only pessimistic by it (extra occlusion), so its pass stood.
+**Re-fit on undistorted frames, fovy fixed at 43.1°** (`wrist_cam_fit.py`, 400 random starts + Nelder–Mead):
+- jaw at the commanded 2600, 4 seeds: cost 24.3 / 24.5 / 21.9 / 23.4 at **different poses** (pitch offset −17…−39°,
+  position spread ~4 cm). **The pose is not determined by these frames.**
+- jaw angle free (7th value): degenerate. The best cost (18.6) opened the sim jaw out of view (the real jaw edges
+  then pay only the capped 30 px). Not used.
+- consistency scan: 39° 24.0, 47° 29.3, 52° 23.8: the edge fit cannot tell the FOV apart either. Two edges (cup
+  line, jaw) + the ball are too few constraints, and the Menagerie jaw does not match the real one.
+`sim/wrist_camera.CANDIDATES` = the 4 jaw-fixed poses (s0–s3), provisional.
+**Visibility gate re-run** (same rule as before, the same 64 episodes, physics unchanged 59 / 64): **pass for all four**:
+grasp median shown 0.98–1.00, lost 0 %; lifted 0.83–0.92, lost 0 %; longest lost run in the policy phase 0 steps.
+Approach 0.01–0.35 (C920's job). The gate does not depend on which pose is true; the student's rendered images do.
+**Next:** a hand-eye calibration for the mount pose (board fixed on the table, arm posed by hand with torque off,
+encoder reads + frames; `cv2.calibrateHandEye`), independent of the rig geometry: the rig overlay then becomes a
+check instead of the fit. The renderer and its FPS benchmark do not wait for it (the pose is one parameter).
+
 ## 2026-11-22 — Step 5c.2: wrist-camera checkerboard calibration (script ready; the user runs it, camera only)
 
 `experiments/pickup/wrist_cam_calib.py` (no servo bus): finds the wrist camera by its fingerprint (asked for 640×360

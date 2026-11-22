@@ -83,6 +83,8 @@ def _init(const, policy_path, cup):
               ball_q=model.jnt_qposadr[model.joint("ball").id], ball_v=model.jnt_dofadr[model.joint("ball").id],
               ball_geom=model.geom("ball").id)
     if WRIST_VIS:
+        from sim.wrist_camera import hide_housing
+        hide_housing(model)                 # render groups only: physics unchanged
         renderer = mujoco.Renderer(model, 240, 320)
         renderer.enable_segmentation_rendering()
         _W.update(wrist_renderer=renderer, wrist_data=mujoco.MjData(model))

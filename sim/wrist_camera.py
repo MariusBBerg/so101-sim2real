@@ -1,24 +1,42 @@
-"""The real wrist camera's view in sim (Step 5c, plans/step5_pickup.md): candidate poses / fields of view and the
-ball's visible fraction.
+"""The real wrist camera's view in sim (Step 5c, plans/step5_pickup.md): candidate poses, the housing hidden from
+the camera, and the ball's visible fraction.
 
-The real camera (OV9732 board, M12 wide lens, strapped-on ANHOYA mount) is not where the Menagerie `wrist_cam` is:
-the Menagerie camera looks much further forward. CANDIDATES were fitted (2026-11-22, LAB_NOTES) to the real
-pre-grasp frames of data/pickup_session1/20261122_094150/ (mark_*_wrist.jpg): rig edges that persist across 8 frames
-(cup edge-on, moving jaw) + the ball's circle at (14, 0) and (19, 0). The fit does NOT determine the field of view:
-55-70 deg vertical fit equally well (the camera's distance and pitch trade off against it). Hence several candidates:
-a result that depends on which one is true is not trusted until an intrinsic (checkerboard) calibration exists.
-Positions / quaternions are in the camera_mount body frame (a child of the gripper, rigid with the cup), fovy in
-degrees; the lens's distortion is not modelled (pinhole).
+The real camera (OV9732 board, M12 lens, strapped-on ANHOYA mount) is not where the Menagerie `wrist_cam` is: the
+Menagerie camera looks much further forward. Intrinsics come from a checkerboard calibration
+(data/wrist_cam_calib/20261122_104703/calib.json): real frames are undistorted to a centred pinhole with vertical FOV
+43.1 deg (so101/cameras.load_undistortion), which the sim renders with `fovy`.
+The POSE is not pinned down (LAB_NOTES 2026-11-22): an edge + ball fit to the undistorted session-1 pre-grasp frames
+(experiments/pickup/wrist_cam_fit.py, FOV fixed, jaw at the commanded 2600) lands on different poses from different
+random starts at nearly equal cost (21.9-24.5): pitch within ~22 deg, position within ~4 cm. CANDIDATES holds those
+four (PROVISIONAL): a result that depends on which one is true is not trusted until a hand-eye calibration exists.
+Positions / quaternions are in the camera_mount body frame (a child of the gripper, rigid with the cup), fovy in deg.
+The first candidates (55 / 65 / 70 deg, raw frames) were void: their renders included the camera's own lens model.
 """
 
 import mujoco
 import numpy as np
 
-CANDIDATES = {
-    "fov55": {"pos": (0.00384, 0.09046, -0.0644), "quat": (0.81476, -0.57511, -0.06777, 0.02886), "fovy": 55.0},
-    "fov65": {"pos": (0.00344, 0.06866, -0.0622), "quat": (0.85338, -0.51179, -0.09617, 0.02371), "fovy": 65.0},
-    "fov70": {"pos": (0.00414, 0.06186, -0.0616), "quat": (0.86605, -0.48995, -0.09542, 0.02843), "fovy": 70.0},
+CANDIDATES = {   # fitted at the calibrated pinhole FOV, seeds 0-3 (cost 24.3 / 24.5 / 21.9 / 23.4)
+    "s0": {"pos": (-0.00283, 0.0876, -0.03663), "quat": (0.89132, -0.44068, -0.10307, 0.02697), "fovy": 43.137},
+    "s1": {"pos": (0.01075, 0.11276, -0.06761), "quat": (0.80536, -0.59229, -0.01812, 0.01615), "fovy": 43.137},
+    "s2": {"pos": (0.00369, 0.10687, -0.05932), "quat": (0.83113, -0.55179, -0.06844, 0.00827), "fovy": 43.137},
+    "s3": {"pos": (0.00327, 0.09575, -0.02846), "quat": (0.90135, -0.42707, -0.07196, -0.00316), "fovy": 43.137},
 }
+
+
+HOUSING_GROUP = 5        # geom group of the camera's own housing: hidden in wrist-camera renders
+
+
+def hide_housing(model):
+    """Move the camera_mount body's geoms (the Menagerie mount mesh, PCB, lens and the lens-deep collision box) to
+    HOUSING_GROUP (in place; group does not affect physics) and return an MjvOption that hides that group. The real
+    camera cannot see its own housing; the sim's box would otherwise cover part of the view when the camera sits
+    behind it."""
+    body = model.body("camera_mount").id
+    model.geom_group[model.geom_bodyid == body] = HOUSING_GROUP
+    option = mujoco.MjvOption()
+    option.geomgroup[HOUSING_GROUP] = 0
+    return option
 
 
 def set_wrist_camera(model, params, camera="wrist_cam"):
