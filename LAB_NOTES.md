@@ -2,6 +2,19 @@
 
 Prediction first, then result. Newest entry at the top.
 
+## 2026-11-22 — Step 5c.2: wrist-camera checkerboard calibration (script ready; the user runs it, camera only)
+
+`experiments/pickup/wrist_cam_calib.py` (no servo bus): finds the wrist camera by its fingerprint (asked for 640×360
+it returns 960×540; `so101/cameras.py`), live view with the detected 9 × 6 corners, SPACE saves a raw view; then
+`cv2.calibrateCamera` (k1, k2, p1, p2, k3) at 640×480, and the undistortion to a **centred, square-pixel pinhole**
+(MuJoCo's model: only `fovy`) whose focal length leaves no invalid pixels. Offline test on synthetic views (known
+camera, barrel distortion, 0.2 px noise): K within 2 %, no invalid pixels, pinhole fovy 70.7° vs the lens's true
+vertical extent 72.3° (the crop's cost). Own error caught by that test: I first assumed the pinhole fovy is bounded
+by the raw 2·atan(h / 2fy); with barrel distortion the true extent is larger, so that is not a bound.
+**Prediction (Claude):** barrel distortion (k1 < 0); the raw central vertical FOV, 2·atan(240 / fy), inside the edge
+fit's 55–70°. Outside → the edge fit was biased (unmodelled distortion or the moving jaw). Either way, next: re-run
+`wrist_cam_fit.py` on undistorted session-1 frames with fovy fixed to the calibrated pinhole (6 free values).
+
 ## 2026-11-22 — Step 5c.2: wrist-camera fit to the session-1 frames; ball visibility per phase on the teacher's rollouts
 
 **Fit** (`experiments/pickup/wrist_cam_fit.py`, candidates in `sim/wrist_camera.py`): camera pose in the camera_mount frame (6 values) and the

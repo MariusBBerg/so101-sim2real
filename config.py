@@ -576,3 +576,11 @@ PICKUP_SESSION1 = {
     "handoff_repeats": 8,
     "torque_limit": PICKUP_TORQUE_LIMIT,                            # register 48 for the session (restored after)
 }
+
+# Step 5c.2: wrist-camera checkerboard calibration (experiments/pickup/wrist_cam_calib.py; camera only, no arm).
+WRIST_CAM_CALIB = {
+    "dir": DATA_DIR / "wrist_cam_calib",
+    "size": (640, 480),          # calibrate at the runtime mode: K holds only for this mode (session-1 frames: 640x480)
+    "board": (9, 6),             # inner corners (10 x 7 squares); K and distortion do not depend on the square size
+    "min_views": 15,
+}

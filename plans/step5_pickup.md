@@ -160,6 +160,10 @@ Trained 100 % in sim; real data only measures (camera calibration, tests).
    do not determine it); visibility gate **passed** for all three: the ball is shown fully in the grasp and ~0.9 when
    lifted, never lost in the policy phase; in the approach ~half the steps lose it (C920's job). Open: an intrinsic
    checkerboard calibration (FOV + lens distortion; camera only, no arm) before the renderer's images are trusted.
+   **Then (user's call, 2026-11-22):** real wrist frames are undistorted at runtime with a precomputed cv2.remap
+   lookup to a centred pinhole (`so101/cameras.load_undistortion`), so MuJoCo stays a plain pinhole camera with the
+   calibrated `fovy`; the session-1 frames are undistorted the same way and the mount pose re-fitted (FOV fixed).
+   Script: `experiments/pickup/wrist_cam_calib.py`.
    Rendering cost is the main budget risk: measure frames/s on CPU (parallel workers / Modal CPU) before choosing the
    dataset size.
 3. **DAgger expert = the teacher, defined for any state:** approach phase (gripper far from the pre-grasp) → the
