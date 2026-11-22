@@ -170,10 +170,12 @@ def _add_bowl(spec, top_inner=None, bottom_inner=0.09, height=None, wall=0.002, 
 class VisionScene:
     """One compiled scene with its own textures. sample(rng) -> (RGB image, label dict)."""
 
-    def __init__(self, seed=0, width=640, height=360, clutter=12):
+    def __init__(self, seed=0, width=640, height=360, clutter=12, spec=None):
+        """spec: an uncompiled MjSpec with the arm, cup and ball to build the scene on (default: the throw model, as in
+        Step 4b; sim/pickup_scene.py passes the pickup model with simplified meshes)."""
         rng = np.random.default_rng(seed)
         self.width, self.height = width, height
-        spec = throw_spec(cup=True)
+        spec = throw_spec(cup=True) if spec is None else spec
         spec.visual.global_.offwidth = max(width, 640)
         spec.visual.global_.offheight = max(height, 480)
         spec.visual.quality.shadowsize = 4096
@@ -327,6 +329,24 @@ class VisionScene:
         if jitter_deg:
             angles[:5] += np.radians(rng.uniform(-jitter_deg, jitter_deg, 5))
         d.qpos[:6] = angles
+        z = self.place_bowl(bowl_cm, bowl_yaw_deg, rice_below_rim_cm)
+        d.qpos[self.ball_q:self.ball_q + 3] = [0, 0, -5]
+        mujoco.mj_kinematics(m, d)
+        if ball == "cup":
+            rot = d.xmat[self.gripper].reshape(3, 3)
+            d.qpos[self.ball_q:self.ball_q + 3] = d.xpos[self.gripper] + rot @ self.ball_rest
+        elif ball == "bowl" and bowl_cm is not None:
+            jitter = rng.uniform(-3, 3, 2) if rng is not None else np.zeros(2)   # cm, anywhere in the rice
+            d.qpos[self.ball_q:self.ball_q + 3] = np.r_[cm_to_world(bowl_cm[0] + jitter[0], bowl_cm[1] + jitter[1]),
+                                                        z + BALL_RADIUS * 0.6]
+        d.qpos[self.ball_q + 3:self.ball_q + 7] = [1, 0, 0, 0]
+        mujoco.mj_kinematics(m, d)
+        mujoco.mj_camlight(m, d)    # cameras and lights are placed here, not in mj_kinematics
+
+    def place_bowl(self, bowl_cm, bowl_yaw_deg=0.0, rice_below_rim_cm=3.2):
+        """The bowl at bowl_cm (None = parked out of sight) and its rice surface. Returns the rice top's height (m,
+        in the bowl's frame). No random draws."""
+        m, d = self.model, self.data
         _, heading = ruler_heading()
         if bowl_cm is None:
             d.mocap_pos[self.bowl_mocap] = [0, 0, -5]
@@ -346,18 +366,7 @@ class VisionScene:
         for g, (sx, sy) in zip(corners, ((1, 1), (-1, 1), (-1, -1), (1, -1))):
             m.geom_pos[g] = [sx * (half - r), sy * (half - r), z - 0.004]
             m.geom_size[g] = [r, 0.004, 0]
-        d.qpos[self.ball_q:self.ball_q + 3] = [0, 0, -5]
-        mujoco.mj_kinematics(m, d)
-        if ball == "cup":
-            rot = d.xmat[self.gripper].reshape(3, 3)
-            d.qpos[self.ball_q:self.ball_q + 3] = d.xpos[self.gripper] + rot @ self.ball_rest
-        elif ball == "bowl" and bowl_cm is not None:
-            jitter = rng.uniform(-3, 3, 2) if rng is not None else np.zeros(2)   # cm, anywhere in the rice
-            d.qpos[self.ball_q:self.ball_q + 3] = np.r_[cm_to_world(bowl_cm[0] + jitter[0], bowl_cm[1] + jitter[1]),
-                                                        z + BALL_RADIUS * 0.6]
-        d.qpos[self.ball_q + 3:self.ball_q + 7] = [1, 0, 0, 0]
-        mujoco.mj_kinematics(m, d)
-        mujoco.mj_camlight(m, d)    # cameras and lights are placed here, not in mj_kinematics
+        return z
 
     def render(self):
         self.renderer.update_scene(self.data, camera=self.cam)
@@ -365,6 +374,20 @@ class VisionScene:
 
     def sample(self, rng):
         """One randomized frame. Returns (RGB uint8 image, label: bowl (x, y) cm or None, and the draw)."""
+        bowl, cam, look, roll, fov = self.randomize(rng)
+        ball = rng.choice(["cup", "bowl", None], p=[0.5, 0.2, 0.3])
+        self.place(bowl, rng.uniform(-45, 45), rng.uniform(1.5, 4.0), ball, JOINT_JITTER_DEG, rng)
+        visible = self.bowl_visible_share(bowl) if bowl is not None else 0.0
+        image = self.render()
+        label = bowl if visible >= MIN_VISIBLE else None    # a bowl (almost) out of the frame is "no bowl visible"
+        return image, {"bowl_cm": label, "bowl_placed_cm": bowl, "visible_share": visible,
+                       "base_in_frame": self.in_frame(self.data.xpos[self.base_body]),
+                       "camera_cm": cam, "look_cm": look, "roll_deg": roll, "fov_diag_deg": fov}
+
+    def randomize(self, rng):
+        """Draw the C920 camera (base and gripper in frame, for the arm's CURRENT pose), the bowl's place, colours,
+        the table, clutter, cables, laptop and lights. Returns (bowl cm or None, camera cm, look cm, roll, fov).
+        The arm, ball and bowl are placed separately (place(), or sim/pickup_scene.py)."""
         m, d = self.model, self.data
         while True:            # the photo rule: the robot's base is always in the frame (redraw the camera if not)
             cam = (rng.uniform(*CAM_X_CM), rng.uniform(*CAM_Y_CM), rng.uniform(*CAM_Z_CM))
@@ -436,14 +459,7 @@ class VisionScene:
         m.light_diffuse[self.key] = rng.uniform(0.4, 1.2) * np.r_[1, rng.uniform(0.85, 1), rng.uniform(0.7, 1)]
         m.light_ambient[self.key] = rng.uniform(0.0, 0.3, 3)
         m.light_diffuse[self.fill] = rng.uniform(0.0, 0.4, 3)
-        ball = rng.choice(["cup", "bowl", None], p=[0.5, 0.2, 0.3])
-        self.place(bowl, rng.uniform(-45, 45), rng.uniform(1.5, 4.0), ball, JOINT_JITTER_DEG, rng)
-        visible = self.bowl_visible_share(bowl) if bowl is not None else 0.0
-        image = self.render()
-        label = bowl if visible >= MIN_VISIBLE else None    # a bowl (almost) out of the frame is "no bowl visible"
-        return image, {"bowl_cm": label, "bowl_placed_cm": bowl, "visible_share": visible,
-                       "base_in_frame": self.in_frame(self.data.xpos[self.base_body]),
-                       "camera_cm": cam, "look_cm": look, "roll_deg": roll, "fov_diag_deg": fov}
+        return bowl, cam, look, roll, fov
 
     def project(self, world_points):
         """Pixel (u, v) of world points (n x 3) in the C920 render, and whether each is in front of the camera."""

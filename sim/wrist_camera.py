@@ -33,7 +33,8 @@ def hide_housing(model):
     camera cannot see its own housing; the sim's box would otherwise cover part of the view when the camera sits
     behind it."""
     body = model.body("camera_mount").id
-    model.geom_group[model.geom_bodyid == body] = HOUSING_GROUP
+    visible = (model.geom_bodyid == body) & (model.geom_group <= 2)   # the collision boxes (group 3) stay hidden
+    model.geom_group[visible] = HOUSING_GROUP
     option = mujoco.MjvOption()
     option.geomgroup[HOUSING_GROUP] = 0
     return option

@@ -13,6 +13,8 @@ dependencies = [
     "gymnasium>=1.4",
     "stable-baselines3>=2.9",
     "torch>=2.15",
+    "trimesh>=4.5",               # sim/render_meshes.py: simplified visual meshes for rendering
+    "fast-simplification>=0.2",   # the decimation backend trimesh uses
 ]
 
 [dependency-groups]

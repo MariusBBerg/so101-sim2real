@@ -2,6 +2,33 @@
 
 Prediction first, then result. Newest entry at the top.
 
+## 2026-11-22 — Step 5c.2: dual-camera renderer (`sim/pickup_scene.py`); simplified meshes; 234 pairs/s on 8 processes
+
+**Simplified visual meshes** (`sim/render_meshes.py`, `fast-simplification` via trimesh, added to pyproject): only
+visual-only geoms, only in rendering models (never stepped: a visual mesh carries the wrist camera's mass in the
+physics model). Settings, by measurement (6 poses × 4 views, per-body silhouette IoU vs the original meshes):
+careful decimation (agg 0) **383k → 179k faces, IoU median 1.000, min 0.993**; agg 3 / 9 cut to ~100k but tore holes
+(min 0.75 / 0.63). Render time with shadows 9.4 → 6.1 ms (1.55×). Repeated careful passes: 179k → 156k, not kept.
+Own bugs on the way, all caught by the IoU check or by eye: STL triangle soup not merged first (the meshes
+shredded, IoU ~0); a winding repair that changed nothing (removed); a leftover agg = 9 in a timing run (re-timed);
+a test that posed the simplified model with the original model's kinematics (mesh offsets differ).
+**VisionScene refactor** (for reuse, defaults unchanged): optional `spec`; `sample()` split into `randomize(rng)` +
+placement; `place_bowl()` extracted. **8 frames from 2 seeds pixel-identical before / after**, labels identical.
+**PickupScene:** VisionScene's randomization on the pickup model (simplified meshes) + the wrist camera (candidate
+pose, per-draw jitter 4 mm / 3° / 1° fovy, housing hidden in the wrist view only) + a near-white ball;
+`set_state(qpos)` from the physics, `render_pair()` → (C920 640×360, wrist 640×480). Two bugs found in the first
+renders: **the near clip plane was 14.8 cm** (MuJoCo scales it by the model extent, ~15 m with VisionScene's room):
+the whole rig and ball were clipped out of the wrist view; now 1 cm / 50 m. **The bowl swallowed the wrist camera**
+(a frame all red): the bowl is now kept ≥ 18 cm from the ball, the gripper and the wrist camera. Tests:
+`tests/test_pickup_scene.py` (ball visible at the pre-grasp; fails with the old clip plane), `tests/test_render_meshes.py`
+(silhouettes; fails with agg 9).
+**Throughput** (`render_fps.py`, render_pair only): **76 pairs/s in 1 process, 183 in 4, 234 in 8** (old scene at
+smaller sizes: 54 / 112 / 108). 100k student steps ≈ 7 min.
+**Sim vs real, by eye (session-1 pre-grasp poses):** C920 views plausible. The wrist view with candidate s2 looks
+too far forward (sees the room's horizon; the real one sees only table): the provisional pose, to be replaced by the
+hand-eye result. The real wrist frames are darker with harder shadows than these draws. Not in the scene (image
+space, dataset code, next): zip-tie heads, glare blobs, noise, blur, exposure / colour jitter.
+
 ## 2026-11-22 — Step 5c.2: where the render time goes (lighter-scene check); my "fixed overhead" reading was wrong
 
 Single process, 320×240, render() only (update_scene ~0.02 ms): one box 0.7 ms (1350 fps; 640×480 1.1 ms); pickup
