@@ -252,13 +252,17 @@ def run_pickup_attempt(bus, wrist_cap, map1, map2, c920_worker, wrist_est, exper
     expert.reset()
     fusion.reset()
 
-    # Wait briefly for at least one fresh C920 estimate at P2
-    last_seq = -1
+    # Discard any pre-P2 frame (e.g., from mid-retreat occlusion before Attempt 2) and wait for a fresh visible C920 read
+    _, last_seq = c920_worker.poll(-1)
     t_wait = time.monotonic()
     c920_init = None
-    while c920_init is None and time.monotonic() - t_wait < 2.0:
-        c920_init, last_seq = c920_worker.poll(last_seq)
-        if c920_init is None:
+    while time.monotonic() - t_wait < 2.0:
+        cand, last_seq = c920_worker.poll(last_seq)
+        if cand is not None:
+            c920_init = cand
+            if cand["ball_vis"] >= 0.5:
+                break
+        else:
             time.sleep(0.02)
     if c920_init is not None:
         print(f"    C920 initial ball=({c920_init['ball_cm'][0]:.1f}, {c920_init['ball_cm'][1]:+.1f}) cm "

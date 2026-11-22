@@ -125,13 +125,26 @@ class PickupExpert:
     def _want_policy(self, env, perception=None):
         if perception is not None:
             in_cup, near, _, height = perception.ball_in_cup()
+            rel = perception.rel_cup
         else:
             in_cup, near, _, height = env.ball_in_cup()
-        if height > LIFTED_M or in_cup or near:
+            d, c = env.data, self.const
+            cr = d.xmat[env.cup].reshape(3, 3)
+            seat = d.xpos[env.cup] + cr @ c["rest"]
+            rel = cr.T @ (d.xpos[env.ball] - seat)
+        rel_norm = float(np.linalg.norm(rel))
+        jaw_ok = env.goal[5] <= (GRIP_POLICY_MAX if self.in_policy else GRIP_CLOSED)
+        # Gate lift trigger on proximity (< SEAT_NEAR_M) and closed/active policy so wrist depth jitter while
+        # hovering 7-10 cm away with jaw open can never falsely fire policy mid-air.
+        lifted = (
+            in_cup
+            or (near and (self.in_policy or jaw_ok))
+            or (height > LIFTED_M and rel_norm < SEAT_NEAR_M and (self.in_policy or jaw_ok))
+        )
+        if lifted:
             return True, True
         if self.policy_unsafe >= POLICY_UNSAFE_MAX:
             return False, False
-        jaw_ok = env.goal[5] <= (GRIP_POLICY_MAX if self.in_policy else GRIP_CLOSED)
         return bool(jaw_ok and self._in_pinch_window(env, perception)), False
 
     def _retreat_waypoint(self, env, perception=None):

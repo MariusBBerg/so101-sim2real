@@ -33,6 +33,13 @@ WRIST_W, WRIST_H = 160, 120
 WRIST_KEYPOINTS = 32
 WRIST_SCALE_M = 0.10
 
+# Approach-phase wrist outlier & switch guards (prevents glare/monitor spikes from poisoning z_bias or triggering policy).
+WRIST_APPROACH_Z_MAX_OFFSET = 0.045   # m above BALL_RADIUS (allows up to +4.5 deg lift sag + depth margin, rejects mid-air glare)
+WRIST_APPROACH_Z_MIN_OFFSET = -0.030  # m below BALL_RADIUS
+WRIST_C920_AGREE_M = 0.075            # max xy disagreement with C920 when switching c920 -> wrist during approach
+WRIST_CONFIRM_FRAMES = 2              # consecutive consistent wrist frames needed to switch c920 -> wrist during approach
+WRIST_CONFIRM_TOL_M = 0.035           # max 3D world jump between consecutive confirmation frames
+
 DINO_LOCAL_CACHE = pathlib.Path(os.path.expanduser("~/.cache/torch/hub/facebookresearch_dinov2_main"))
 
 
@@ -230,6 +237,8 @@ class PickupPerceptionFusion:
         self.rel_cup = None
         self.source = None
         self.z_bias = None
+        self._wrist_streak = 0
+        self._wrist_prev_raw = None
         self.cup_pos_enc = None
         self.cr_enc = None
         self.seat_enc = None
@@ -264,14 +273,42 @@ class PickupPerceptionFusion:
                 self.bowl_samples.append(c920_out["bowl_cm"])
                 self.bowl_cm = tuple(np.median(self.bowl_samples[-10:], axis=0))
 
-        use_wrist = (
+        wrist_valid = (
             wrist_out is not None
             and wrist_out[1] >= self.wrist_vis_thresh
             and float(np.linalg.norm(wrist_out[0])) < self.wrist_max_m
         )
+        raw_world = None
+        if wrist_valid:
+            rel_cand = np.asarray(wrist_out[0], float)
+            raw_world = cup_pos + cr @ (self.const["rest"] + rel_cand)
+            if not in_policy:
+                dz = raw_world[2] - BALL_RADIUS
+                if dz > WRIST_APPROACH_Z_MAX_OFFSET or dz < WRIST_APPROACH_Z_MIN_OFFSET:
+                    wrist_valid = False
+                elif (self.source != "wrist" and self.c920_ball_world is not None
+                      and float(np.linalg.norm(raw_world[:2] - self.c920_ball_world[:2])) > WRIST_C920_AGREE_M):
+                    wrist_valid = False
+
+        use_wrist = False
+        if wrist_valid:
+            if in_policy or self.source == "wrist":
+                use_wrist = True
+                self._wrist_streak = WRIST_CONFIRM_FRAMES
+            else:
+                if (self._wrist_prev_raw is not None
+                        and float(np.linalg.norm(raw_world - self._wrist_prev_raw)) <= WRIST_CONFIRM_TOL_M):
+                    self._wrist_streak += 1
+                else:
+                    self._wrist_streak = 1
+                use_wrist = self._wrist_streak >= WRIST_CONFIRM_FRAMES
+            self._wrist_prev_raw = raw_world.copy()
+        else:
+            self._wrist_streak = 0
+            self._wrist_prev_raw = None
+
         if use_wrist:
-            rel_cup = np.asarray(wrist_out[0], float)
-            raw_world = cup_pos + cr @ (self.const["rest"] + rel_cup)
+            rel_cup = rel_cand
             # Online table-z sag bias calibration while ball is on the table (not yet lifted in policy).
             if not in_policy and cup_pos[2] < 0.16:
                 sample_bias = float(np.clip(raw_world[2] - BALL_RADIUS, -0.015, 0.030))

@@ -97,7 +97,11 @@ def test_fusion_cancels_4p5_deg_hidden_lift_sag_on_table_and_zero_switch_vel_spi
     assert src1 == "c920" and np.allclose(bv1, 0.0)
     assert fusion.bowl_cm is not None and abs(fusion.bowl_cm[0] - 34.0) < 1e-6
 
-    # Step 2: Wrist sees ball on the table -> switches to wrist, zero velocity spike, exact sag-free ball_z = 2.0 cm!
+    # Step 2a: First consistent wrist frame waits for confirmation (prevents single-frame glare switch)
+    _, _, _, src2a = fusion.update(q_enc, wrist_out=(rel_true, 0.95), in_policy=False)
+    assert src2a == "c920"
+
+    # Step 2b: Second consistent wrist frame -> switches to wrist, zero velocity spike, exact sag-free ball_z = 2.0 cm!
     bw2, bv2, rel2, src2 = fusion.update(q_enc, wrist_out=(rel_true, 0.95), in_policy=False)
     assert src2 == "wrist"
     assert np.allclose(bv2, 0.0), f"switch velocity spike: {bv2}"
@@ -110,6 +114,59 @@ def test_fusion_cancels_4p5_deg_hidden_lift_sag_on_table_and_zero_switch_vel_spi
     obs = fusion.policy_obs(q_enc, np.zeros(6), pregrasp, np.zeros(6), clock=0.0)
     assert obs.shape == (47,)
     assert np.allclose(obs[32:35], rel_true * 10.0, atol=1e-6)
+
+
+def test_fusion_rejects_midair_glare_and_c920_mismatch_and_expert_blocks_hover_lift_jitter():
+    """Reproduces Trial 1 real bugs:
+    1) Mid-air wrist outlier (raw_world[2] > BALL_RADIUS + 4.5 cm) must be rejected and not poison z_bias.
+    2) Wrist detection disagreeing with C920 by >7.5 cm must not switch from C920 to wrist.
+    3) +9 mm wrist depth jitter while hovering 7-10 cm away with jaw open must NOT trigger PickupExpert policy.
+    """
+    import config
+    from sim.pickup_expert import PickupExpert
+
+    model = build_pickup_model()
+    axis, heading = ruler_heading()
+    c, s = math.cos(heading), math.sin(heading)
+    const = {
+        "rest": np.asarray(ball_rest_in_cup(), float),
+        "axis": np.asarray(axis, float),
+        "rot": np.array([[c, s], [-s, c]]),
+    }
+    fusion = PickupPerceptionFusion(model, const, wrist_vis_thresh=0.38)
+    # High hover pose (cup ~12 cm above table)
+    p2 = np.array([1381, 1994, 2982, 1261, 2048, 3200], float)
+    q_enc = counts_to_q(p2, 0.0)
+    c920_ok = {"ball_cm": (18.0, 0.0), "ball_vis": 0.99, "bowl_cm": (33.0, 0.0), "bowl_vis": 0.99}
+    fusion.update(q_enc, c920_out=c920_ok, wrist_out=(np.zeros(3), 0.05), in_policy=False)
+
+    # 1. Impossible mid-air wrist glare hit inside cup at P2 height (raw_world[2] ~ 12 cm >> 6.5 cm)
+    for _ in range(3):
+        bw, _, _, src = fusion.update(q_enc, wrist_out=(np.array([0.008, 0.010, -0.011]), 0.95), in_policy=False)
+        assert src == "c920", f"mid-air glare spike was accepted: src={src}, bz={bw[2]*100:.2f} cm"
+        assert fusion.z_bias is None, f"z_bias poisoned by mid-air outlier: {fusion.z_bias}"
+
+    # 2. Plausible table-z wrist glitch but 14 cm off from C920 xy -> rejected
+    cup_pos, cr, seat, _ = fusion._kinematics(q_enc)
+    wrong_world = np.r_[cm_to_world(32.0, 0.0), BALL_RADIUS + 0.01]
+    rel_wrong = cr.T @ (wrong_world - seat)
+    for _ in range(3):
+        _, _, _, src = fusion.update(q_enc, wrist_out=(rel_wrong, 0.90), in_policy=False)
+        assert src == "c920", "C920-inconsistent wrist hit was accepted"
+
+    # 3. Hovering 8 cm above ball with jaw open (3200) and +9 mm depth jitter (bz = 2.9 cm) -> MUST NOT trigger policy!
+    expert = PickupExpert(str(config.PICKUP_5CA_REAL["pickup_policy"]), const)
+    fusion.ball_world = np.r_[cm_to_world(18.0, 0.0), BALL_RADIUS + 0.009]
+    fusion.rel_cup = np.array([0.070, 0.003, 0.015])  # ||rel|| = 7.2 cm
+    state = type("S", (), {"goal": p2.copy()})()
+    want_pol, lifted = expert._want_policy(state, perception=fusion)
+    assert not want_pol and not lifted, f"hover depth jitter falsely triggered policy: want_pol={want_pol}, lifted={lifted}"
+
+    # 4. Once in policy (or jaw closed in pinch window) and lifted 9 mm near cup (<5.2 cm), policy MUST stay active!
+    fusion.rel_cup = np.array([0.015, 0.002, 0.010])
+    state_closed = type("S", (), {"goal": np.array([1381, 1994, 2982, 1261, 2048, 2600], float)})()
+    want_pol2, lifted2 = expert._want_policy(state_closed, perception=fusion)
+    assert want_pol2 and lifted2, "real close-range lift must keep policy active"
 
 
 def test_fusion_async_c920_velocity_uses_actual_elapsed_time():

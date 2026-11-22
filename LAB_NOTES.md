@@ -2,6 +2,25 @@
 
 Prediction first, then result. Newest entry at the top.
 
+## 2026-11-22 — Step 5c-A.4 Trial 1 shakedown bugfix (false mid-air policy triggers & glare outlier rejection)
+
+**Observation (`data/pickup_5ca_real/20261122_200959/trial01.json`, stopped after Trial 1):**
+- Loop ran cleanly at **30.3 Hz** with **0 refused steps** on Attempt 1 (`head_v4.pt` localized bowl cleanly at `(32.3, +1.3) cm`, `p=1.000`, target `33 cm`; arm hovered directly over the ball with crisp wrist detection `wp=0.999`).
+- **Root cause (0 `descend` / 0 `close` steps on Attempt 1; `hover: 133`, `policy: 76`, `retreat: 31`):**
+  1. `PickupExpert._want_policy()` fired `policy` unconditionally whenever `height > LIFTED_M (5 mm)` — so +6–9 mm wrist depth jitter (`bz = 2.6–2.9 cm`) while hovering 7–10 cm above the ball with jaw wide open (`g6 = 3140–3200`) repeatedly triggered mid-air `policy`, resetting `hover_reached` and preventing descent.
+  2. False mid-air wrist glare spikes during `P2 -> hover` (A1 `k=44–45`: `bz = 6.74 cm`, `z_bias` clamped to `30.0 mm`; A2 `k=14–16`: `bz = 3.38–4.52 cm`, `z_bias = 30.0 mm`; A2 `k=19`: 14 cm off from C920) also triggered `policy` and poisoned `z_bias`.
+  3. Attempt 2 started with a stale mid-retreat C920 frame (`ball_vis < 0.5`), spending `k=0..13` on `fallback`/`hold`.
+
+**Fixes (no model retraining; frozen checkpoints unchanged):**
+1. `sim/pickup_expert.py` (`_want_policy`): gated `height > LIFTED_M` and `near` on proximity (`||rel|| < SEAT_NEAR_M = 5.2 cm`) AND (`self.in_policy` or closed jaw `<= GRIP_CLOSED`).
+2. `sim/pickup_vision.py` (`PickupPerceptionFusion.update`): while `not in_policy`, reject impossible mid-air/sub-table wrist outliers (`raw_world[2] - BALL_RADIUS ∉ [-0.030, +0.045] m`), require C920 xy agreement (`<= 7.5 cm`) and 2 consecutive consistent frames (`<= 3.5 cm` apart) before switching `c920 -> wrist` (and before updating `z_bias`).
+3. `experiments/pickup/real_5ca_pick_and_throw.py`: flush pre-P2 C920 frame before waiting for a fresh visible `c920_init` at P2.
+
+**Verification:**
+- `tests/test_pickup_vision.py`, `tests/test_pickup_expert.py`, `tests/test_real_5ca.py`: **14/14 passed** (including new regression test reproducing mid-air glare, C920 mismatch, and +9 mm hover depth jitter).
+- Closed-loop fine-cup sim gate (`eval_5ca_sim.py`, `seed=2900`, `n=64`): improved from `50/64 (78%)` → **52/64 (81%)**, median steps `123 -> 114`, wrist `rel_cup` median `4.8 -> 4.3 mm`, table `ball_z` median `0.00 mm` (both all and `sag >= 3 deg`).
+- Ready for user to rerun the 10-trial real series (note: Trial 1 `20261122_200959` logged openly as shakedown before this control/fusion bugfix; fresh 10-trial run starts next).
+
 ## 2026-11-22 — Step 5c-A.4 PRE-REGISTRATION: 10-trial real-arm autonomous pick-and-throw (Factorized Perception + RL)
 
 **Protocol (`experiments/pickup/real_5ca_pick_and_throw.py`, settings in `config.PICKUP_5CA_REAL`):**
