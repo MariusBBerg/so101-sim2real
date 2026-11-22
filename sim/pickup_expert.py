@@ -40,6 +40,7 @@ GRIP_CLOSED = 2650.0
 GRIP_POLICY_MAX = 2850.0       # hysteresis once in policy so jaw noise (sigma 0.3 = 18 counts) does not exit policy
 LIFTED_M = 0.005
 POLICY_UNSAFE_MAX = 10         # consecutive refused policy steps on the table before retreating
+POLICY_EXIT_STREAK = 7         # consecutive non-policy frames (~0.23 s) required before exiting policy under perception
 
 NEAR_TARGET_ARM, NEAR_TARGET_ROLL = 35.0, 55.0
 CLOSE_EXIT_ARM, CLOSE_EXIT_ROLL = 80.0, 110.0   # once closing (goal[5] < 3100), stay in close instead of snapping open
@@ -89,6 +90,7 @@ class PickupExpert:
         self.hover_reached = False
         self.in_policy = False
         self.policy_unsafe = 0
+        self.policy_exit_streak = 0
 
     def seen_ball(self, env):
         """The ball's current place as the camera would see it (true + the episode's bias, no noise), world xy."""
@@ -209,6 +211,15 @@ class PickupExpert:
         """(action, phase, stage) for the env's current state. When perception (PickupPerceptionFusion) is given,
         drives both phase/approach and run8_final.pkl strictly from vision + encoders (zero privileged ball access)."""
         want_pol, lifted = self._want_policy(env, perception)
+        # Debounce policy exit under perception so brief 1-3 frame wrist glitches/blur mid-lift never kick
+        # an upright lifted cup back into approach/hover (immediate escape on policy_unsafe while on table stays intact).
+        if want_pol:
+            self.policy_exit_streak = 0
+        elif self.in_policy and perception is not None and self.policy_unsafe < POLICY_UNSAFE_MAX:
+            self.policy_exit_streak += 1
+            if self.policy_exit_streak < POLICY_EXIT_STREAK:
+                want_pol = True
+
         if want_pol:
             if perception is not None:
                 e = env.encoders() if enc is None else enc
@@ -230,6 +241,7 @@ class PickupExpert:
         # Transitioning out of policy (or already in approach): update anchor cleanly.
         if self.in_policy:
             self.in_policy = False
+            self.policy_exit_streak = 0
             self.hover_reached = False
             self.anchor = None
         cup_z = float(perception.cup_pos_enc[2]) if perception is not None else float(env.data.xpos[env.cup][2])

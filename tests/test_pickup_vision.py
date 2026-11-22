@@ -215,6 +215,78 @@ def test_fusion_hover_jitter_smoothing_prevents_vel_block_and_retarget_thrash():
     assert max(rolling_speeds) > 0.09, f"real rolling ball not detected: max={max(rolling_speeds)*100:.1f} cm/s"
 
 
+def test_in_policy_spike_clamp_dropout_hold_debounce_and_carried_cup_acceptance():
+    """Reproduces Trial 1 Run 4 k=103..115 bug:
+    1) Single-frame mid-lift +58 mm rel_cup spike while in_policy is clamped to prev rel_cup.
+    2) Brief 3-frame wrist dropout mid-curl holds cup-frame rel_cup instead of teleporting to table-z C920.
+    3) Policy exit debounce keeps policy active through brief non-policy glitches and exits cleanly if sustained.
+    4) Upright lifted cup (tilt <= 45 deg, cup_z > 8 cm) with ball seated inside is accepted even when not in_policy.
+    """
+    import config
+    from sim.pickup_expert import POLICY_EXIT_STREAK, PickupExpert
+    from sim.throw_env import v7_start
+
+    model = build_pickup_model()
+    axis, heading = ruler_heading()
+    c, s = math.cos(heading), math.sin(heading)
+    const = {"rest": np.asarray(ball_rest_in_cup(), float), "axis": np.asarray(axis, float),
+             "rot": np.array([[c, s], [-s, c]])}
+    fusion = PickupPerceptionFusion(model, const, wrist_vis_thresh=0.38)
+    # Upright lifted pose (~18 cm high, tilt ~10 deg)
+    v7 = v7_start()
+    upright_counts = np.array([v7[m] for m in range(1, 6)] + [2650.0], float)
+    q_up = counts_to_q(upright_counts, 0.0)
+    c920_stale = {"ball_cm": (17.0, 0.0), "ball_vis": 0.99, "bowl_cm": (33.0, 0.0), "bowl_vis": 0.99}
+    fusion.update(q_up, c920_out=c920_stale, wrist_out=(np.array([0.012, -0.003, 0.021]), 0.90), in_policy=True)
+    assert fusion.source == "wrist"
+
+    # 1. Single-frame +58 mm spike (Run 4 k=103: rel=[21.8, -18.8, 78.8] mm) -> clamped cleanly!
+    bw_s, _, rel_s, src_s = fusion.update(q_up, wrist_out=(np.array([0.0218, -0.0188, 0.0788]), 0.88), in_policy=True)
+    assert src_s == "wrist"
+    assert float(np.linalg.norm(rel_s)) < 0.035, f"in-policy spike leaked through: rel={rel_s*1000} mm"
+    assert bw_s[2] > 0.10
+
+    # 2. Brief 3-frame mid-curl wrist dropout (Run 4 k=104..106) -> holds cup-frame rel_cup, stays >10 cm high!
+    for _ in range(3):
+        bw_h, _, rel_h, src_h = fusion.update(q_up, wrist_out=(np.zeros(3), 0.08), in_policy=True)
+        assert src_h == "wrist_hold"
+        assert float(np.linalg.norm(rel_h)) < 0.035
+        assert bw_h[2] > 0.10
+
+    # 3. Recovery on k=107 (ball seated cleanly inside upright cup)
+    bw_r, _, rel_r, src_r = fusion.update(q_up, wrist_out=(np.array([0.004, 0.002, 0.001]), 0.99), in_policy=True)
+    assert src_r == "wrist" and float(np.linalg.norm(rel_r)) < 0.015
+
+    # 4. Upright lifted cup with seated ball accepted even if in_policy=False AFTER policy has run (2-frame confirm,
+    #    does NOT poison z_bias), while P2 mid-air glare BEFORE any grasp attempt stays rejected.
+    fusion.reset()
+    fusion._had_policy = True
+    fusion.update(q_up, c920_out=c920_stale, wrist_out=(np.zeros(3), 0.05), in_policy=False)
+    _, _, _, src_c1 = fusion.update(q_up, wrist_out=(np.array([0.003, 0.001, 0.000]), 0.99), in_policy=False)
+    assert src_c1 == "c920"
+    bw_c2, _, rel_c2, src_c2 = fusion.update(q_up, wrist_out=(np.array([0.003, 0.001, 0.000]), 0.99), in_policy=False)
+    assert src_c2 == "wrist", "seated ball inside upright lifted cup was rejected by table-z guard!"
+    assert bw_c2[2] > 0.10 and fusion.z_bias is None
+
+    # 5. Policy exit debounce: stays in policy for POLICY_EXIT_STREAK - 1 frames, exits on frame POLICY_EXIT_STREAK
+    from experiments.pickup.perception_data import build_const
+    full_const = build_const()
+    expert = PickupExpert(str(config.PICKUP_5CA_REAL["pickup_policy"]), full_const)
+    expert.in_policy = True
+    fusion.ball_world = np.r_[cm_to_world(18.0, 0.0), BALL_RADIUS]
+    fusion.rel_cup = np.array([0.10, 0.0, 0.0])  # far away -> _want_policy is False
+    state = type("S", (), {
+        "goal": np.array([1381, 1994, 2982, 1261, 2048, 3200], float),
+        "prev_action": np.zeros(6),
+        "data": type("D", (), {"qvel": np.zeros(6)})(),
+    })()
+    for step_i in range(POLICY_EXIT_STREAK - 1):
+        _, phase, _ = expert.act(state, perception=fusion, enc=q_up)
+        assert phase == "policy", f"exited policy too early at debounce step {step_i + 1}"
+    _, phase_exit, _ = expert.act(state, perception=fusion, enc=q_up)
+    assert phase_exit == "approach" and not expert.in_policy
+
+
 def test_fusion_async_c920_velocity_uses_actual_elapsed_time():
     """Async C920 updates every 5 steps must not produce 0 / 5x velocity sawtooth spikes."""
     model = build_pickup_model()

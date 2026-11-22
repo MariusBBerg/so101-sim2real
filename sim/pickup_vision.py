@@ -46,6 +46,11 @@ WRIST_CLOSE_POS_ALPHA = 0.65          # faster EMA near pre-grasp/pinch (||rel||
 WRIST_CLOSE_DIST_M = 0.050
 VEL_WINDOW_APPROACH = 8               # 8 steps (0.27 s @ 30 Hz) finite-diff window on smoothed pos during approach
 VEL_WINDOW_POLICY = 2                 # 2 steps (0.067 s) during dynamic policy scoop/lift
+WRIST_POLICY_MAX_JUMP_M = 0.038       # reject/clamp 1-frame in-policy rel_cup spikes (e.g. 21 -> 79 mm mid-curl)
+WRIST_POLICY_JUMP_CONFIRM = 2         # consecutive consistent frames needed to accept a >3.8 cm in-policy jump
+WRIST_POLICY_HOLD_MAX = 5             # max frames (0.17 s) to hold cup-frame rel_cup through brief mid-curl blur dropout
+WRIST_CARRIED_SEAT_M = 0.052          # seat proximity below which a lifted upright cup can hold a ball off the table
+WRIST_CARRIED_TILT_DEG = 45.0         # max cup tilt (deg) to accept an off-table seated ball while not in_policy
 
 DINO_LOCAL_CACHE = pathlib.Path(os.path.expanduser("~/.cache/torch/hub/facebookresearch_dinov2_main"))
 
@@ -247,6 +252,10 @@ class PickupPerceptionFusion:
         self._wrist_streak = 0
         self._wrist_prev_raw = None
         self._smooth_raw_world = None
+        self._policy_jump_streak = 0
+        self._policy_jump_prev = None
+        self._policy_miss_streak = 0
+        self._had_policy = False
         self._step_idx = 0
         self._pos_hist = []
         self.cup_pos_enc = None
@@ -266,9 +275,13 @@ class PickupPerceptionFusion:
 
     def update(self, enc, c920_out=None, wrist_out=None, in_policy=False):
         """Update state estimate for one 30 Hz step. Returns (ball_world (3,), ball_vel (3,), rel_cup (3,), source)."""
+        import math
         from sim.throw_model import BALL_RADIUS
         from sim.vision_scene import cm_to_world
         cup_pos, cr, seat, _ = self._kinematics(enc)
+        cup_tilt = math.degrees(math.acos(float(np.clip(cr[2, 2], -1.0, 1.0))))
+        if in_policy:
+            self._had_policy = True
         self._step_idx += 1
         self._steps_since_c920 += 1
         fresh_c920 = False
@@ -290,16 +303,29 @@ class PickupPerceptionFusion:
             and float(np.linalg.norm(wrist_out[0])) < self.wrist_max_m
         )
         raw_world = None
+        rel_cand = None
+        carried_cup_cand = False
         if wrist_valid:
             rel_cand = np.asarray(wrist_out[0], float)
             raw_world = cup_pos + cr @ (self.const["rest"] + rel_cand)
             if not in_policy:
-                dz = raw_world[2] - BALL_RADIUS
-                if dz > WRIST_APPROACH_Z_MAX_OFFSET or dz < WRIST_APPROACH_Z_MIN_OFFSET:
-                    wrist_valid = False
-                elif (self.source != "wrist" and self.c920_ball_world is not None
-                      and float(np.linalg.norm(raw_world[:2] - self.c920_ball_world[:2])) > WRIST_C920_AGREE_M):
-                    wrist_valid = False
+                rel_norm = float(np.linalg.norm(rel_cand))
+                # If we have already entered policy in this attempt and the cup is upright & lifted (>8 cm) with
+                # the ball seated inside (<5.2 cm), it is physically carried by the cup -> skip the table-z guard
+                # (still requires 2-frame confirm; before any grasp attempt, P2 upright glare stays rejected).
+                carried_cup_cand = (
+                    self._had_policy
+                    and rel_norm < WRIST_CARRIED_SEAT_M
+                    and cup_pos[2] > 0.08
+                    and cup_tilt <= WRIST_CARRIED_TILT_DEG
+                )
+                if not carried_cup_cand:
+                    dz = raw_world[2] - BALL_RADIUS
+                    if dz > WRIST_APPROACH_Z_MAX_OFFSET or dz < WRIST_APPROACH_Z_MIN_OFFSET:
+                        wrist_valid = False
+                    elif (self.source != "wrist" and self.c920_ball_world is not None
+                          and float(np.linalg.norm(raw_world[:2] - self.c920_ball_world[:2])) > WRIST_C920_AGREE_M):
+                        wrist_valid = False
 
         use_wrist = False
         if wrist_valid:
@@ -319,10 +345,38 @@ class PickupPerceptionFusion:
             self._wrist_prev_raw = None
 
         if use_wrist:
-            if in_policy or self._smooth_raw_world is None or self.source != "wrist":
+            self._policy_miss_streak = 0
+            if in_policy:
+                # Reject/clamp 1-frame mid-lift wrist spikes (e.g. +58 mm depth jump during curl) unless sustained.
+                if (self.source in ("wrist", "wrist_hold") and self.rel_cup is not None
+                        and float(np.linalg.norm(rel_cand - self.rel_cup)) > WRIST_POLICY_MAX_JUMP_M):
+                    if (self._policy_jump_prev is not None
+                            and float(np.linalg.norm(rel_cand - self._policy_jump_prev)) <= WRIST_CONFIRM_TOL_M):
+                        self._policy_jump_streak += 1
+                    else:
+                        self._policy_jump_streak = 1
+                    self._policy_jump_prev = rel_cand.copy()
+                    if self._policy_jump_streak < WRIST_POLICY_JUMP_CONFIRM:
+                        # Clamp single-frame spike cleanly to prev cup-frame pose
+                        rel_cup = self.rel_cup.copy()
+                        raw_world = cup_pos + cr @ (self.const["rest"] + rel_cup)
+                    else:
+                        rel_cup = rel_cand
+                        self._policy_jump_streak = 0
+                        self._policy_jump_prev = None
+                else:
+                    rel_cup = rel_cand
+                    self._policy_jump_streak = 0
+                    self._policy_jump_prev = None
+                self._smooth_raw_world = raw_world.copy()
+            elif self._smooth_raw_world is None or self.source != "wrist":
+                self._policy_jump_streak = 0
+                self._policy_jump_prev = None
                 self._smooth_raw_world = raw_world.copy()
                 rel_cup = rel_cand
             else:
+                self._policy_jump_streak = 0
+                self._policy_jump_prev = None
                 # Approach smoothing in world frame (zero arm-motion lag) + outlier jump clamp;
                 # projecting back through cr.T @ (smooth - seat) preserves exact sag-free cup-frame geometry.
                 delta = raw_world - self._smooth_raw_world
@@ -333,8 +387,8 @@ class PickupPerceptionFusion:
                 self._smooth_raw_world = self._smooth_raw_world + alpha * delta
                 rel_cup = cr.T @ (self._smooth_raw_world - seat)
 
-            # Online table-z sag bias calibration while ball is on the table (not yet lifted in policy).
-            if not in_policy and cup_pos[2] < 0.16:
+            # Online table-z sag bias calibration while ball is on the table (skip when carried in upright lifted cup).
+            if not in_policy and not carried_cup_cand and cup_pos[2] < 0.16:
                 sample_bias = float(np.clip(self._smooth_raw_world[2] - BALL_RADIUS, -0.015, 0.030))
                 if self.z_bias is None:
                     self.z_bias = sample_bias
@@ -347,26 +401,41 @@ class PickupPerceptionFusion:
                 max(BALL_RADIUS, self._smooth_raw_world[2] - bias),
             ])
             source = "wrist"
+        elif (in_policy and self.source in ("wrist", "wrist_hold") and self.rel_cup is not None
+              and float(np.linalg.norm(self.rel_cup)) < 0.065 and self._policy_miss_streak < WRIST_POLICY_HOLD_MAX):
+            # Brief mid-curl blur/shadow dropout: hold cup-frame rel_cup with the moving cup instead of
+            # teleporting back to stale table-height C920 (z = 2.0 cm).
+            self._policy_miss_streak += 1
+            rel_cup = self.rel_cup.copy()
+            raw_hold = cup_pos + cr @ (self.const["rest"] + rel_cup)
+            self._smooth_raw_world = raw_hold.copy()
+            bias = 0.0 if self.z_bias is None else self.z_bias
+            ball_world = np.array([raw_hold[0], raw_hold[1], max(BALL_RADIUS, raw_hold[2] - bias)])
+            source = "wrist_hold"
         elif self.c920_ball_world is not None:
             self._smooth_raw_world = None
+            self._policy_miss_streak = 0
             ball_world = self.c920_ball_world.copy()
             rel_cup = cr.T @ (ball_world - seat)
             source = "c920"
         elif self.ball_world is not None:
             self._smooth_raw_world = None
+            self._policy_miss_streak = 0
             ball_world = self.ball_world.copy()
             rel_cup = cr.T @ (ball_world - seat)
             source = "hold"
         else:
             self._smooth_raw_world = None
+            self._policy_miss_streak = 0
             ball_world = np.r_[cm_to_world(18.0, 0.0), BALL_RADIUS]
             rel_cup = cr.T @ (ball_world - seat)
             source = "fallback"
 
-        if self.source != source:
+        same_wrist = (self.source in ("wrist", "wrist_hold")) and (source in ("wrist", "wrist_hold"))
+        if self.source != source and not same_wrist:
             self.ball_vel = np.zeros(3)
             self._pos_hist = [(self._step_idx, ball_world.copy())]
-        elif source == "wrist":
+        elif source in ("wrist", "wrist_hold"):
             self._pos_hist.append((self._step_idx, ball_world.copy()))
             win = VEL_WINDOW_POLICY if in_policy else VEL_WINDOW_APPROACH
             if len(self._pos_hist) > win + 1:

@@ -163,6 +163,83 @@ def plan_level_handoff(current_pose, target_v7, model, max_tilt_deg=28.0):
     return waypoints, max_tilt, problems
 
 
+def plan_retreat_to_p2(current_pose, target_p2, model):
+    """Build a slow, screened retreat from an arbitrary (possibly low, ~3-5 cm) pickup end pose back to P2.
+
+    When low (fails 'transit' 5 cm clearance), first lifts the cup straight up ~8 cm via damped least squares
+    (same kinematics as sim/pickup_ik.hover, holding x, y, tilt so unfolding wrist never dips into the table)
+    under 'pickup' screening, then transits cleanly to P2 under 'transit' screening.
+    Returns (waypoints_list_of_dicts, problems_list).
+    """
+    cur = {m: int(round(current_pose[m])) for m in MOTORS}
+    tgt = {m: int(round(target_p2[m])) for m in MOTORS}
+    tgt[GRIPPER] = OPEN
+    open_pose = {**cur, GRIPPER: OPEN}
+    p0, _ = screen_pose(open_pose, "pickup")
+    if p0:
+        return [open_pose], [f"retreat open: {p}" for p in p0]
+
+    # If already clear of the table ('transit' safe), ramp straight to P2; else lift straight up first.
+    segments = []
+    if screen_pose(open_pose, "transit")[0]:
+        data = mujoco.MjData(model)
+        cup_id = model.body(CUP_BODY).id
+        ranges = count_ranges()
+        lo3 = np.array([ranges[m][0] for m in (2, 3, 4)], float)
+        hi3 = np.array([ranges[m][1] for m in (2, 3, 4)], float)
+
+        def _feat(p_arr):
+            data.qpos[:6] = counts_to_angles({m + 1: float(c) for m, c in enumerate(p_arr)}, calibrated=True)
+            mujoco.mj_kinematics(model, data)
+            r = data.xmat[cup_id].reshape(3, 3)
+            return np.r_[data.xpos[cup_id], math.degrees(math.acos(float(np.clip(r[2, 2], -1.0, 1.0))))]
+
+        p_arr = np.array([open_pose[m] for m in MOTORS], float)
+        w = np.array([1.0, 1.0, 1.5, 0.002])
+        rhs = np.array([0.0, 0.0, 0.005, 0.0]) * w
+        for _ in range(22):
+            f0, jac = _feat(p_arr), np.zeros((4, 3))
+            for j, motor in enumerate((1, 2, 3)):
+                q = p_arr.copy()
+                q[motor] += 5.0
+                jac[:, j] = (_feat(q) - f0) / 5.0
+            jw = jac * w[:, None]
+            dp = np.clip(np.linalg.solve(jw.T @ jw + 1e-9 * np.eye(3), jw.T @ rhs), -80.0, 80.0)
+            cand = p_arr.copy()
+            cand[1:4] = np.clip(p_arr[1:4] + dp, lo3, hi3)
+            cand_dict = {m + 1: int(round(c)) for m, c in enumerate(cand)}
+            if screen_pose(cand_dict, "pickup")[0]:
+                break
+            p_arr = cand
+            if not screen_pose(cand_dict, "transit")[0] and _feat(p_arr)[2] >= 0.13:
+                break
+        lifted = {m + 1: int(round(c)) for m, c in enumerate(p_arr)}
+        lifted[GRIPPER] = OPEN
+        segments = [("lift", open_pose, lifted, "pickup"), ("to_p2", lifted, tgt, "pickup")]
+    else:
+        segments = [("to_p2", open_pose, tgt, "pickup")]
+
+    waypoints = [open_pose]
+    prev = open_pose
+    problems = []
+    for stage_name, seg_start, seg_end, phase in segments:
+        diff = max(abs(seg_end[m] - seg_start[m]) for m in range(1, 6))
+        if diff == 0:
+            continue
+        n_steps = max(1, math.ceil(diff / (HANDOFF_COUNTS_PER_S / RATE)))
+        for k in range(1, n_steps + 1):
+            f = k / n_steps
+            wp = {m: int(round((1.0 - f) * seg_start[m] + f * seg_end[m])) for m in range(1, 6)}
+            wp[GRIPPER] = OPEN
+            probs = screen_path([wp], phase, start=prev)
+            if probs:
+                problems.extend(f"retreat {stage_name} {k}/{n_steps} ({phase}): {p}" for p in probs)
+                return waypoints, problems
+            waypoints.append(wp)
+            prev = wp
+    return waypoints, problems
+
+
 def execute_level_handoff(bus, waypoints):
     """Stream screened level-handoff waypoints at 30 Hz."""
     cur = read_pose(bus)
@@ -276,6 +353,9 @@ def run_pickup_attempt(bus, wrist_cap, map1, map2, c920_worker, wrist_est, exper
     held_steps = 0
     succeeded = False
     steps_log = []
+    saved_close = False
+    policy_steps_seen = 0
+    policy_snaps = 0
     t_start = time.monotonic()
 
     for k in range(S["max_pickup_steps"]):
@@ -287,6 +367,7 @@ def run_pickup_attempt(bus, wrist_cap, map1, map2, c920_worker, wrist_est, exper
 
         ok, fw = wrist_cap.read()
         wrist_out = None
+        und = None
         if ok:
             und = cv2.remap(fw, map1, map2, cv2.INTER_LINEAR)
             wrist_out = wrist_est(und, order="bgr")
@@ -300,6 +381,17 @@ def run_pickup_attempt(bus, wrist_cap, map1, map2, c920_worker, wrist_est, exper
 
         bw, bv, rel_cup, src = fusion.update(enc, c920_out=c920_out, wrist_out=wrist_out, in_policy=expert.in_policy)
         action, phase, stage = expert.act(state, perception=fusion, enc=enc)
+
+        # Save close/policy wrist snapshots (close entry, policy entry, and every 5th policy step up to 12)
+        if und is not None:
+            if stage == "close" and not saved_close:
+                cv2.imwrite(str(folder / f"{tag}_wrist_close_k{k:03d}.jpg"), und)
+                saved_close = True
+            elif phase == "policy":
+                if policy_steps_seen % 5 == 0 and policy_snaps < 12:
+                    cv2.imwrite(str(folder / f"{tag}_wrist_pol_k{k:03d}.jpg"), und)
+                    policy_snaps += 1
+                policy_steps_seen += 1
 
         # Screen EVERY commanded goal with sim/pickup_safety.screen_pose(..., "pickup")
         proposed = np.clip(state.goal + action * const["max_delta"], const["low"], const["high"])
@@ -334,6 +426,7 @@ def run_pickup_attempt(bus, wrist_cap, map1, map2, c920_worker, wrist_est, exper
             "pos": np.round(pos, 1).tolist(), "goal": [prop_dict[m] for m in MOTORS],
             "phase": phase, "stage": stage, "src": src, "refused": refused,
             "wrist_p": None if wrist_out is None else round(wrist_out[1], 3),
+            "raw_wrist_mm": None if wrist_out is None else np.round(wrist_out[0] * 1000.0, 1).tolist(),
             "rel_mm": np.round(rel_cup * 1000.0, 1).tolist(),
             "ball_z_cm": round(float(bw[2] * 100.0), 2),
             "z_bias_mm": None if fusion.z_bias is None else round(fusion.z_bias * 1000.0, 1),
@@ -341,7 +434,7 @@ def run_pickup_attempt(bus, wrist_cap, map1, map2, c920_worker, wrist_est, exper
         })
         if held_steps >= SUCCESS_STEPS:
             succeeded = True
-            if ok:
+            if und is not None:
                 cv2.imwrite(str(folder / f"{tag}_wrist_success.jpg"), und)
             break
 
@@ -349,11 +442,15 @@ def run_pickup_attempt(bus, wrist_cap, map1, map2, c920_worker, wrist_est, exper
         if rem > 0:
             time.sleep(rem)
 
-    return succeeded, {
+    attempt_log = {
+        "tag": tag,
         "succeeded_detector": succeeded, "steps": len(steps_log), "held_steps": held_steps,
         "z_bias_mm": None if fusion.z_bias is None else round(fusion.z_bias * 1000.0, 1),
         "end_pose": read_pose(bus), "trace": steps_log,
     }
+    with open(folder / f"{tag}.json", "x") as f:
+        json.dump(attempt_log, f, indent=1, default=str)
+    return succeeded, attempt_log
 
 
 def ask_stage_outcomes(trial_num):
@@ -551,7 +648,7 @@ def main():
                     if not pickup_ok_det and S["allow_retry"]:
                         print("  Attempt 1 did not confirm lift -> retreating to P2 for 1 automatic retry ...")
                         now_p = read_pose(bus)
-                        wps, _, h_probs = plan_level_handoff(now_p, p2, pickup_model)
+                        wps, h_probs = plan_retreat_to_p2(now_p, p2, pickup_model)
                         if not h_probs:
                             execute_level_handoff(bus, wps)
                             pickup_ok_det, att2 = run_pickup_attempt(

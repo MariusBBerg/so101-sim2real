@@ -2,6 +2,31 @@
 
 Prediction first, then result. Newest entry at the top.
 
+## 2026-11-22 — Step 5c-A.4 Trial 1 Run 4 shakedown breakthrough & mid-lift guard bugfix
+
+**Observation (`data/pickup_5ca_real/20261122_205352/trial01.json`, Run 4 + slow-mo `outputs/IMG_6389.mov`):**
+- **Milestone:** The 100% sim-trained pipeline descended cleanly (`k=87`: `rel=[8.1, 6.1, 10.2] mm`), pinched firmly (`p6=2418`), lifted the ball smoothly to **18 cm**, and curled the cup upright (`tilt=9.5°`) with the ball completely seated inside the cup!
+- **Root cause of pour-out at `k=103..115`:**
+  1. At `k=103` (`tilt=39.6°`, `bz=17.84 cm`), a single noisy wrist frame spiked `rel=[21.8, -18.8, 78.8] mm` (`||rel|| = 83.9 mm > SEAT_NEAR_M=52 mm`). With zero policy-exit debounce and no in-policy spike clamp, `_want_policy()` exited `policy` on that 1 frame.
+  2. At `k=104..106` (`wp = 0.122, 0.096, 0.022`), brief fast-curl blur fell back to stale table-height C920 (`bz = 2.0 cm`).
+  3. At `k=107..119`, `wrist.pt` re-locked cleanly (`wp = 0.91–1.00`) on the ball seated 18 cm up inside the upright cup, but because `in_policy` had flipped False, the `dz > 4.5 cm` table-z guard rejected every valid seated frame and forced `approach/hover` to open the jaw and tilt back down.
+
+**Fixes (frozen checkpoints unchanged):**
+1. `sim/pickup_vision.py` (`PickupPerceptionFusion`):
+   - In-policy outlier clamp (`WRIST_POLICY_MAX_JUMP_M = 3.8 cm`, `WRIST_POLICY_JUMP_CONFIRM = 2`): clamps single-frame mid-lift spikes to `prev rel_cup` unless sustained.
+   - Brief mid-curl dropout hold (`WRIST_POLICY_HOLD_MAX = 5` frames = `0.17 s`): holds cup-frame `rel_cup` with the moving cup (`source = "wrist_hold"`) instead of teleporting to stale table-height C920.
+   - Carried-cup guard exemption: once `self._had_policy` is True, skip the `dz > 4.5 cm` table-z guard when `||rel_cand|| < 5.2 cm`, `cup_pos[2] > 8 cm`, and `cup_tilt <= 45°` (still requires 2-frame confirm, skips `z_bias` update; pre-grasp P2 upright glare stays rejected).
+2. `sim/pickup_expert.py`: `POLICY_EXIT_STREAK = 7` frames (`0.23 s`) debounce before exiting `policy` under perception (immediate escape on `policy_unsafe >= POLICY_UNSAFE_MAX` while on table unchanged).
+3. `experiments/pickup/real_5ca_pick_and_throw.py`: save `{tag}_a1.json`/`_a2.json` immediately after each attempt, save wrist snapshots on `close`/`policy` entry + every 5 policy steps (up to 12) + log `raw_wrist_mm`, and added `plan_retreat_to_p2()` (damped-LS straight-up vertical lift + `"pickup"`-screened transit to P2, fixing Run 3's 4.8 cm retry retreat rejection).
+
+**Verification:**
+- **Run 4 replay (`20261122_205352/trial01.json`, `k=78..110`):** `k=103` clamps smoothly (`rel=[11.9, -3.4, 21.5] mm`), `k=104..106` holds in cup frame (`wrist_hold`, `bz=16.2 -> 20.2 cm`), `k=107..110` re-locks cleanly (`exit_stk = 0` throughout).
+- **Closed-loop fine-cup sim (`eval_5ca_sim.py`, `seed=2900`):**
+  - Clean (`n=64`): **55/64 (86%)** (up from 78% → 81% → 84%), median steps `115`, wrist `rel_cup` med `4.1 mm`, table `ball_z` med `0.00 mm`.
+  - Injected `1.5 cm` hover wrist jitter (`n=32`): **25/32 (78%)**, median steps `120`.
+  - Injected Run 4 mid-lift `+60 mm` spike + 3-frame curl dropout (`n=32`, `midlift_spike=True`): **28/32 (88%)** (0% drop vs first-32 clean `28/32`), median steps `114`.
+- **Pytest** (`tests/test_pickup_vision.py`, `tests/test_pickup_expert.py`, `tests/test_real_5ca.py`): **17/17 passed**.
+
 ## 2026-11-22 — Step 5c-A.4 Trial 1 Run 2 shakedown bugfix (approach smoothing, windowed ball_vel, v7_start C920 seed)
 
 **Observation (`data/pickup_5ca_real/20261122_202613/trial01.json`, Run 2):**

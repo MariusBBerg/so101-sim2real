@@ -10,6 +10,7 @@ from experiments.pickup.real_5ca_pick_and_throw import (
     RealArmState,
     TORQUE_LIMIT_REG,
     plan_level_handoff,
+    plan_retreat_to_p2,
     set_torque_limit,
     verify_frozen_models,
 )
@@ -65,6 +66,16 @@ def test_level_handoff_from_p2_and_lifted_pickup_end_poses():
         assert len(wps) >= 2
         assert wps[-1] == target
         assert max_tilt < 32.0, f"handoff {idx} tilted too much: {max_tilt:.1f} deg"
+
+
+def test_retreat_to_p2_from_low_pregrasp_pose_passes_screen():
+    model = build_pickup_model()
+    p2 = dict(config.PICKUP_5CA_REAL["p2"])
+    # Low pre-grasp pose near table (~3-4 cm, where 'transit' 5 cm clearance fails)
+    low_pose = {1: 1377, 2: 2166, 3: 2263, 4: 2859, 5: 1948, 6: 2600}
+    wps, probs = plan_retreat_to_p2(low_pose, p2, model)
+    assert probs == [], f"low retreat to P2 failed screen: {probs}"
+    assert len(wps) >= 2 and wps[-1] == p2
 
 
 def test_real_arm_state_adapter_works_with_expert_and_fusion():

@@ -32,7 +32,8 @@ EVAL_SEED = 2900           # disjoint from teacher/expert validation (900) and e
 AUGMENT_SIM = False        # set True to stress-test with image_augment.py during closed-loop eval
 
 
-def run_eval(seed=EVAL_SEED, n_episodes=EPISODES, augment=AUGMENT_SIM, hover_jitter_m=0.0, nudge=False):
+def run_eval(seed=EVAL_SEED, n_episodes=EPISODES, augment=AUGMENT_SIM, hover_jitter_m=0.0, nudge=False,
+             midlift_spike=False):
     t0 = time.time()
     episodes, const = make_job_data(seed=seed)
     episodes = episodes[:n_episodes]
@@ -59,6 +60,7 @@ def run_eval(seed=EVAL_SEED, n_episodes=EPISODES, augment=AUGMENT_SIM, hover_jit
         sag_deg = math.degrees(env.lift)
         outcome = "timeout"
         nudged = False
+        pol_step_count = 0
 
         for t in range(MAX_STEPS):
             scene.set_state(env.data.qpos)
@@ -83,6 +85,14 @@ def run_eval(seed=EVAL_SEED, n_episodes=EPISODES, augment=AUGMENT_SIM, hover_jit
             wrist_out = wrist_est(wrist_rgb, order="rgb")
             if hover_jitter_m > 0.0 and not expert.in_policy and float(np.linalg.norm(wrist_out[0])) >= 0.050:
                 wrist_out = (wrist_out[0] + ep_rng.normal(0.0, hover_jitter_m, size=3), wrist_out[1])
+            if midlift_spike and expert.in_policy:
+                pol_step_count += 1
+                if pol_step_count == 15:
+                    # Run 4 k=103 exact pattern: 1-frame +60 mm depth spike mid-curl
+                    wrist_out = (wrist_out[0] + np.array([0.010, -0.015, 0.060]), 0.88)
+                elif pol_step_count in (16, 17, 18):
+                    # Run 4 k=104..106 exact pattern: 3-frame wrist dropout during fast curl
+                    wrist_out = (wrist_out[0], 0.08)
 
             bw, bv, rel_est, src = fusion.update(enc, c920_out=c920_out, wrist_out=wrist_out,
                                                  in_policy=expert.in_policy)
@@ -123,7 +133,7 @@ def run_eval(seed=EVAL_SEED, n_episodes=EPISODES, augment=AUGMENT_SIM, hover_jit
 
     ok = np.array([o == "success" for o in outcomes])
     print(f"\n5c-A CLOSED-LOOP SIM GATE (seed={seed}, n={len(ok)}, augment={augment}, "
-          f"hover_jitter_m={hover_jitter_m}, nudge={nudge}): "
+          f"hover_jitter_m={hover_jitter_m}, nudge={nudge}, midlift_spike={midlift_spike}): "
           f"success {ok.sum()}/{len(ok)} ({ok.mean():.0%}); median steps {np.median(steps_list):.0f}")
     if wrist_rel_errs_mm:
         print(f"  wrist rel_cup error: median {np.median(wrist_rel_errs_mm):.1f} mm, "
