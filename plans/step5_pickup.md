@@ -139,12 +139,23 @@ Trained 100 % in sim; real data only measures (camera calibration, tests).
    descriptive); (c) a **dual-camera FPS test**: both cameras open, 30 paired reads at 640×480 and 640×360 (the real
    simultaneous capture rate and read latency on macOS). Script: `experiments/pickup/real_session1.py`. Light ceremony
    (calibration), but the handoff result is written down before 5c depends on it.
+   **DONE 2026-11-22** (LAB_NOTES): handoff 8 / 8 seated (ball seated by hand at P2, not at the policy's end pose);
+   ball fully visible in the wrist camera at all 3 pre-grasps; approach 2 / 3 undisturbed; paired capture 30 Hz (the
+   wrist camera has no 640×360 mode: it returns 960×540; camera indices change between runs). The FOV ruler shot
+   failed (at P2 the wrist camera looks forward at the monitor): fit the FOV and mount from the pre-grasp frames.
 1b. **Teacher on the real arm, before any distillation (Neon, 2026-11-22: the biggest gap).** First in sim: the
    teacher with the ball observation FROZEN at its typed start (as a real test without live tracking would give it);
    if that keeps most of the 92 %, a pre-registered real test: the ball placed on a typed mark, the teacher runs
    (approach + RL policy on the frozen observation). Separates contact physics / sag / friction transfer from vision.
+   **Sim part DONE 2026-11-22: frozen observation 0 / 64** (tracked 59 / 64, same draws): the policy needs the live
+   ball already in the pinch. No real 1b test with this policy. The student must track the ball through the pinch
+   and lift: wrist-camera visibility per phase becomes a gate in step 2.
 2. **Renderer:** Step 4b's VisionScene (C920 pose / FOV / lighting / texture / clutter randomization) + a wrist camera
    at the measured pose and FOV (randomized around them); the real ball's look (white taped ball) and the cup.
+   **First (2026-11-22):** fit the wrist camera's pose and FOV to the real pre-grasp frames (`mark_*_wrist.jpg`, plus
+   `v7_start_wrist.jpg` / `p2_wrist.jpg`) using the cup, jaw and 40 mm ball; check with a sim-vs-real overlay. Then
+   render the teacher's rollouts from it: the ball's visible fraction in the approach, pinch, lift and seat phases.
+   Visual randomization must include the table's specular patch, the zip-tie heads and the jaw / cup shadows.
    Rendering cost is the main budget risk: measure frames/s on CPU (parallel workers / Modal CPU) before choosing the
    dataset size.
 3. **DAgger expert = the teacher, defined for any state:** approach phase (gripper far from the pre-grasp) → the

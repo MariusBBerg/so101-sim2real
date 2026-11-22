@@ -26,6 +26,7 @@ import config
 
 POLICY = "policies/gpu_pickup/run8_final.pkl"
 CUP = "fine"
+BALL_OBS = "tracked"   # "frozen": the policy sees the ball only at its typed start (5c step 1b; LAB_NOTES 2026-11-22)
 EPISODES = 64
 SEED = 900
 WORKERS = 8
@@ -164,6 +165,9 @@ def run_episode(args):
         seen = np.r_[to_ruler(ball[:2]) - axis + e["ball_bias"], ball[2]] + rng.normal(size=3) * BALL_NOISE_M
         v = d.qvel[bv:bv + 3]
         v_seen = np.r_[v[:2] @ rot.T, v[2]] + rng.normal(size=3) * BALL_VEL_NOISE
+        if BALL_OBS == "frozen":            # the typed start: what a real run without ball tracking would give
+            seen = np.r_[to_ruler(ball0) - axis + e["ball_bias"], BALL_RADIUS]
+            v_seen = np.zeros(3)
         kin.qpos[:] = d.qpos
         kin.qpos[:6] = enc
         mujoco.mj_kinematics(m, kin)
@@ -256,7 +260,7 @@ def main():
                      joint_friction=np.ones(6), start=const["full"])
             vjobs.append((e, 7, True))
         for name, row in zip(VIDEOS, pool.map(run_episode, vjobs)):
-            path = config.ROOT / "outputs" / f"pickup_teacher_{name}.mp4"
+            path = config.ROOT / "outputs" / f"pickup_teacher_{name}{'' if BALL_OBS == 'tracked' else '_' + BALL_OBS}.mp4"
             # 10 fps playback = 1/3 speed: a 1-fps video reader (Neon) sees every ~3rd control step.
             writer = cv2.VideoWriter(str(path), cv2.VideoWriter_fourcc(*"mp4v"), VIDEO_FPS, (640, 480))
             for frame in row["frames"]:
@@ -266,7 +270,7 @@ def main():
     names = np.array([r["outcome"] for r in rows])
     ok = names == "success"
     x, ang, sag = (np.array([r[k] for r in rows]) for k in ("x_cm", "angle_deg", "sag_deg"))
-    print(f"\nTEACHER, native MuJoCo, cup {CUP}: success {ok.sum()}/{len(ok)} ({ok.mean():.0%}); "
+    print(f"\nTEACHER, native MuJoCo, cup {CUP}, ball obs {BALL_OBS}: success {ok.sum()}/{len(ok)} ({ok.mean():.0%}); "
           f"outcomes { {n: int((names == n).sum()) for n in set(names)} }; reached the pre-grasp "
           f"{sum(r['arrived'] for r in rows)}/{len(rows)}")
     for label, v, bins in (("ball cm", x, ((10, 15), (15, 20), (20, 25))), ("angle deg", ang, ((-35, -12), (-12, 12), (12, 35))),

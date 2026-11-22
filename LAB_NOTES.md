@@ -2,6 +2,52 @@
 
 Prediction first, then result. Newest entry at the top.
 
+## 2026-11-22 — Step 5c 1b (sim): the teacher with the ball observation FROZEN at its typed start
+
+**Question:** can the teacher run on the real arm without live ball tracking? `teacher_cpu.py` with `BALL_OBS =
+"frozen"`: the policy's ball inputs (position, velocity, ball − seat, ball − tip) stay at the start value the
+lookup used (true start + the episode's ball bias, z = ball radius, velocity 0, no per-step noise). Same 64 draws and
+seeds as the 92 % run (paired). The approach is unchanged (it already uses only the start).
+**Prediction (Claude, written before the run):** 40–75 %. After the pinch, the frozen input says the ball is still on
+the table, and the policy likely uses ball − seat to curl and open the jaw.
+**Decision rule:** binomial SE at 90 %, n = 64, is ~4 points; margin 2 SE. **≥ 84 %** (within 8 points of 92 %) →
+the frozen observation is fine: write the real typed-ball teacher test. **< 84 %** → a real frozen-observation test
+measures the missing observation, not physics transfer: no real 1b test with this policy; go to 5c.2 (the student
+sees the ball through the wrist camera, so it never has this gap).
+**Result: 0 / 64 (0 %)**: 40 knocked away, 24 timeouts; 63 / 64 reached the pre-grasp (the approach is unaffected).
+Zero in every distance, angle and sag bin. My prediction (40–75 %) was wrong: the policy needs the live ball not only
+to seat it but already in the pinch (most failures push the ball away). Regression check after the edit, tracked:
+59 / 64, identical per bin to the 92 % run. Frozen-mode rollout videos: `outputs/pickup_teacher_*_frozen.mp4`.
+**Decision (by the rule): no real 1b test with this policy; go to 5c.2.** Consequence for 5c: the student must track
+the ball **through the pinch and the lift**, not only at the pre-grasp. Session 1 showed the ball at the pre-grasp
+only; whether the cup / jaw hide it in the pinch is the next thing the wrist-camera sim must answer (render the
+teacher's rollouts from the fitted wrist camera and measure the ball's visible fraction per phase).
+
+## 2026-11-22 — Step 5c real session 1: handoff 8 / 8 seated, ball visible in the wrist camera at all 3 pre-grasps, cameras 30 Hz paired
+
+`experiments/pickup/real_session1.py`, data `data/pickup_session1/20261122_094150/` (an aborted first start,
+`20261122_094014/`, saw the wrist camera at index 2; this run at index 0, C920 at 1: **macOS camera indices are not
+stable between runs**, so a later script must identify the cameras, not trust a fixed index). Light ceremony
+(calibration), no pre-registration.
+- **Handoff (5a.5): 8 / 8 seated** after the scripted move P2 → v7_start (end pose within 1–3 counts of v7_start every
+  time). Limit: the ball was seated **by hand at P2** (cup level, jaw open), not at the RL policy's end pose; the move
+  from the policy's end state to v7_start is still untested on the real arm.
+- **Teacher approach (lookup pre-grasp, 8 cm hover, vertical descent, jaw open then 2600), ball on a ruler mark:**
+  (14, 0) still; (19, 0) still (touched, did not move); (17, 10) nudged (the user calls the placement rough). 2 / 3
+  undisturbed. Descriptive only: 3 trials, no grasp attempted.
+- **Wrist camera at the pre-grasp:** the ball is fully visible in all three frames (`mark_*_wrist.jpg`), between the
+  cup (lower left) and the moving jaw (lower right), ~1/3 of the frame wide. Centred at (14, 0); in the upper half at
+  (17, 10). Seen in the frames (own look + Neon): a bright specular patch on the table below the ball at (14, 0), two
+  white zip-tie heads on the left, the jaw's and cup's shadows. All matter for visual randomization.
+- **Field-of-view ruler shot failed (own design error):** at P2 (wrist 1261) the wrist camera looks forward across
+  the desk at the monitor, not down at the ruler (`p2_ruler_wrist.jpg`). I did not check the camera's view at P2 in
+  sim before writing the script. FOV and mount pose must now come from the pre-grasp frames (cup / jaw / 40 mm ball).
+- **Dual-camera capture** (30 paired reads; first pair excluded, ~360 ms warm-up): 640×480: median pair interval
+  33.0 ms (29.2 Hz with one dropped frame, 66 ms), read median C920 18.8 ms / wrist 14.1 ms. 640×360 requested: 30.3 Hz,
+  C920 23.9 ms / wrist 9.1 ms, but **the wrist camera returned 960×540** (it has no 640×360 mode). The intervals are
+  set by the cameras' 30 fps, and a blocking read() waits for the next frame: the control loop needs threaded capture
+  (latest frame), or the reads eat ~15–20 ms of the 33 ms step.
+
 ## 2026-11-22 — Step 5c session-1 script; Neon review of the script and the 5c plan (each claim checked)
 
 `experiments/pickup/real_session1.py` (the user runs it): both cameras (index check, dual-camera FPS test at 640×480 /
