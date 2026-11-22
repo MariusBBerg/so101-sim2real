@@ -89,7 +89,7 @@ class PickupCPU:
         # The seen ball at the start (world frame): the true start + the episode's observation bias.
         self.seen0 = (self.to_ruler(self.ball0) + e["ball_bias"] - self.axis) @ self.rot + self.axis
         self.goal, self.command, self.prev_action = np.asarray(e["start"], float), q.copy(), np.zeros(6)
-        self.held = 0
+        self.held, self.knocked = 0, False
 
     def encoders(self):
         """Joint angles as the encoders read them (rad): the physical angles minus the hidden lift sag, + noise."""
@@ -121,6 +121,7 @@ class PickupCPU:
                      cr.T @ (ball_world - seat) * 10, cr.T @ (ball_world - tip) * 10, cr[:, 2], counts_to_q(self.goal, 0.0) - enc]
 
     frozen_ball = False
+    end_on_knock = True             # False: a pushed ball can be re-approached (the DAgger expert's recovery tests)
 
     def step(self, action):
         """Apply one 30 Hz action (6 goal deltas in units of max_delta; screened), run the physics. Returns
@@ -165,5 +166,7 @@ class PickupCPU:
         if self.held >= SUCCESS_STEPS:
             return "success"
         if not (in_cup or near) and np.linalg.norm(d.xpos[self.ball][:2] - self.ball0) > KNOCKED_AWAY_M:
-            return "knocked_away"
+            self.knocked = True
+            if self.end_on_knock:
+                return "knocked_away"
         return None

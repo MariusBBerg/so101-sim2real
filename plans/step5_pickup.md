@@ -167,7 +167,12 @@ Trained 100 % in sim; real data only measures (camera calibration, tests).
    **Done 2026-11-22:** intrinsics (checkerboard: pinhole fovy 43.1°) and pose (hand-eye, Daniilidis) locked in
    `sim/wrist_camera.WRIST_CAMERA`; gate re-run: pass. Renderer: `sim/pickup_scene.PickupScene` (234 pairs/s on 8
    processes). Known gap: the ball through the arm's kinematics is ~1–2 cm off in session 1 (commanded counts, sag).
-   Next: image-space augmentations (zip ties, glare, noise, blur, exposure), then the DAgger expert (step 3).
+   Augmentations done (`sim/image_augment.py`). The sim render takes the PHYSICAL qpos (sag applied), the student
+   the encoder angles (`sim/pickup_cpu.PickupCPU.encoders`; test: 4.5° sag moves the wrist camera 1.4 cm at reach).
+3. (status 2026-11-22) Expert built (`sim/pickup_expert.py`): state-based phase, clock held at 0, no settle; 92 %
+   clean, 89 % with action noise 0.1; recovery after the ball moves is weak (free-spot nudge 42 %, noise 0.3 6 %).
+   DAgger waits for the recovery diagnosis.
+4. (status 2026-11-22) Latency: per step ~1 ms (wrist CNN + GRU); DINOv2 12 ms on MPS per async update.
    Rendering cost is the main budget risk: measure frames/s on CPU (parallel workers / Modal CPU) before choosing the
    dataset size.
 3. **DAgger expert = the teacher, defined for any state:** approach phase (gripper far from the pre-grasp) → the

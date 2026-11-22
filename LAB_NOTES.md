@@ -2,6 +2,61 @@
 
 Prediction first, then result. Newest entry at the top.
 
+## 2026-11-22 — Step 5c.4: student latency on the Mac (candidate architecture, random weights)
+
+`experiments/pickup/student_latency.py`: wrist small CNN (4 conv) + proprio MLP (encoders, goals, last action) +
+C920 DINOv2-S/14 CLS (held) → GRU 256 → 6 actions + aux ball / bowl xy; 0.76 M parameters without DINOv2; from a
+numpy frame to the action back on the CPU, 300 steps after warm-up. **Per step (wrist 128×96 or 160×120): ~1.0 ms
+on CPU and on MPS** (95th ≤ 1.1, max ≤ 1.4). **DINOv2 at 224²: 12.1 ms on MPS, 21.6 ms on CPU per update**; inside
+every step 13.1 ms on MPS. Budget ~15 ms (33 ms step − v7a's 17 ms mean loop; its max is 37 ms). Reading: the
+per-step path is free; DINOv2 every step would fit on MPS on paper but leaves ~2 ms margin and none at v7a's max
+→ keep the plan's default: C920 async at a low rate (its 12 ms on MPS in a side thread), wrist path per step (CPU is
+as fast, so no GPU contention with DINOv2). Not measured: everything at once (both camera threads + servo bus +
+MPS), which the plan asks for before the real test; needs the arm (read-only) or a bus replay.
+
+## 2026-11-22 — Step 5c.3: state-based DAgger expert (`sim/pickup_expert.py`); pre-registered evaluation
+
+**Design measurements first** (same 64 draws as the 92 % run, `teacher_cpu` on the new `sim/pickup_cpu.PickupCPU`,
+which reproduces the teacher per episode): settle 0 → 60 / 64; the policy's clock held at 0 → 58 / 64; **held at 0.3
+→ 1 / 64** (the policy reads the clock; a wrong one breaks it). Expected (mine, before): settle ≤ 5 points, frozen
+clock ≤ 8 points; the 0.3 collapse I did not foresee. → The expert drops the settle and feeds clock 0: no hidden
+time, nothing for the student to infer. Phase signals logged along the 60 successful clock-0 rollouts: the ball–seat
+distance is ≤ 5.0 cm in every policy step and ≥ 6.0 cm in every approach step before the pre-grasp; the arm leaves
+the pre-grasp by up to 320 counts during the pinch with the ball still on the table (so "arm at the pre-grasp"
+cannot be the rule). Rule (module docstring): policy iff (ball–seat < 5.5 cm and jaw goal ≤ 2650) or ball > 5 mm up
+or in / near the cup: **0 / 2194 policy and 0 / 4227 approach steps disagree** with the teacher's own phases.
+**Evaluation** (`experiments/pickup/dagger_expert_eval.py`, same 64 draws, native MuJoCo, fine cup, full
+randomization):
+- C1 clean (expert alone from P2, 300 steps). **Prediction: ≥ 84 %.** Rule: ≥ 84 % (8 points under 92 %, 2 SE) →
+  usable as the DAgger expert; below → find why before DAgger.
+- C2 bad student (each step a uniform random action with p 0.3, else the expert's). **Prediction: 60–85 %.**
+  Descriptive; below 50 % → the expert's recovery needs work before DAgger.
+- C3 nudge (at the first policy step the ball is moved 4 cm sideways; the knock-away reference moves with it; 400
+  steps). **Prediction: 40–75 %.** Below 50 % → add a retreat-up waypoint to the re-approach before DAgger.
+**Pre-registered results: all three rules fail. C1 51 / 64 = 80 % (< 84 %); C2 2 / 64 = 3 %; C3 4 / 64 = 6 %.**
+Diagnosis and fixes (post-hoc, on the SAME 64 draws: validation, not a clean test):
+1. Re-target thrash (11 of 13 C1 failures): the expert recomputed the lookup from the current ball every step; the
+   lookup is discrete (718 poses), so mm of ball motion jumped the target: close → hover → descend → hover … → an
+   anchor (re-target only when the ball moves > 1.5 cm).
+2. Corner cut: the descent started 89–224 counts (median 167) before the hover in 63 / 64 episodes (the P2 → hover
+   transit crosses the descent band) → descend only after the hover was reached.
+3. One episode waited at the pre-grasp with the ball just outside 5.5 cm → also hand over when the goal is at the
+   pre-grasp with the jaw closed (the teacher's own handoff).
+   → **C1 58 / 64 = 91 %.**
+4. **My C3 test was an artefact:** the 4 cm teleport put the ball INSIDE the cup's collision geometry in 24 / 24
+   checked cases; the ball was then carried by the cup and the expert chased it (1818 re-targets in 24 episodes).
+   Now the ball goes to the first free spot (8 directions × 4 / 6 / 8 cm). C2 / C3 also no longer end on a knock-away
+   (that measured "never touch the ball", not recovery).
+5. Arrival tolerances of 10 counts were tighter than a noisy student's goal jitter (σ 0.3 ≈ 12 counts per step:
+   0 / 64) → 25 (pre-grasp) / 30 (hover).
+6. The pre-registered fix for C3 < 50 %: a retreat-up waypoint (rise over the old spot, cross high).
+**Current (`dagger_expert_eval.py`, 64 draws): clean 59 / 64 = 92 %; noise σ 0.1: 57 / 64 = 89 %; nudge to a free
+spot: 27 / 64 = 42 % (37 timeouts); noise σ 0.3: 4 / 64 (45 balls pushed); σ 0.5: 0 / 64; 30 % uniform random actions
+3 / 64.** The expert is as good as the teacher on its own path and tolerates small deviations; **recovery after the
+ball has moved is weak** and not yet understood (the retreat helped only 38 → 42 %). Decision: **no DAgger yet**;
+next: diagnose the recovery failures (reachability of the moved ball in the lookup's pool; the policy taking over
+on a displaced ball; repeated pushes in the noisy descent) before more fixes.
+
 ## 2026-11-22 — Step 5c.2: hand-eye calibration (the user ran it): wrist camera pose locked; gate re-run: pass
 
 `experiments/pickup/wrist_handeye.py`, `data/wrist_handeye/20261122_112106/` (16 views, square 7.2 mm on the phone; an
