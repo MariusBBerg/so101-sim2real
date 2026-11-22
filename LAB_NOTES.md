@@ -2,6 +2,32 @@
 
 Prediction first, then result. Newest entry at the top.
 
+## 2026-11-22 — Step 5c-A.4 PRE-REGISTRATION: 10-trial real-arm autonomous pick-and-throw (Factorized Perception + RL)
+
+**Protocol (`experiments/pickup/real_5ca_pick_and_throw.py`, settings in `config.PICKUP_5CA_REAL`):**
+- Pre-flight: read-only `experiments/pickup/real_5ca_cam_check.py` (torque off, 16:9 C920 `640×360` + undistorted wrist
+  `640×480`) verifies framing, `c920.pt` ruler accuracy, and live `p_wrist` under table glare before any torque-on.
+- 10 trials, loose 40 mm ball placed anywhere in 10–25 cm × ±35° and red bowl in 30–37 cm throw band:
+  - Bowl localization at `v7_start`: frozen `policies/vision_4b/head_v4.pt` (sha256 `6aed0044...`).
+  - Pickup from `P2` at `TORQUE_LIMIT = 500` (register 48, verified): async `policies/pickup_vision/c920.pt`
+    (`d0fa9bbd...`) + 30 Hz CPU `policies/pickup_vision/wrist.pt` (`2590c472...`) → `PickupPerceptionFusion` →
+    `PickupExpert` + `policies/gpu_pickup/run8_final.pkl` (`0aebf81b...`), every goal screened by `sim/pickup_safety.py`,
+    at most 1 automatic retry from `P2`.
+  - Level-cup screened handoff (`plan_level_handoff`, jaw open 3200) → `v7_start`.
+  - Register 48 `TORQUE_LIMIT` restored to **1000** (verified by readback) before running the frozen `v7a` seed 2 throw
+    (`plan.json` sha256 `8574da1f...`).
+- **Per-stage outcomes logged separately:** `pickup`, `handoff`, `throw`, `end_to_end` (all 3 succeed).
+
+**Pre-registered predictions & decision rules (before any real trial):**
+- **Pickup:** prediction **5–8 / 10** (sim fine-cup gate 78 %; real contact/glare gap expected to cost ~15–25 pts).
+- **Handoff (given pickup):** prediction **≥ 85 %** (Session 1 P2 → v7_start was 8/8).
+- **Throw (given handoff):** prediction **70–90 %** (Step 4b v4 was 8/10).
+- **End-to-end autonomous pick-and-throw:** prediction **4–7 / 10**. **GO rule: ≥ 4 / 10 end-to-end (or ≥ 5 / 10
+  pickups)** confirms sim-only Factorized Perception + RL transfers to the real arm and establishes the baseline for
+  the Step 5c-B head-to-head comparison; below 4 / 10 → inspect saved trial frames/logs (`data/pickup_5ca_real/`) to
+  diagnose vision vs contact gap before 5c-B.
+- **Result:** *(pending user run)*
+
 ## 2026-11-22 — Step 5c-A: sim-only factorized perception (`wrist.pt`, `c920.pt`), Session 1 sanity check & closed-loop sim gate
 
 **Dataset (`experiments/pickup/perception_data.py` → `outputs/pickup_perception_v1`, 1.8 GB):** 120 train + 10 val

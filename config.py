@@ -595,3 +595,30 @@ WRIST_HANDEYE = {
     "max_motion_counts": 3,      # a view is refused if any encoder moved more between the reads around the frame
     "solve_folder": None,        # a saved session folder: solve + check only, no bus or camera
 }
+
+# Step 5c-A.4: autonomous pick-and-throw on the real arm (Factorized Perception + PickupExpert/RL -> v7a throw).
+# Pre-registered in LAB_NOTES 2026-11-22 before any real trial.
+PICKUP_5CA_REAL = {
+    "dir": DATA_DIR / "pickup_5ca_real",
+    "trials": 10,
+    "c920_size": (640, 360),     # 16:9 matching Step 4b and c920.pt training renders (NEVER 640x480 4:3)
+    "wrist_size": (640, 480),    # matching wrist_cam_calib calib.json undistortion map
+    "wrist_calib": DATA_DIR / "wrist_cam_calib" / "20261122_104703" / "calib.json",
+    "c920_ckpt": POLICY_DIR / "pickup_vision" / "c920.pt",
+    "c920_sha256": "d0fa9bbd2d248df561fd5374ecd8822bfc0a14abf0523a9a8141666b809558bc",
+    "wrist_ckpt": POLICY_DIR / "pickup_vision" / "wrist.pt",
+    "wrist_sha256": "2590c4721948ea5fa166f50f5b86957d4233ba3f7e2a68afa7f4ae16127c083b",
+    "pickup_policy": POLICY_DIR / "gpu_pickup" / "run8_final.pkl",
+    "pickup_policy_sha256": "0aebf81bfe1e05cebd09c66ac09440014a3b81b74014418f5890546f77579450",
+    "throw_head": THROW_4B_THROWS_V4["head"],
+    "throw_head_sha256": THROW_4B_THROWS_V4["head_sha256"],
+    "throw_plan": THROW_4B_THROWS_V4["plan"],
+    "throw_plan_sha256": THROW_4B_THROWS_V4["plan_sha256"],
+    "p2": dict(PICKUP_SESSION1["p2"]),
+    "pickup_torque_limit": PICKUP_TORQUE_LIMIT,   # 500 during pickup (register 48)
+    "throw_torque_limit": 1000,                   # restored to full 1000 at v7_start before every throw!
+    "wrist_vis_thresh": 0.38,                     # tuned from cam check if needed (mark_19_0 glare was 0.473, empty 0.12)
+    "max_pickup_steps": 240,                      # 8 s at 30 Hz per pickup attempt
+    "allow_retry": True,                          # at most 1 retry from P2 if pickup missed & ball still on table
+    "screen_margin_cm": 3.0,                      # bowl clearance margin during throw
+}
