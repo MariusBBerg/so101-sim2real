@@ -156,6 +156,10 @@ Trained 100 % in sim; real data only measures (camera calibration, tests).
    `v7_start_wrist.jpg` / `p2_wrist.jpg`) using the cup, jaw and 40 mm ball; check with a sim-vs-real overlay. Then
    render the teacher's rollouts from it: the ball's visible fraction in the approach, pinch, lift and seat phases.
    Visual randomization must include the table's specular patch, the zip-tie heads and the jaw / cup shadows.
+   **Done 2026-11-22 (LAB_NOTES):** fit in `sim/wrist_camera.py` (3 candidates, vertical FOV 55 / 65 / 70°: the frames
+   do not determine it); visibility gate **passed** for all three: the ball is shown fully in the grasp and ~0.9 when
+   lifted, never lost in the policy phase; in the approach ~half the steps lose it (C920's job). Open: an intrinsic
+   checkerboard calibration (FOV + lens distortion; camera only, no arm) before the renderer's images are trusted.
    Rendering cost is the main budget risk: measure frames/s on CPU (parallel workers / Modal CPU) before choosing the
    dataset size.
 3. **DAgger expert = the teacher, defined for any state:** approach phase (gripper far from the pre-grasp) → the

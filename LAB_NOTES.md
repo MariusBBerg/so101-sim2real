@@ -2,6 +2,39 @@
 
 Prediction first, then result. Newest entry at the top.
 
+## 2026-11-22 — Step 5c.2: wrist-camera fit to the session-1 frames; ball visibility per phase on the teacher's rollouts
+
+**Fit** (`experiments/pickup/wrist_cam_fit.py`, candidates in `sim/wrist_camera.py`): camera pose in the camera_mount frame (6 values) and the
+vertical FOV, fitted to the 3 pre-grasp frames (`mark_*_wrist.jpg`; `experiments/pickup/wrist_cam_fit.py`). Cost: chamfer distance between the sim rig's
+edges (gripper, cup, moving jaw; segmentation render) and the real rig's edges (Canny edges present in all 8 frames
+with different backgrounds, the zip-tie region masked out), both directions, plus the ball's circle (Hough) at (14, 0)
+and (19, 0). The ball at (17, 10) is left out of the ball term: it was nudged in the approach. Result: **the
+Menagerie camera is far off** (it looks forward; the real one looks down along the jaws); **the FOV is not determined**:
+55 / 60 / 65 / 70° vertical cost 25.5 / 25.4 / 25.2 / 25.9 (75° 31.4, 85° 31.9), with pitch −26…−42° and up to
+3.6 cm of shift between them. Residual chamfer ~13 px (sim → real) / ~10 px (real → sim): the cup edge-on line
+matches; the moving jaw's inner edge does not (real jaw further in: its real angle at the commanded 2600 is not
+logged). Lens distortion is not modelled (pinhole). Candidates kept: fov55, fov65, fov70.
+**Gate (5c.2):** `teacher_cpu.py` with `WRIST_VIS = True`, the same 64 episodes; per step the ball's shown fraction
+(visible × in frame) in each candidate camera; phases approach / grasp (policy, ball < 1 cm above rest) / lifted.
+**Prediction (Claude):** grasp lost (< 25 % shown) < 10 % of steps; lifted lost 10–40 % (cup rim and jaw during the
+curl); the three candidates agree within 15 points.
+**Decision rule:** pass if, for every candidate, grasp lost ≤ 10 % and the longest lost run in the policy phase is
+≤ 10 steps (0.33 s; a short frame / GRU history can bridge it) in ≥ 90 % of successful episodes (checked by median
+and max). Candidates disagree on pass / fail → checkerboard intrinsic calibration before relying on it. Fail for all
+→ the student design changes before the renderer (longer memory, a second view, or a different camera pose).
+**Result: PASS for all three candidates.** Physics unchanged by the logging (59 / 64, identical per bin). Successful
+episodes (59): **grasp: median shown 1.00, lost 0 %; lifted: median 0.88–0.90, lost 0 %; longest lost run in the
+policy phase 0 steps** (median, 90th percentile and max). All 64 episodes: grasp lost 2 %, longest run max 10 steps
+(failed episodes). **Approach: median 0.20–0.43, lost 45–51 %** (from P2 the camera looks forward; the ball enters
+the view in the descent). The candidates agree within 0.23 in the approach and 0.02 elsewhere. Prediction partly
+wrong: lifted lost was 0 %, not 10–40 % (the seated ball stays in view, as in the real `handoff_01_wrist.jpg`).
+Checked by eye: wrist frames of 2 rollouts (fov65) match the logged fractions (partly out of frame early, full in the
+pinch, the jaw over part of it as it closes, seated at the frame's bottom edge at the end).
+**Consequence:** the wrist camera can carry the ball's position through the whole policy phase (the part the frozen
+test showed needs it); the approach must come from the C920 (as planned: the C920 brings the arm near the ball).
+**Limits:** sim rig only (the real zip ties / strap on the left are not modelled and could cover the seated ball);
+pinhole, no distortion; FOV still unknown in 55–70°; the moving jaw's edge fits worst.
+
 ## 2026-11-22 — Step 5c 1b (sim): the teacher with the ball observation FROZEN at its typed start
 
 **Question:** can the teacher run on the real arm without live ball tracking? `teacher_cpu.py` with `BALL_OBS =

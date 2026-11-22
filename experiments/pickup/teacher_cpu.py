@@ -26,6 +26,7 @@ import config
 
 POLICY = "policies/gpu_pickup/run8_final.pkl"
 CUP = "fine"
+WRIST_VIS = False      # per step: the ball's visibility in each candidate wrist camera (sim/wrist_camera.py)
 BALL_OBS = "tracked"   # "frozen": the policy sees the ball only at its typed start (5c step 1b; LAB_NOTES 2026-11-22)
 EPISODES = 64
 SEED = 900
@@ -81,6 +82,10 @@ def _init(const, policy_path, cup):
               cup=model.body(CUP_BODY).id, ball=model.body("ball").id, tip=model.geom("moving_jaw_sph_tip1").id,
               ball_q=model.jnt_qposadr[model.joint("ball").id], ball_v=model.jnt_dofadr[model.joint("ball").id],
               ball_geom=model.geom("ball").id)
+    if WRIST_VIS:
+        renderer = mujoco.Renderer(model, 240, 320)
+        renderer.enable_segmentation_rendering()
+        _W.update(wrist_renderer=renderer, wrist_data=mujoco.MjData(model))
 
 
 def _policy(obs):
@@ -150,7 +155,7 @@ def run_episode(args):
     stages = [hover, np.r_[target[:5], 3200.0], target]
     goal, command, prev_action = np.asarray(e["start"], float), q.copy(), np.zeros(6)
     stage, settle, handoff, held, approaching = 0, 0, None, 0, True
-    frames, outcome = [], "timeout"
+    frames, outcome, vis_log = [], "timeout", []
     renderer = None
     if video:
         renderer = mujoco.Renderer(m, 480, 640)
@@ -211,6 +216,17 @@ def run_episode(args):
             d.ctrl[servos.actuators] = torque
             mujoco.mj_step(m, d)
         command, prev_action = new_command, action
+        if WRIST_VIS:                       # a separate MjData: the physics state is not touched
+            from sim.wrist_camera import CANDIDATES, ball_visibility, set_wrist_camera
+            view = W["wrist_data"]
+            view.qpos[:] = d.qpos
+            row = {"approach": approaching, "ball_z": float(d.xpos[W["ball"]][2])}
+            for name, params in CANDIDATES.items():
+                set_wrist_camera(m, params)
+                mujoco.mj_kinematics(m, view)
+                mujoco.mj_camlight(m, view)
+                row[name] = ball_visibility(m, view, W["wrist_renderer"], W["ball_geom"], BALL_RADIUS)
+            vis_log.append(row)
         if renderer is not None:            # the camera follows the gripper (half-way to the ball's start, low)
             g = d.xpos[W["cup"]]
             cam.lookat[:] = [(g[0] + ball0[0]) / 2, (g[1] + ball0[1]) / 2, max(0.04, g[2] * 0.6)]
@@ -238,7 +254,7 @@ def run_episode(args):
     ruler = to_ruler(ball0) - axis
     return {"outcome": outcome, "x_cm": (ruler[0] + axis[0] - config.THROW_F3_EDGE_X) * 100,
             "angle_deg": math.degrees(math.atan2(ruler[1], ruler[0])), "sag_deg": math.degrees(lift),
-            "arrived": handoff is not None, "steps": t + 1, "frames": frames}
+            "arrived": handoff is not None, "steps": t + 1, "frames": frames, "vis": vis_log}
 
 
 def main():
@@ -277,7 +293,45 @@ def main():
                            ("sag deg", sag, ((-1, 1.5), (1.5, 3), (3, 4.6)))):
         print("  " + "  ".join(f"{label} {lo}..{hi}: {ok[(v >= lo) & (v < hi)].sum()}/{((v >= lo) & (v < hi)).sum()}"
                                for lo, hi in bins))
+    if WRIST_VIS:
+        wrist_visibility_summary(rows, ok)
     print(f"total {time.time() - started:.0f} s")
+
+
+def wrist_visibility_summary(rows, ok):
+    """Per candidate camera and phase: the ball's shown fraction (visible x in-frame) and how often it is lost
+    (< 25 % shown). Phases: approach (lookup, hover, descent, settle); grasp (policy, ball centre < 1 cm above its
+    resting height: pinch on the table); lifted (policy, ball higher). Longest lost run: policy steps only."""
+    from sim.throw_model import BALL_RADIUS
+    from sim.wrist_camera import CANDIDATES
+    for subset, label in ((ok, "successes"), (np.ones_like(ok), "all episodes")):
+        print(f"\nWrist-camera ball visibility, {label} ({subset.sum()}):")
+        for cam in CANDIDATES:
+            line, runs = [], []
+            for phase in ("approach", "grasp", "lifted"):
+                shown = []
+                for r, keep in zip(rows, subset):
+                    if not keep:
+                        continue
+                    for s in r["vis"]:
+                        p = "approach" if s["approach"] else ("grasp" if s["ball_z"] < BALL_RADIUS + 0.01 else "lifted")
+                        if p == phase:
+                            shown.append(s[cam][0] * s[cam][1])
+                shown = np.array(shown)
+                if len(shown):
+                    line.append(f"{phase}: median {np.median(shown):.2f}, lost {np.mean(shown < 0.25):.0%} (n {len(shown)})")
+            for r, keep in zip(rows, subset):
+                if not keep:
+                    continue
+                run, longest = 0, 0
+                for s in r["vis"]:
+                    if s["approach"]:
+                        continue
+                    run = run + 1 if s[cam][0] * s[cam][1] < 0.25 else 0
+                    longest = max(longest, run)
+                runs.append(longest)
+            print(f"  {cam}: " + "; ".join(line) + f"; longest lost run in the policy phase: median "
+                  f"{np.median(runs):.0f}, 90th percentile {np.percentile(runs, 90):.0f}, max {np.max(runs)} steps")
 
 
 if __name__ == "__main__":
