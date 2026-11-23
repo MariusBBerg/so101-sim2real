@@ -2,6 +2,67 @@
 
 Prediction first, then result. Newest entry at the top.
 
+## 2026-11-23 — Step 6 run 3: long lift-phase blindness — sensor model change and its check on run 2
+
+**Sensor model change** (`sim/sensor_model.py` "blind", `experiments/rl_pickup/fit_blind.py` →
+`policies/rl_pickup/sensor_model_run3.npz` sha256 `b19683f9…c8f5fd7c93`; the old `sensor_model.npz` unchanged). Fitted
+on the four real failure stretches (sessions 1 / 3, ball seated in all, 160 frames): once per episode, from the first
+lifted step, 20–45 frames of wrist outputs drawn as: a phantom 4.4–11.5 cm off (real p10–p90) with the episode's share
+φ ~ U[0, 0.75] (real stretches: 2–74 %), else the true position ± 9.7 mm (real near-seat scatter); p from the real
+stretches' distribution (54 % below 0.5). Blinded episodes in training: clean 0 %, moderate 40 %, harsh 60 %.
+numpy = JAX parity with the blindness on (all severities) and the length check pass (`tests/test_sensor_model.py`).
+
+**Check before run 3 (pre-registered here; CPU fine cup, seed 3900, sensor arm; `gate1.py` "+blind" / "+drop"):**
+run 2's policy under forced blindness must reproduce the real failure, or the model is too mild to train on.
+- Prediction: run 2 clean + blind, n = 64: **≤ 60 %** success (clean without blindness: 100 %). If > 80 %, the blind
+  model does not reproduce the real failure: revise it before run 3.
+- Guardrail baselines (run 2, descriptive): clean + drop (ball put back on the table when the cup passes 15 cm), sensors
+  and pixels, n = 32 each: false handoffs (trigger fired with no ball seated); clean + blind + drop, n = 32.
+
+**Check 1 result (`outputs/rl_pickup/run2_blind_check.log`): FAIL — the blind model is too mild.** Run 2 clean +
+blind **62 / 64 (97 %)**, moderate + blind 29 / 32 (prediction ≤ 60 %; rule > 80 % → revise). Guardrail baselines
+(run 2, old sensors): clean + drop sensors 30 / 32 success after re-scooping, 4 false handoffs of 32 fired; pixels
+27 / 32, 4 / 29; blind + drop 26 / 32, 5 / 27 (run 2 already hands off falsely after a drop 12–19 % of the time).
+**Why (real traces, `trial01_a1` s3, `trial10_a1` s1):** during the real lifts the **C920 failed at the same moments**
+as the wrist: p 0.001–0.3, xy jumping 10+ cm (e.g. (4.6, −10.3) and (22.9, −8.4) cm while the ball sat in the cup at
+~(14, −13)); in a successful lift (`trial09_a1` s2) it stayed sure. In S3 T01 the wrist saw the ball clearly again
+from k99 (p 1.0, 5 mm) but the done head stayed ~0 and the arm went down: the C920 was saying "ball on the table
+elsewhere". The sim C920 reported a carried ball almost perfectly (~2 % unsure, ~0.5 cm), so the wrist blindness alone
+never fooled run 2. Measured over all real lifts (cup > 15 cm, wrist-confirmed seated ball, 142 fresh C920 frames,
+true ball = the cup seat from the encoders): unsure 32 %; sure: sd 2.2 cm with an 18 % tail at 10–16 cm; unsure: xy
+jumping, sd 5.6 cm. c920.pt was trained on table balls.
+
+**Revision (before any run 3 training):** the run-3 sensor file adds a **carried-ball C920 mode** (ball > 5 cm above
+the table) with exactly those fitted numbers (`fit_blind.py` → `sensor_model_run3.npz` sha256
+`0482b5aa…cb596c33`; numpy = JAX parity incl. this mode, 18 / 18 tests). **Check 2** repeats check 1 with the same rule
+on the same seed — a second look at 3900, so validation, said here before it runs: run 2 clean + blind (wrist blind +
+carried C920) ≤ 60 % predicted, > 80 % → revise again; clean + c920 alone (no blindness) reported to separate the two.
+
+**Check 2 result (`outputs/rl_pickup/run2_blind_check2.log`): FAIL again.** Run 2 clean + c920 62 / 64 (97 %),
+clean + blind (wrist blind + carried C920) **60 / 64 (94 %)**, moderate + blind 27 / 32. Even both cameras modelled
+from the real data do not make run 2 fail in sim. I stopped revising the sensor model here (each round is another look
+at 3900, and I was guessing the cause instead of measuring it).
+
+**Measured instead, on the real failures (`outputs/rl_pickup/counterfactual_run2.log`):** the logged inputs replayed
+through `ppo_run2.npz` reproduce the logged done probabilities exactly (median |Δ| 0.000; actions 0.018, joint speeds
+rebuilt from positions). Then one input stream at a time was made perfect during the lift (wrist = the seated ball at
+p 1.0; C920 = the cup's seat at p 1.0):
+
+| Real failure | real inputs: steps done ≥ 0.5 | wrist perfect | C920 perfect | both perfect (mean done) |
+| --- | --- | --- | --- | --- |
+| s3 `trial01_a1` (window k60–110) | 0 | 19 | 6 | 19 (0.37) |
+| s3 `trial02_a1` (k58–110) | 2 | 17 | 2 | 17 (0.30) |
+| s1 `trial10_a1` (k68–106) | 2 | 7 | 2 | 7 (0.17) |
+
+The wrist blindness is the biggest identified factor (0 → 17–19 steps), the C920 a small one; but **even with
+perfect vision the done head is not confident through these real lifts** (mean 0.17–0.37). An arm-state comparison at
+the top of the lift (`trial*_a?`, all three sessions: tilt, pan swing, jaw goal, cup height, wrist visibility) shows
+no single separator; wrist visibility separates best but not cleanly (s2 `trial08_a1` failed with p ≥ 0.5 on 95 % of
+the frames; s1 `trial03_a1` succeeded with 33 %). So the real failure is a **weak done head on the real arm**, with
+blindness as its strongest trigger, and my sim checks cannot reproduce it. **Run 3 is not launched**: training on
+failures that run 2 already handles in sim would not address it. The run-3 sensor file and `gate1.py` flags stay (they
+measure robustness; nothing is trained on them).
+
 ## 2026-11-23 — Step 6 REAL-ARM PRE-REGISTRATION: PPO GRU pick-and-throw (10 trials + 5 nudge trials)
 
 Written before any real trial with the Step 6 actor. Sim result: final paired gate on seed 4900 passed (entry below).

@@ -152,7 +152,7 @@ class PickupRLMJX:
                                        jax.random.uniform(k[0], (S.WRIST_U,)), jax.random.normal(k[1], (S.WRIST_N,)))
         (cx, cy, cp, fresh, age), c920 = S.c920_step(jnp, self.P, state.sensors.c920, ball_cm, over,
                                                      jax.random.uniform(k[2], (S.C920_U,)),
-                                                     jax.random.normal(k[3], (S.C920_N,)))
+                                                     jax.random.normal(k[3], (S.C920_N,)), ball[2] - BALL_RADIUS)
         c920_vec = jnp.stack([(cx - 18.0) / 12.0, cy / 20.0, cp, fresh, jnp.minimum(age, 30.0) / 30.0])
         # Proprio from the noisy encoders (the hidden sag removed), as PickupCPU.encoders + ActorInputs.
         enc = d.qpos[:6].at[1].add(-e.lift_offset) + jax.random.normal(k[4], (6,)) * (E.OBS_NOISE_COUNTS * E.COUNTS_TO_RAD)

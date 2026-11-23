@@ -7,7 +7,9 @@
 Episodes: seed 3900's draws (experiments/pickup/teacher_cpu.make_job_data), start at v7_start + jitter
 (sim/pickup_e2e.v7_episodes), native MuJoCo FINE cup. Success = PickupCPU's privileged rule (10 held steps), max 300.
 Rules: clean pair (n=64) (b) >= (a) - 8 points; harsh pair (n=32) (b) >= (a) - 10 points. Moderate (a) descriptive.
-A level "<level>+nudge" adds eval_5cb_sim's nudge (4 cm sideways when the cup first comes within 7 cm above / 5 cm
+Run 3 flags: "+blind" (sensor arm only) forces the long lift-phase blindness (policies/rl_pickup/
+sensor_model_run3.npz); "+drop" puts the carried ball back on the table when the cup first passes 15 cm (a handoff
+after that is a false one). A level "<level>+nudge" adds eval_5cb_sim's nudge (4 cm sideways when the cup first comes within 7 cm above / 5 cm
 beside the resting ball; validation only, added after PPO run 1).
 
 Run from the repo root:  .venv/bin/python -m experiments.rl_pickup.gate1
@@ -32,6 +34,8 @@ C920_EVERY = 5
 MAX_STEPS = 300
 DONE_THRESH, DONE_STEPS = 0.5, 10       # the real runner's handoff rule (real_5cb_pick_and_throw.DoneTrigger)
 POST_SUCCESS_STEPS = 30                 # after a success, run on (max) this long so the trigger can fire (eval_5cb_sim)
+DROP_CUP_Z_M = 0.15                     # "+drop": the carried ball is put back on the table when the cup first passes
+                                        # this height (run 3's empty-lift guardrail; with "+blind", inside the blindness)
 # (name, source, severity / augmentation, n)
 ARMS = (("clean_a", "sensor", "clean", 64), ("clean_b", "pixels", "clean", 64),
         ("harsh_a", "sensor", "harsh", 32), ("harsh_b", "pixels", "harsh", 32),
@@ -51,6 +55,9 @@ def _init(const, actor):
     from sim.pickup_vision import C920PickupEstimator, WristBallEstimator
     from sim.sensor_model import SensorNP
     env = PickupCPU(const, CUP)
+    from sim.sensor_model import PARAMS_PATH, load_params
+    run3 = PARAMS_PATH.parent / "sensor_model_run3.npz"
+    _W["sensor_run3"] = SensorNP(load_params(run3)) if run3.exists() else None
     _W.update(const=const, env=env, inputs=ActorInputs(env.model, const["rest"]), actor=ActorNP(actor),
               sensor=SensorNP(), c920=None, wrist=None)
     _W["lazy"] = lambda: _W.update(c920=C920PickupEstimator(C920_CKPT, device="cpu"),
@@ -59,8 +66,11 @@ def _init(const, actor):
 
 def run(args):
     draw, i, source, level, seed = args
-    nudge, nudged = level.endswith("+nudge"), False
-    level = level.replace("+nudge", "")
+    flags = set(level.split("+")[1:])
+    level = level.split("+")[0]
+    nudge, nudged = "nudge" in flags, False
+    blind = "blind" in flags                 # sensor arm only: run 3's long lift-phase blindness, forced
+    drop, dropped = "drop" in flags, False   # the empty-lift guardrail: ball put back on the table after the lift
     from sim.pickup_e2e import c920_input
     from sim.pickup_rl import c920_vec, sensor_truth
     from sim.sensor_model import SEVERITIES
@@ -71,7 +81,9 @@ def run(args):
     actor.reset()
     if source == "sensor":
         sensor = _W["sensor"]
-        sensor.reset(np.random.default_rng(seed + i + 60_000), sev=SEVERITIES.index(level))
+        if blind or "c920" in flags:         # "+c920": run 3's carried-ball C920 mode only (no forced blindness)
+            sensor = _W["sensor_run3"]
+        sensor.reset(np.random.default_rng(seed + i + 60_000), sev=SEVERITIES.index(level), force_blind=blind)
     else:
         import cv2
         from sim.image_augment import augment_c920, augment_wrist_e2e
@@ -122,6 +134,18 @@ def run(args):
         if trigger_step is None and done_run >= DONE_STEPS:
             in_cup, _, tilt, height = env.ball_in_cup()
             trigger_step, trigger_seated = t, bool(done_label(in_cup, height, tilt, env.goal[5]))
+        if drop and not dropped and env.data.xpos[env.cup][2] > DROP_CUP_Z_M:
+            import mujoco
+            from sim.throw_model import BALL_RADIUS
+            cr = env.data.xmat[env.cup].reshape(3, 3)
+            seat = env.data.xpos[env.cup] + cr @ const["rest"]
+            if np.linalg.norm(env.data.xpos[env.ball] - seat) < 0.04:      # carried: put it back on the table
+                env.data.qpos[env.ball_q:env.ball_q + 3] = [*draw["ball_xy"], BALL_RADIUS + 5e-4]
+                env.data.qpos[env.ball_q + 3:env.ball_q + 7] = [1, 0, 0, 0]
+                env.data.qvel[env.ball_v:env.ball_v + 6] = 0
+                mujoco.mj_forward(env.model, env.data)
+                env.ball0 = env.data.xpos[env.ball][:2].copy()
+                dropped = True
         if nudge and not nudged:          # eval_5cb_sim's trigger: 4 cm sideways, alternating sides
             import mujoco
             from sim.throw_model import BALL_RADIUS
@@ -141,7 +165,7 @@ def run(args):
         if success_t is not None and (trigger_step is not None or t - success_t >= POST_SUCCESS_STEPS):
             break
     return {"i": i, "outcome": outcome, "steps": steps, "nudged": nudged, "trigger_step": trigger_step,
-            "trigger_seated": trigger_seated}
+            "trigger_seated": trigger_seated, "dropped": dropped}
 
 
 def main(actor=ACTOR, arms=ARMS, seed=SEED):
@@ -160,7 +184,8 @@ def main(actor=ACTOR, arms=ARMS, seed=SEED):
             print(f"  {name:10s} ({source}, {level}, n={n}): {ok[name].sum()}/{n} ({ok[name].mean():.0%}), median steps "
                   f"{np.median([r['steps'] for r in rows if r['outcome'] == 'success'] or [0]):.0f}; done trigger fired "
                   f"{len(fired)} (seated at trigger {sum(bool(r['trigger_seated']) for r in fired)}), fired in successes "
-                  f"{sum(r['trigger_step'] is not None for r in rows if r['outcome'] == 'success')}/{ok[name].sum()}  "
+                  f"{sum(r['trigger_step'] is not None for r in rows if r['outcome'] == 'success')}/{ok[name].sum()}"
+                  f"{'; dropped ' + str(sum(r['dropped'] for r in rows)) if 'drop' in level else ''}  "
                   f"[{time.time() - t0:.0f} s]", flush=True)
     for label, a, b, margin in RULES:
         if a in ok and b in ok:

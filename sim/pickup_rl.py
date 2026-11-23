@@ -71,7 +71,8 @@ class ActorInputs:
 
 def sensor_truth(env, const):
     """What the simulated sensors need from a PickupCPU env's PHYSICAL state (privileged, sim only):
-    (ball in the cup seat frame, ball in the wrist camera frame, lifted, ball cm (Step 4 frame), cup-over distance)."""
+    (ball in the cup seat frame, ball in the wrist camera frame, lifted, ball cm (Step 4 frame), cup-over distance,
+    ball height above the table)."""
     from sim.pickup_scene import PickupScene
     from sim.sensor_model import LIFTED_Z, wrist_cam_frame
     d = env.data
@@ -80,8 +81,10 @@ def sensor_truth(env, const):
     ball = d.xpos[env.ball]
     mount = env.model.body("camera_mount").id
     ball_cam = wrist_cam_frame(d.xpos[mount], d.xmat[mount].reshape(3, 3), ball)
+    from sim.throw_model import BALL_RADIUS
     return (cr.T @ (ball - seat), ball_cam, bool(d.xpos[env.cup][2] > LIFTED_Z),
-            np.array(PickupScene._cm(ball[:2])), float(np.linalg.norm(seat[:2] - ball[:2])))
+            np.array(PickupScene._cm(ball[:2])), float(np.linalg.norm(seat[:2] - ball[:2])),
+            float(ball[2] - BALL_RADIUS))
 
 
 # ---------------------------------------------------------------------------------------------------------------

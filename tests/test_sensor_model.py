@@ -19,37 +19,48 @@ def _trajectory(n, rng):
     return ball_cup, ball_cam, lifted, ball_cm, over
 
 
-@pytest.mark.parametrize("sev", [0, 1, 2])
-def test_numpy_jax_parity(sev):
+RUN3 = S.PARAMS_PATH.parent / "sensor_model_run3.npz"
+
+
+@pytest.mark.parametrize("sev,run3", [(0, False), (1, False), (2, False), (0, True), (1, True), (2, True)])
+def test_numpy_jax_parity(sev, run3):
     import jax
     import jax.numpy as jnp
     jax.config.update("jax_enable_x64", False)
-    P = S.load_params()
+    if run3 and not RUN3.exists():
+        pytest.skip("run experiments.rl_pickup.fit_blind first")
+    P = S.load_params(RUN3) if run3 else S.load_params()
     PJ = {k: jnp.asarray(v) for k, v in P.items()}
     rng = np.random.default_rng(sev)
     n = 200
     traj = _trajectory(n, rng)
+    height = np.where(np.arange(n) > n // 2, 0.15, 0.0).astype(np.float32)   # carried in the second half
     eu, en = rng.random(S.WRIST_EP_U), rng.standard_normal(S.WRIST_EP_N)
     cu, cn = rng.random(S.C920_EP_U), rng.standard_normal(S.C920_EP_N)
     U, N = rng.random((n, S.WRIST_U)), rng.standard_normal((n, S.WRIST_N))
     CU, CN = rng.random((n, S.C920_U)), rng.standard_normal((n, S.C920_N))
 
     ws, cs = S.wrist_reset(np, P, sev, eu, en), S.c920_reset(np, P, sev, cu, cn)
+    if run3:
+        ws["blind_on"] = np.float32(1)        # exercise the long blindness
     out_np = []
     for i in range(n):
         (rel, p), ws = S.wrist_step(np, P, ws, traj[0][i], traj[1][i], bool(traj[2][i]), U[i], N[i])
-        c, cs = S.c920_step(np, P, cs, traj[3][i], traj[4][i], CU[i], CN[i])
+        c, cs = S.c920_step(np, P, cs, traj[3][i], traj[4][i], CU[i], CN[i], float(height[i]))
         out_np.append(np.r_[rel, p, c])
 
     wstep = jax.jit(lambda s, a, b, l, u, n_: S.wrist_step(jnp, PJ, s, a, b, l, u, n_))
-    cstep = jax.jit(lambda s, a, b, u, n_: S.c920_step(jnp, PJ, s, a, b, u, n_))
+    cstep = jax.jit(lambda s, a, b, u, n_, h: S.c920_step(jnp, PJ, s, a, b, u, n_, h))
     ws = S.wrist_reset(jnp, PJ, sev, jnp.asarray(eu, jnp.float32), jnp.asarray(en, jnp.float32))
+    if run3:
+        ws["blind_on"] = jnp.float32(1)
     cs = S.c920_reset(jnp, PJ, sev, jnp.asarray(cu, jnp.float32), jnp.asarray(cn, jnp.float32))
     out_j = []
     for i in range(n):
         (rel, p), ws = wstep(ws, traj[0][i], traj[1][i], jnp.asarray(traj[2][i]), jnp.asarray(U[i], jnp.float32),
                              jnp.asarray(N[i], jnp.float32))
-        c, cs = cstep(cs, traj[3][i], traj[4][i], jnp.asarray(CU[i], jnp.float32), jnp.asarray(CN[i], jnp.float32))
+        c, cs = cstep(cs, traj[3][i], traj[4][i], jnp.asarray(CU[i], jnp.float32), jnp.asarray(CN[i], jnp.float32),
+                      jnp.float32(height[i]))
         out_j.append(np.r_[np.asarray(rel), float(p), [float(x) for x in c]])
     np.testing.assert_allclose(np.array(out_np), np.array(out_j), atol=2e-4)
 
@@ -81,3 +92,20 @@ def test_clean_visible_error_is_small_and_moderate_drops_out_more():
         errs[sev], drops[sev] = np.median(e), np.mean(d)
     assert errs[0] < 0.012
     assert drops[1] > drops[0] + 0.05
+
+
+def test_blindness_is_long_and_once_per_episode():
+    if not RUN3.exists():
+        pytest.skip("run experiments.rl_pickup.fit_blind first")
+    P = S.load_params(RUN3)
+    s = S.SensorNP(P)
+    s.reset(np.random.default_rng(1), sev=0, force_blind=True)
+    seat, cam = np.array([0.0, 0.0, 0.0]), np.array([0.0, 0.0, -0.08])
+    in_blind = []
+    for k in range(120):
+        lifted = k >= 10
+        (rel, p), _ = s.step(seat, cam, lifted, np.array([18.0, 0.0]), 0.2)
+        in_blind.append(s.w["blind_left"] > 0 or (k >= 10 and s.w["blind_used"] > 0 and k < 10 + s.w["blind_steps"]))
+    n_blind = sum(in_blind)
+    assert P["blind_steps"][0] <= n_blind <= P["blind_steps"][1] + 1
+    assert s.w["blind_used"] == 1 and s.w["blind_left"] == 0
