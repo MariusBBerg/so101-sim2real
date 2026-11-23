@@ -101,6 +101,11 @@ radius + the ball). Not changed: the unused kinematics calls at reset (small, on
 privileged leaks into the 42 actor inputs" and "no exploitable reward" agree with my reading; agreement is not a test.
 I had already found and fixed one more myself before the audit came back: the validation eval ran with the training
 env's nudges on.
+**Neon's second pass found a bug in my fix for #3 (own bug):** the second trigger call (final state, `alive` =
+terminal) reset the run length to 0 on every non-terminal step, so the trigger could never fire. Fix: an env that
+observes no state keeps its run length (`done_trigger`, now module-level); `tests/test_ppo_rnn.py` checks the
+rollout's exact call pattern: a perfect head fires on the 10th held state, one state short does not, a premature head
+fires as "false", a doubtful state resets the run. 12 / 12 tests pass; the smoke test unchanged.
 
 ## 2026-11-23 — Step 6 PRE-REGISTRATION: SFT → asymmetric recurrent PPO; sensor model and Gate 1
 

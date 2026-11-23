@@ -106,6 +106,17 @@ def masked_mean(x, mask):
     return jnp.sum(jnp.where(mask > 0, x, 0.0)) / jnp.maximum(jnp.sum(mask), 1.0)
 
 
+def done_trigger(d_logit, goal_jaw, done_label, active, run_len, trig_step, trig_false, step_count):
+    """The real runner's handoff rule, one observed state: done prob >= DONE_THRESH with the jaw goal open, DONE_STEPS
+    in a row. `active` = this env observes a state now; an inactive env keeps its run length (it is called twice per
+    step: on the pre-step state while alive, and on the final state only at the terminal step). Fires once; "false"
+    when the privileged done label is not true at the firing state."""
+    ok = (jax.nn.sigmoid(d_logit) >= DONE_THRESH) & (goal_jaw >= JAW_OPEN)
+    run_len = jnp.where(active, jnp.where(ok, run_len + 1, 0), run_len)
+    fire = (run_len >= DONE_STEPS) & (trig_step < 0) & active
+    return run_len, jnp.where(fire, step_count, trig_step), jnp.where(fire, done_label < 0.5, trig_false)
+
+
 def make(env, n_envs, steps, sft_weights, eval_episodes=None, eval_sev=None):
     """Returns jitted (rollout, update_critic, update_ppo, evaluate). sft_weights: the frozen SFT actor (anchor)."""
     W_sft = {k: jnp.asarray(v) for k, v in sft_weights.items()}
@@ -118,13 +129,6 @@ def make(env, n_envs, steps, sft_weights, eval_episodes=None, eval_sev=None):
         W = {**params["pi"]["actor"], **fixed}
         log_std = params["pi"]["log_std"]
 
-        def trigger(d_logit, goal_jaw, done_label, alive, run_len, trig_step, trig_false, step_count):
-            ok = (jax.nn.sigmoid(d_logit) >= DONE_THRESH) & (goal_jaw >= JAW_OPEN)
-            run_len = jnp.where(ok & alive, run_len + 1, 0)
-            fire = (run_len >= DONE_STEPS) & (trig_step < 0) & alive
-            return (run_len, jnp.where(fire, step_count, trig_step),
-                    jnp.where(fire, done_label < 0.5, trig_false))
-
         def body(carry, k):
             states, h, alive, run_len, trig_step, trig_false, outcome, length, nudged = carry
             k_act, k_env = jax.random.split(k)
@@ -136,12 +140,12 @@ def make(env, n_envs, steps, sft_weights, eval_episodes=None, eval_sev=None):
             # A finished env holds its pose (zero goal deltas); its steps are masked out below.
             new, reward, done, info = step(states, jnp.where(alive[:, None], action, 0.0),
                                            jax.random.split(k_env, n_envs))
-            run_len, trig_step, trig_false = trigger(d_logit, states.env.goal_counts[:, 5], states.done_label, alive,
+            run_len, trig_step, trig_false = done_trigger(d_logit, states.env.goal_counts[:, 5], states.done_label, alive,
                                                      run_len, trig_step, trig_false, states.env.step_count)
             terminal = done & alive
             # The env ends on the 10th held step: the actor reads that final state once more (the real runner would).
             _, d_last, _ = actor_step(jnp, W, h, new.obs)
-            run_len, trig_step, trig_false = trigger(d_last, new.env.goal_counts[:, 5], new.done_label, terminal,
+            run_len, trig_step, trig_false = done_trigger(d_last, new.env.goal_counts[:, 5], new.done_label, terminal,
                                                      run_len, trig_step, trig_false, new.env.step_count)
             outcome = jnp.where(terminal, info["outcome"], outcome)
             length = jnp.where(terminal, new.env.step_count, length)
