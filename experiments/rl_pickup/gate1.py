@@ -1,0 +1,147 @@
+"""Step 6 Gate 1 (pre-registered, LAB_NOTES 2026-11-23): the same actor, the same episodes, two input sources.
+
+(a) sensor: simulated wrist.pt / c920.pt outputs (sim/sensor_model.py) at a fixed severity;
+(b) pixels: PickupScene renders -> the frozen wrist.pt (every step) + c920.pt (every C920_EVERY steps), as
+    experiments/pickup/eval_5cb_sim.py; harsh = augment_wrist_e2e + flare / white / black / blur bursts while lifted
+    + augment_c920.
+Episodes: seed 3900's draws (experiments/pickup/teacher_cpu.make_job_data), start at v7_start + jitter
+(sim/pickup_e2e.v7_episodes), native MuJoCo FINE cup. Success = PickupCPU's privileged rule (10 held steps), max 300.
+Rules: clean pair (n=64) (b) >= (a) - 8 points; harsh pair (n=32) (b) >= (a) - 10 points. Moderate (a) descriptive.
+
+Run from the repo root:  .venv/bin/python -m experiments.rl_pickup.gate1
+"""
+
+import time
+import warnings
+from multiprocessing import get_context
+
+import numpy as np
+
+import config
+
+warnings.filterwarnings("ignore", message=".*coplanar face.*")
+warnings.filterwarnings("ignore", message=".*xFormers.*")
+
+ACTOR = config.POLICY_DIR / "rl_pickup" / "sft.npz"
+C920_CKPT = config.POLICY_DIR / "pickup_vision" / "c920.pt"
+WRIST_CKPT = config.POLICY_DIR / "pickup_vision" / "wrist.pt"
+SEED = 3900
+C920_EVERY = 5
+MAX_STEPS = 300
+# (name, source, severity / augmentation, n)
+ARMS = (("clean_a", "sensor", "clean", 64), ("clean_b", "pixels", "clean", 64),
+        ("harsh_a", "sensor", "harsh", 32), ("harsh_b", "pixels", "harsh", 32),
+        ("moderate_a", "sensor", "moderate", 64))
+RULES = (("clean", "clean_a", "clean_b", 8), ("harsh", "harsh_a", "harsh_b", 10))
+WORKERS = 10
+_W = {}
+
+
+def _init(const, actor):
+    warnings.filterwarnings("ignore", message=".*xFormers.*")
+    import torch
+    torch.set_num_threads(1)
+    from experiments.pickup.teacher_cpu import CUP
+    from sim.pickup_cpu import PickupCPU
+    from sim.pickup_rl import ActorInputs, ActorNP
+    from sim.pickup_vision import C920PickupEstimator, WristBallEstimator
+    from sim.sensor_model import SensorNP
+    env = PickupCPU(const, CUP)
+    _W.update(const=const, env=env, inputs=ActorInputs(env.model, const["rest"]), actor=ActorNP(actor),
+              sensor=SensorNP(), c920=None, wrist=None)
+    _W["lazy"] = lambda: _W.update(c920=C920PickupEstimator(C920_CKPT, device="cpu"),
+                                   wrist=WristBallEstimator(WRIST_CKPT, device="cpu"))
+
+
+def run(args):
+    draw, i, source, level, seed = args
+    from sim.pickup_e2e import c920_input
+    from sim.pickup_rl import c920_vec, sensor_truth
+    from sim.sensor_model import SEVERITIES
+    env, const, inputs, actor = _W["env"], _W["const"], _W["inputs"], _W["actor"]
+    rng = np.random.default_rng(seed + i + 50_000)
+    env.reset(draw, seed + i)
+    env.end_on_knock = False
+    actor.reset()
+    if source == "sensor":
+        sensor = _W["sensor"]
+        sensor.reset(np.random.default_rng(seed + i + 60_000), sev=SEVERITIES.index(level))
+    else:
+        import cv2
+        from sim.image_augment import augment_c920, augment_wrist_e2e
+        from sim.pickup_scene import PickupScene
+        from sim.pickup_vision import WRIST_H, WRIST_W
+        from sim.vision_model import HEIGHT as C920_H, WIDTH as C920_W
+        if _W["wrist"] is None:
+            _W["lazy"]()
+        scene = PickupScene(seed=seed + 777 + i, c920_size=(C920_W, C920_H), wrist_size=(320, 240))
+        scene.set_state(env.data.qpos)
+        scene.randomize(rng)
+        burst, burst_left = None, 0
+        c920_out, age = None, 0
+    outcome, steps = "timeout", MAX_STEPS
+    for t in range(MAX_STEPS):
+        if source == "sensor":
+            (rel, p), c = sensor.step(*sensor_truth(env, const))
+            c_in = c920_vec(*c)
+        else:
+            d, cam = scene.data, scene.wrist_cam
+            scene.set_state(env.data.qpos)
+            if t % C920_EVERY == 0:
+                c_rgb, w_rgb = scene.render_pair()
+                if level == "harsh":
+                    c_rgb = augment_c920(c_rgb, rng)
+                c920_out, age = _W["c920"](c_rgb, order="rgb"), 0
+            else:
+                scene.wrist_renderer.update_scene(d, camera=cam, scene_option=scene.wrist_option)
+                w_rgb = scene.wrist_renderer.render()
+                age += 1
+            small = cv2.resize(w_rgb, (WRIST_W, WRIST_H), interpolation=cv2.INTER_AREA)
+            if level == "harsh":
+                if burst_left == 0 and env.data.xpos[env.cup][2] > 0.08 and rng.random() < 0.03:
+                    burst = {"kind": ("flare", "white", "black", "blur")[int(rng.choice(4, p=[0.45, 0.2, 0.2, 0.15]))],
+                             "cx": float(rng.uniform(0.15, 0.85)), "cy": float(rng.uniform(0.05, 0.7))}
+                    burst_left = int(rng.integers(2, 7))
+                cam_up = float(-d.cam_xmat[cam].reshape(3, 3)[2, 2])
+                small = augment_wrist_e2e(small, rng, cam_up=cam_up, burst=burst if burst_left > 0 else None)
+                burst_left = max(0, burst_left - 1)
+            rel, p = _W["wrist"](small, order="rgb")
+            c_in = c920_input(c920_out, age)
+        obs = inputs(rel, p, c_in, env.encoders(), env.data.qvel[:6], env.goal)
+        action, _ = actor.step(obs)
+        if env.step(action) == "success":
+            outcome, steps = "success", t + 1
+            break
+    return {"i": i, "outcome": outcome, "steps": steps}
+
+
+def main(actor=ACTOR, arms=ARMS, seed=SEED):
+    from experiments.pickup.teacher_cpu import make_job_data
+    from sim.pickup_e2e import v7_episodes
+    t0 = time.time()
+    draws, const = make_job_data(seed=seed)
+    episodes = v7_episodes(draws, seed)
+    print(f"Step 6 Gate 1: actor {actor} (seed {seed}, fine cup, v7_start)", flush=True)
+    ok = {}
+    with get_context("spawn").Pool(WORKERS, initializer=_init, initargs=(const, str(actor))) as pool:
+        for name, source, level, n in arms:
+            rows = pool.map(run, [(episodes[i], i, source, level, seed) for i in range(n)])
+            ok[name] = np.array([r["outcome"] == "success" for r in rows])
+            print(f"  {name:10s} ({source}, {level}, n={n}): {ok[name].sum()}/{n} ({ok[name].mean():.0%}), median steps "
+                  f"{np.median([r['steps'] for r in rows if r['outcome'] == 'success'] or [0]):.0f}  "
+                  f"[{time.time() - t0:.0f} s]", flush=True)
+    for label, a, b, margin in RULES:
+        if a in ok and b in ok:
+            n = min(len(ok[a]), len(ok[b]))
+            gap = 100 * (ok[b][:n].mean() - ok[a][:n].mean())
+            both = np.sum(ok[a][:n] & ok[b][:n])
+            only_a, only_b = np.sum(ok[a][:n] & ~ok[b][:n]), np.sum(~ok[a][:n] & ok[b][:n])
+            print(f"{label}: (b) - (a) = {gap:+.1f} points (rule >= -{margin}) -> {'PASS' if gap >= -margin else 'FAIL'}; "
+                  f"paired: both {both}, only sensor {only_a}, only pixels {only_b}"
+                  + ("; model too pessimistic (> +15)" if gap > 15 else ""))
+    print(f"total {time.time() - t0:.0f} s")
+    return ok
+
+
+if __name__ == "__main__":
+    main()

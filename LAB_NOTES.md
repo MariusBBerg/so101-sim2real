@@ -2,6 +2,123 @@
 
 Prediction first, then result. Newest entry at the top.
 
+## 2026-11-23 — Step 6 PRE-REGISTRATION: SFT → asymmetric recurrent PPO; sensor model and Gate 1
+
+Plan: `plans/step6_rl_pickup.md`. Written before any calibration data, SFT data or policy exists. 5c-A (`135cece`) and
+5c-B (`student.pt`) stay frozen.
+
+**Measurements that shaped the sensor model (done before this entry, read-only):**
+- Sim pixels (5c-B round-0 shards, 96 expert episodes, 9,161 clean rendered steps, frozen `wrist.pt`):
+  P(p ≥ 0.5 | ball visible) 0.997, P(p ≥ 0.5 | not visible) 0.084. Error grows with the ball's distance from the
+  seat: median 4.5 / 5.6 / 7.1 / 12.9 / 22.1 mm at 0–3 / 3–6 / 6–10 / 10–15 / 15–22 cm. **The error is strongly
+  autocorrelated**: lag 1 / 5 / 15 ≈ 0.8 / 0.55 / 0.3 per axis — a slow drift, not white noise. `c920.pt` on fresh
+  frames: median 1.1 cm, p90 2.7, 2.3 % > 5 cm, p ≥ 0.5 on 89 % (70 % in the expert's `close` stage: arm occlusion).
+- Real (5c-A traces, policy phase, no ground truth): wrist dropout (p < 0.5) 18 % (`225652`) and 36 % (`232456`) vs
+  0.3 % in sim; 1-step jumps p90 25–27 mm vs 6 mm, > 38 mm on 3.6–3.8 % of steps vs 0 %. Seated ball (successful
+  trials, upright, jaw open): x reads +2.5 … +21 mm (sim: no bias). My first summary (+42 mm in `232456`) was wrong:
+  it mixed in failed trials. Those readings (`trial05_a1` k123–125, `trial05_a2` k109: x 74–82 mm, p up to 0.97) are
+  **confident glare hallucinations** — the frame `trial05_a1_wrist_pol_k122.jpg` shows a ceiling light and no ball.
+- So the real gap (sim pixels → real) is much larger than the gap this step's Gate 1 checks (sensor model → sim
+  pixels). The moderate / harsh severity levels are widened to the real numbers; Gate 1 is one-sided.
+
+**Sensor model structure (fixed now; constants fitted in step 0 by `experiments/rl_pickup/fit_sensor.py`):**
+- Severity per episode: clean 30 % / moderate 40 % / harsh 30 % (user's call: 5c-B r3 did better on harsh than
+  clean when trained mostly on augmented input).
+- Wrist (ball in the cup seat frame, as `wrist.pt`):
+  - visibility: a geometric rule (ball inside the 43.137° frustum with a margin, depth ≤ a fitted maximum),
+    checked against the segmentation label (target ≥ 95 % agreement, else refined before SFT);
+  - visible: `rel = truth + bias_ep + s(d) · a_t`, with `a_t` a unit AR(1) per axis (ρ fitted), `s(d) = s0 + s1·d`
+    per axis fitted, `bias_ep` per-episode Gaussian (fitted); `p` drawn from the fitted visible-frame distribution;
+  - not visible or dropped out: `(rel, p)` drawn from a bank of `wrist.pt`'s outputs on invisible calibration frames,
+    held for a random 1–5 steps (outputs are correlated in time);
+  - dropout: a two-state Markov chain. Clean: fitted on sim pixels. Moderate / harsh: in the lifted phase the dropout
+    share is ~18 % / ~36 % (the two real runs);
+  - spikes: one-frame offsets of 38–80 mm with p kept high. Clean: fitted. Moderate / harsh: 1.9 % of steps
+    (half the real > 38 mm jump rate, since one spike makes two jumps);
+  - seated bias (ball within 3 cm of the seat), moderate / harsh only: per episode x ~ U[−1, +3] cm,
+    y ~ U[−1, +1] cm, z ~ U[−1, +0.5] cm (real successful trials: x +0.25 … +2.1 cm);
+  - bursts (harsh; 2–8 frames, likelier when lifted / looking up): half blackouts (invisible-bank outputs), half
+    **phantoms** (p ~ U[0.6, 1], rel fixed per burst 4–9 cm from the seat, as the real glare hallucination).
+- C920: a fresh output every 3–8 steps (per episode), `age` / `fresh` as 5c-B; per-episode bias + per-frame noise +
+  rare outliers (fitted on sim, bias × 2 for moderate / harsh: real bowl error 2.0 cm vs sim 1.2 cm); occlusion
+  probability rising when the cup is over the ball (fitted from the `close`-stage drop); occluded → p low, xy held.
+- One numpy and one JAX implementation; a parity test with identical random draws.
+
+**Stage 1 (SFT).** ~2,000 privileged `PickupExpert(dagger_labels=True)` episodes, v7_start + jitter, CPU fine cup,
+full randomization, expert modes clean / action noise / nudge as 5c-B round 0; the actor inputs come from the sensor
+model (severity mixture). Loss averaged per episode; stalled tails (cup still, no progress) capped. Seeds: sensor
+calibration 170 000+, SFT data 180 000+, validation **3900** (already used for 5c-B selection: validation only).
+**Held-out 4900** (new, nothing has run on it) for the final paired gate; 2900 is not used in Step 6.
+
+**Gate 0 (cheap checks before Gate 1):** visibility rule ≥ 95 % agreement; numpy vs JAX parity; torch vs numpy GRU
+parity (max abs diff < 1e-4). **MJX-coarse vs CPU-fine parity:** the SFT GRU with the sensor model, seed 3900,
+n = 64 each, success differs by ≤ 10 points, else the GPU env is not trusted for PPO.
+
+**Gate 1 (seed 3900, v7_start + jitter, fine cup; same draws in both arms of a pair):**
+
+| Pair | (a) simulated sensors | (b) rendered pixels → frozen `wrist.pt` + `c920.pt` | Rule |
+| --- | --- | --- | --- |
+| clean, n = 64 | severity clean | clean renders | (b) ≥ (a) − 8 points |
+| harsh, n = 32 | severity harsh | `augment_wrist_e2e` + bursts + `augment_c920` (as `eval_5cb_sim`) | (b) ≥ (a) − 10 points |
+
+Pass both → Stage 2. Fail → tighten the sensor model where the pixel failures point, re-run (that re-run is
+validation, said so). Also reported: (a) with severity moderate (descriptive), and (b) − (a) > +15 as "model too
+pessimistic" (descriptive, not a fail). Noise: one SE ≈ 6 points at n = 64, ≈ 8–9 at n = 32.
+
+| Prediction | Value |
+| --- | --- |
+| SFT success, (a) clean | 40–70 % (5c-B's plain BC r0 was 47 % on 3900 with pixel inputs) |
+| Clean pair gap (b) − (a) | within ±8 points |
+| Harsh pair | (b) ≥ (a): the harsh severity is calibrated to real, harsher than the sim augmentation |
+| MJX-coarse vs CPU-fine | within 10 points |
+
+A stop rule, not a gate: SFT below 30 % on (a) clean → stop and rethink with the user before PPO.
+
+**Real-trace replay (descriptive, as 5c-B's):** the SFT GRU fed the recorded wrist outputs + proprio of the 5c-A
+traces in `20261122_232456`, open loop. Through the phantom frames (`trial05_a1` k123–125) and policy-phase dropout
+runs: the jaw action stays > −0.3 when the ball is seated, |arm actions 2–4| ≤ 0.5. Weak test (another controller's
+states, no C920 log); reported, not a gate.
+
+**Step 0 result — sensor calibration (after the text above was written; no SFT data or policy exists yet).**
+`sensor_calib_data.py`: 160 rendered expert episodes from v7_start (146 successes), 17,227 wrist steps, 3,499 C920
+frames. `fit_sensor.py` → `policies/rl_pickup/sensor_model.npz`, sha256 `7d6872e5…7e148174833815c9c6c401ec7425e8e7b`
+(log: `outputs/rl_pickup/fit_sensor.log`).
+- Visibility rule: **0.984** agreement with the segmentation label (rule ≥ 0.95 ✓), 0.963 with wrist.pt p ≥ 0.5.
+- Clean wrist: per-episode bias sd 3.2 / 2.7 / 2.6 mm, ρ ≈ 0.77–0.82; σ near the seat 2–4 mm, 8–17 mm at 18 cm.
+  The per-episode bias carries the long-lag correlation (measured lag 15 ≈ 0.2 vs AR(1) 0.03).
+- Fit vs targets on the calibration trajectories (policy-stage 1-step jump p90 / dropout share): clean 6.8 mm / 0.017
+  (pixels 6.2 / 0.002); moderate **25.5 / 0.175** (real `225652` 25.1 / 0.176); harsh **27.1 / 0.357** (real
+  `232456` 27.6 / 0.355). Moderate / harsh noise_mult = 4.8.
+- C920: bias sd 0.53 cm, noise 0.43 cm (median 0.86 cm, as the 5c-A gate's 1.0); × 2 bias for moderate / harsh.
+
+Deviations from the structure above, made while fitting (all before any policy exists), each from a check that failed:
+1. **σ(d) interpolated between distance bins**, not linear: the line under-predicted the far error (13 vs 23 mm at
+   15–22 cm). The clean model is still optimistic far out (16 vs 23 mm median at 15–22 cm), where the C920 also helps.
+2. **Dropout frames get p < 0.5** (bank p × 0.5). With the raw bank p, 31 % of dropouts read confident, and the
+   dropout share came out 0.12 instead of 0.176.
+3. **Harsh uses moderate's noise_mult**, and the per-episode bias is no longer scaled by it. Bisection on harsh alone
+   could not go low enough (its bursts already gave a 42 mm p90), and both real runs jump alike; they differ in dropouts.
+4. **C920 low-p share tabulated against the cup–ball distance**, not the pre-registered "arm over the ball" rule: the
+   data has no occlusion near the ball (0.3–2 % low-p within 6 cm). 85 % low-p beyond 20 cm comes from 8 knocked-away
+   balls flung off the zone. At v7_start c920.pt sees the ball (6 / 6 renders, p = 1.0), as the real frame
+   `trial02_v7start_c920.jpg` does. The C920 bias fit is restricted to the zone, with a robust spread (a plain std
+   over all frames gave 2.0 cm).
+
+Known pessimism (a trade-off, not hidden): moderate / harsh match the real 1-step jumps, but those include real ball
+motion, so the seated error (median ~24 mm vs real seated readings ~10–22 mm) and the far error (~76 mm at 15–22 cm,
+no real ground truth) are probably too large. The 30 % clean share and the one-sided Gate 1 are the guards; if SFT
+ignores the wrist input, this is the first suspect.
+Tests: `tests/test_sensor_model.py` (numpy = JAX for all three severities, atol 2e-4), `tests/test_pickup_rl.py`
+(torch = numpy = JAX GRU, 1e-4): 6 / 6 pass. Gate 1 harness (`experiments/rl_pickup/gate1.py`) dry-run with an
+untrained actor: all 5 arms run (0 / 4 each, as expected).
+
+**Stage 2 (pre-registered in outline; reward and settings get their own entry before run 1).** Budget 3 PPO runs on
+Modal A10G (`wynzi2`); the critic warm-up and a short smoke test don't count. Gate 1b = Gate 1 on the PPO checkpoint.
+**Final paired gate** (seed 4900, run once; both 5c-A and the PPO policy from v7_start, same draws, same geometric
+nudge trigger, fine cup, rendered pixels): clean n = 64, harsh n = 64, 4 cm nudge n = 48. Decision rules: clean and
+harsh non-inferior (PPO ≥ 5c-A − 5 points), nudge better (McNemar p < 0.05, paired), CPU < 5 ms. The user's absolute
+targets (clean ≥ 90 %, harsh ≥ 85 %, nudge ≥ 80 %, median steps below 5c-A's on the same draws) are reported against.
+
 ## 2026-11-23 — Step 5c-B PRE-REGISTRATION: end-to-end visuomotor GRU student (BC → DAgger), sim gates
 
 Written before any student training or gate run (round-0 expert data was being collected). 5c-A stays frozen at
