@@ -12,7 +12,10 @@ whose screened helpers are imported unchanged), with the pickup brain swapped fo
      (the 42 inputs, the same code as the sim gates) -> sim/pickup_rl.ActorNP (policies/rl_pickup/ppo_run2.npz) ->
      6 goal deltas, clipped to [-1, 1]. Every commanded goal: clipped to the calibrated range, gripper floor 2180,
      screened with sim/pickup_safety.screen_pose(..., "pickup"); a refused goal is held (a gripper-only move tried).
-     Done = done probability >= done_thresh for done_steps steps in a row with the jaw goal >= 2900.
+     Handoff (LAB_NOTES Step 6, seated-ball rule, OR trigger): the learned trigger (done probability >= done_thresh
+     for done_steps steps in a row with the jaw goal >= 2900) OR the seated-ball rule (sim/pickup_rl.SeatedRule: the
+     encoders say the cup is upright, its seat >= 6 cm up, the jaw goal >= 2900, and wrist.pt saw the ball at the seat,
+     p >= 0.8 and < 3 cm, on >= 5 of the last 10 frames), whichever fires first.
      At most 1 automatic retry: screened retreat back to v7_start, fresh C920 frame, GRU state reset.
   5. Level-cup screened handoff -> v7_start; register 48 restored to 1000 (verified) BEFORE the frozen v7a throw.
   6. Per-stage outcomes (pickup / handoff / throw / end-to-end) typed by you; every attempt's trace saved at once.
@@ -54,7 +57,7 @@ from experiments.throw.vision_throw import bowl_places, screen as screen_bowl, s
 from sim.arm import COUNTS_TO_RAD
 from sim.pickup_e2e import c920_input
 from sim.pickup_model import build_pickup_model
-from sim.pickup_rl import ActorInputs, ActorNP
+from sim.pickup_rl import ActorInputs, ActorNP, SeatedRule
 from sim.pickup_vision import C920PickupEstimator, WristBallEstimator
 from sim.throw_bowl import aim, policy_target_cm
 from sim.throw_env import v7_start
@@ -101,12 +104,16 @@ class Step6Policy:
         return action, done_p, {"wrist_rel_mm": np.asarray(rel) * 1000, "wrist_p": float(p)}
 
 
-def run_actor_attempt(bus, wrist_cap, map1, map2, c920_worker, policy, cup_kin, const, folder, tag, c920_seed=None):
-    """30 Hz closed-loop pickup from the current pose. Returns (done_triggered, attempt_log)."""
+def run_actor_attempt(bus, wrist_cap, map1, map2, c920_worker, policy, cup_kin, const, folder, tag, rule,
+                      c920_seed=None):
+    """30 Hz closed-loop pickup from the current pose. rule: a sim/pickup_rl.SeatedRule. Returns (handoff triggered,
+    attempt_log); attempt_log["trigger"] says which trigger fired first ("learned" / "rule")."""
     pos0, _, _ = read_all_motors(bus)
     goal = np.asarray(pos0, float)
     policy.reset()
+    rule.reset()
     trigger = DoneTrigger(S["done_thresh"], S["done_steps"])
+    fired_by = None
     _, last_seq = c920_worker.poll(-1)
     c920_out, age = (c920_seed, 0) if (c920_seed is not None and c920_seed.get("ball_vis", 0.0) >= 0.5) else (None, 0)
     if c920_out is None:                       # retry: wait for a fresh unoccluded frame at v7_start
@@ -164,11 +171,15 @@ def run_actor_attempt(bus, wrist_cap, map1, map2, c920_worker, policy, cup_kin, 
             elif cup_z > 0.08 and k % 5 == 0 and snaps < 12:
                 cv2.imwrite(str(folder / f"{tag}_wrist_lift_k{k:03d}.jpg"), und)
                 snaps += 1
-        done = trigger.update(done_p, goal[5])
+        learned = trigger.update(done_p, goal[5])
+        by_rule = rule.update(enc, goal[5], np.asarray(info["wrist_rel_mm"]) / 1000, info["wrist_p"])
+        done = learned or by_rule
+        if done:
+            fired_by = "learned" if learned else "rule"
         steps_log.append({
             "k": k, "t": round(time.monotonic() - t_start, 3), "pos": np.round(pos, 1).tolist(),
             "goal": [prop_dict[m] for m in MOTORS], "action": np.round(action, 3).tolist(), "refused": refused,
-            "done_p": round(done_p, 3), "done_run": trigger.run, "c920_age": age,
+            "done_p": round(done_p, 3), "done_run": trigger.run, "rule_hits": int(sum(rule.hist)), "c920_age": age,
             "c920_ball_cm": None if c920_out is None else [round(v, 1) for v in c920_out["ball_cm"]],
             "c920_p": None if c920_out is None else round(float(c920_out["ball_vis"]), 3),
             "wrist_rel_mm": np.round(info["wrist_rel_mm"], 1).tolist(), "wrist_p": round(info["wrist_p"], 3),
@@ -183,7 +194,8 @@ def run_actor_attempt(bus, wrist_cap, map1, map2, c920_worker, policy, cup_kin, 
         if rem > 0:
             time.sleep(rem)
 
-    attempt_log = {"tag": tag, "done_triggered": succeeded, "stop": stop_reason, "steps": len(steps_log),
+    attempt_log = {"tag": tag, "done_triggered": succeeded, "trigger": fired_by, "stop": stop_reason,
+                   "steps": len(steps_log),
                    "end_pose": read_pose(bus), "trace": steps_log}
     with open(folder / f"{tag}.json", "x") as f:
         json.dump(attempt_log, f, indent=1, default=str)
@@ -209,6 +221,7 @@ def main():
     cup_kin = CupHeight(pickup_model)
     policy = Step6Policy(ActorNP(str(S["actor"])), WristBallEstimator(S["wrist_ckpt"], device="cpu"),
                          ActorInputs(pickup_model, const["rest"]))
+    rule = SeatedRule(pickup_model, const["rest"])          # the seated-ball rule, thresholds as pre-registered
     c920_est = C920PickupEstimator(S["c920_ckpt"])
     bowl_est = BowlEstimator(S["throw_head"])
     throw_plan = json.loads(S["throw_plan"].read_text())
@@ -325,18 +338,18 @@ def main():
                 c920_worker.start()
                 try:
                     ok_det, att1 = run_actor_attempt(bus, wrist_cap, map1, map2, c920_worker, policy, cup_kin, const,
-                                                     folder, f"{tag}_a1", c920_seed=c920_seed)
+                                                     folder, f"{tag}_a1", rule, c920_seed=c920_seed)
                     attempts.append(att1)
-                    print(f"  Pickup attempt 1: done_trigger={ok_det}, steps={att1['steps']}")
+                    print(f"  Pickup attempt 1: handoff={ok_det} (by {att1['trigger']}), steps={att1['steps']}")
                     if not ok_det and att1["stop"] is None and S["allow_retry"]:
                         print("  Attempt 1 did not trigger done -> screened retreat to v7_start for 1 retry ...")
                         wps, r_probs = plan_retreat_to_p2(read_pose(bus), start, pickup_model)
                         if not r_probs:
                             execute_level_handoff(bus, wps)
                             ok_det, att2 = run_actor_attempt(bus, wrist_cap, map1, map2, c920_worker, policy, cup_kin,
-                                                             const, folder, f"{tag}_a2")
+                                                             const, folder, f"{tag}_a2", rule)
                             attempts.append(att2)
-                            print(f"  Pickup attempt 2: done_trigger={ok_det}, steps={att2['steps']}")
+                            print(f"  Pickup attempt 2: handoff={ok_det} (by {att2['trigger']}), steps={att2['steps']}")
                         else:
                             print("  Retry retreat screen failed; skipping retry:", r_probs[:2])
                 finally:

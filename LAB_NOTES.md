@@ -73,6 +73,25 @@ and **1 / 27 (3.7 %)** with drops. The pre-registered metric (the privileged sea
 into the seat as false; the rule fires 3–10 steps earlier than the learned trigger, so it is hit hardest by that. The
 learned trigger's 5 / 30 in the drop arm have not been broken down the same way.
 
+**Decision (user, option 1) — POST-HOC, stated as such:** the false-handoff metric for the OR trigger becomes
+**"empty cup at the firing step: ball > 4 cm from the seat"**, chosen *after* check 2 showed that the pre-registered
+metric (the privileged 12 mm seated label) mostly counts a ball still settling in the cup. On that metric the rule's
+empty handoffs are 1 / 64 (1.6 %) clean and 1 / 27 (3.7 %) with drops (both ≤ 5 %); OR's would add the learned
+trigger's (not broken down). Untested assumption: a ball 13–21 mm from the seat settles during the level-cup handoff.
+Because the metric changed after the data, the CPU numbers are not a validation of OR; **the real test is.**
+
+**Wired in** (`real_step6_pick_and_throw.py`, `ppo_run2.npz` unchanged): handoff = the learned trigger OR
+`SeatedRule` (thresholds as pre-registered), whichever fires first; the attempt log records which (`"trigger"`) and the
+rule's hit count per step. Note: at v7_start the cup tilt is 20.07°, so the rule cannot fire at the start pose.
+Tests (`tests/test_real_step6.py` + related, 30 / 30): the rule fires on the 5th confirmed frame and once; never with
+the wrist unsure (p 0.6), the ball off the seat, the jaw goal closed or at v7_start; a mock attempt hands off by the
+rule after 5 steps; the earlier dry-run and parity tests unchanged.
+
+**Real test (pre-registered above, unchanged):** 10 trials against the unchanged beige wall, both sides of the arm.
+False handoff on the arm = the handoff fired but the user scores the pickup as failed (no ball in the cup): the same
+empty-cup meaning. GO for keeping the OR trigger: end-to-end ≥ 7 / 10 and ≤ 1 false handoff. Also reported: which
+trigger fired in each pickup.
+
 ## 2026-11-23 — Step 6 run 3: long lift-phase blindness — sensor model change and its check on run 2
 
 **Sensor model change** (`sim/sensor_model.py` "blind", `experiments/rl_pickup/fit_blind.py` →

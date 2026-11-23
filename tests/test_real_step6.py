@@ -11,7 +11,7 @@ from experiments.pickup.perception_data import build_const
 from sim.arm import COUNTS_TO_RAD
 from sim.pickup_e2e import V7_START, c920_input
 from sim.pickup_model import build_pickup_model
-from sim.pickup_rl import ActorInputs, ActorNP, c920_vec
+from sim.pickup_rl import ActorInputs, ActorNP, SeatedRule, c920_vec
 from sim.pickup_safety import screen_pose
 from sim.pickup_vision import WristBallEstimator
 from sim.throw_model import counts_to_angles
@@ -151,8 +151,9 @@ def test_dry_run_attempt_with_the_real_actor(tmp_path, const, policy, monkeypatc
     identity = np.indices((480, 640))
     map1, map2 = identity[1].astype(np.float32), identity[0].astype(np.float32)
     seed = {"ball_cm": (16.0, -2.0), "ball_vis": 0.99}
+    rule = SeatedRule(model, const["rest"])
     ok, log = R.run_actor_attempt(bus, _MockCap(), map1, map2, _MockC920Worker(), rec, R.CupHeight(model), const,
-                                  tmp_path, "trial01_a1", c920_seed=seed)
+                                  tmp_path, "trial01_a1", rule, c920_seed=seed)
     assert len(bus.writes) == 6 * log["steps"]
     for k in range(log["steps"]):
         pose = {m: v for m, v in bus.writes[6 * k:6 * k + 6]}
@@ -163,7 +164,62 @@ def test_dry_run_attempt_with_the_real_actor(tmp_path, const, policy, monkeypatc
     assert all(np.isfinite(t["done_p"]) and len(t["wrist_rel_mm"]) == 3 for t in saved["trace"])
     with pytest.raises(FileExistsError):       # never overwrite a log
         R.run_actor_attempt(bus, _MockCap(), map1, map2, _MockC920Worker(), rec, R.CupHeight(model), const,
-                            tmp_path, "trial01_a1", c920_seed=seed)
+                            tmp_path, "trial01_a1", rule, c920_seed=seed)
     ages = [int(round(c[4] * 30)) for c in rec.c920_inputs[:12]]
     assert ages[:6] == [0, 1, 2, 3, 4, 0]      # the seed at k = 0, then a new C920 output every 5 steps
-    assert ok == any(t["done_run"] >= 10 for t in log["trace"])
+    assert ok == (log["trigger"] is not None)
+    if log["trigger"] == "learned":
+        assert any(t["done_run"] >= 10 for t in log["trace"])
+
+
+def _upright_pose(rule):
+    """A pose near v7_start with the cup upright enough for the rule (v7_start itself is at 20.07 deg)."""
+    for wrist in range(2800, 2600, -10):
+        pose = np.array([V7_START[0], V7_START[1], V7_START[2], wrist, V7_START[4], 3200.0])
+        enc = counts_to_angles({m + 1: float(pose[m]) for m in range(6)}, calibrated=True)
+        if rule.pose(enc, pose[5])[0] and not screen_pose({m + 1: int(pose[m]) for m in range(6)}, "pickup")[0]:
+            return pose, enc
+    pytest.skip("no upright pose found near v7_start")
+
+
+def test_seated_rule_needs_five_of_ten_confirmed_frames(const):
+    rule = SeatedRule(build_pickup_model(), const["rest"])
+    pose, enc = _upright_pose(rule)
+    v7 = counts_to_angles({m + 1: float(V7_START[m]) for m in range(6)}, calibrated=True)
+    seated, far = np.array([0.010, 0.0, 0.003]), np.array([0.08, 0.0, 0.0])
+    assert not any(rule.update(enc, 3200, seated, 0.95) for _ in range(4))
+    assert rule.update(enc, 3200, seated, 0.95)                  # the 5th confirmed frame
+    assert not rule.update(enc, 3200, seated, 0.95)              # fires once
+    rule.reset()
+    assert not any(rule.update(enc, 3200, seated, 0.6) for _ in range(20))     # wrist unsure: never
+    rule.reset()
+    assert not any(rule.update(enc, 3200, far, 0.99) for _ in range(20))       # ball not at the seat: never
+    rule.reset()
+    assert not any(rule.update(enc, 2700, seated, 0.99) for _ in range(20))    # jaw goal closed: never
+    rule.reset()
+    assert not any(rule.update(v7, 3200, seated, 0.99) for _ in range(20))     # v7_start: tilt 20.07 deg > 20
+
+
+class _SeatedStub:
+    """Holds the pose (zero actions), done never confident, wrist.pt reports the ball at the seat."""
+
+    def reset(self):
+        pass
+
+    def step(self, wrist_rgb_small, c920_in, enc, qvel, goal):
+        return np.zeros(6), 0.05, {"wrist_rel_mm": np.array([10.0, 0.0, 3.0]), "wrist_p": 0.95}
+
+
+def test_attempt_hands_off_by_the_rule(tmp_path, const, monkeypatch):
+    model = build_pickup_model()
+    rule = SeatedRule(model, const["rest"])
+    pose, _ = _upright_pose(rule)
+    bus = _MockBus(pose)
+    monkeypatch.setattr(R, "S", {**S, "max_pickup_steps": 60})
+    monkeypatch.setattr(R.time, "sleep", lambda s: None)
+    identity = np.indices((480, 640))
+    map1, map2 = identity[1].astype(np.float32), identity[0].astype(np.float32)
+    ok, log = R.run_actor_attempt(bus, _MockCap(fail_every=1000), map1, map2, _MockC920Worker(), _SeatedStub(),
+                                  R.CupHeight(model), const, tmp_path, "trial01_a1", rule)
+    assert ok and log["trigger"] == "rule" and log["steps"] == 5
+    assert json.loads((tmp_path / "trial01_a1.json").read_text())["trigger"] == "rule"
