@@ -167,6 +167,50 @@ ball). CPU fine cup, seed 3900, clean, n = 48: **pixels 4 / 48 (8 %), sensors 5 
 (81 %, P2, seed 2900) in its gate. The final gate's "nudge better than 5c-A" rule would fail, so the one-shot seed
 4900 is **not** run yet. Nudge recovery is run 2's target (to be pre-registered).
 
+**Why nudges fail (trace, `outputs/rl_pickup/nudge_trace_run1.log`, CPU, 16 nudged episodes, sensors clean):** the
+policy does not react to the shove. During the descent the wrist sees the ball (p ≈ 1.0) 3–7 cm sideways, but the cup
+comes down to scoop height (~3 cm) at the old spot anyway; the misaligned scoop strikes the ball (13 / 16: it rolls
+13 cm – 3 m away; the sim ball has very low rolling friction and the table no edge), then the arm lifts and curls as if
+carrying it (cup 15–30 cm up, wrist p ≈ 0). 2 / 16 recovered (one re-centred to 0.1 cm before scooping, one
+re-approached from above). Learned: a largely open-loop "approach, then scoop" that uses vision to start the scoop but
+does not correct during it. Why run 1 did not fix it: half its nudges were timed (step 15–150), mostly before the
+approach, where recovery is trivial (the C920 reports the new spot), so its 27 % nudged training success is inflated;
+the hard case (geometric, right before the scoop) was ~25 % of the nudged episodes and was never validated.
+
+## Run 2 PRE-REGISTRATION (written before launch; settings `config.RL_PICKUP_RUNS[2]`, agreed with the user)
+
+- **Start from run 1's final state** (iteration 200: actor, critic, both Adam states, critic normalization); no
+  warm-up; KL anchor off (run 1's had decayed to 0). Fresh LR schedule 1e-4 → 2e-5 over 200 iterations (user: run 1
+  ended at 2e-5). Std continues (~0.095).
+- **Nudges, mostly the hard kind:** 70 % of episodes nudged (run 1: 50 %), 80 % of those geometric (run 1: 50 %);
+  geometric trigger height per episode 3–10 cm (user: covers the eval's 7 cm without fitting one height); **shove
+  distance ramped** from 1.5–4 cm to 3–6 cm over the first 45 iterations (user: dense re-centering signal first).
+  Clearance changed to 3D: the moved ball ≥ 4.5 cm from the seat point, ≥ 3 cm from the jaw tip (run 1's 5 cm
+  horizontal rule rejected small shoves even with the cup high above).
+- **MJX validation now in quarters** (seed 3900 × 16 noise replicas): {clean, moderate} × {no nudge, geometric nudge
+  4 cm when the seat comes within 7 cm above}. Logged as `val_success_no_nudge` (comparable to run 1's validation)
+  and `val_success_nudge_planned`.
+- **Checkpoint selection:** among evaluations with `val_success_no_nudge` ≥ 0.90, the highest mean of
+  `val_success_no_nudge` and `val_success_nudge_planned` (ties → later). Seed 3900 stays validation.
+- **Abort** (counts as the run): `val_success_no_nudge` < 0.80 at two evaluations in a row, or `logp_replay_error`
+  > 0.01.
+- **After the run, on the CPU (seed 3900, validation):** Gate 1b again (same rules), now with the done-trigger
+  statistics of the real runner's rule (30 steps run on after a success, `gate1.py`; user), plus the nudge check
+  (pixels and sensors, clean, n = 48 each). Only if nudge recovery there is clearly up, the final paired gate on
+  seed 4900.
+
+| Prediction | Value |
+| --- | --- |
+| MJX `val_success_no_nudge` at the selected checkpoint | ≥ 90 % (run 1 ended at 92–93 %) |
+| MJX `val_success_nudge_planned` | from ~10 % to ≥ 40 % (central 50 %) |
+| CPU nudge check, pixels, n = 48 | 4 / 48 (8 %) → ≥ 40 % (central 45 %) |
+| CPU clean pixels (Gate 1b) | ≥ 95 % |
+| CPU trigger fired in successes (30 steps after) | ≥ 90 % (an n = 8 check of run 1: 8 / 8, all seated) |
+
+Not addressed by run 2: if the failure is structural (the GRU not representing "the ball moved" fast enough), more
+targeted training will not fix it; then run 3 would need a structural change (e.g. an alignment term before the
+scoop). Run 2 tells which.
+
 ## 2026-11-23 — Step 6 PRE-REGISTRATION: SFT → asymmetric recurrent PPO; sensor model and Gate 1
 
 Plan: `plans/step6_rl_pickup.md`. Written before any calibration data, SFT data or policy exists. 5c-A (`135cece`) and

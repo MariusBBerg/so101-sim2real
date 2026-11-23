@@ -117,12 +117,28 @@ def done_trigger(d_logit, goal_jaw, done_label, active, run_len, trig_step, trig
     return run_len, jnp.where(fire, step_count, trig_step), jnp.where(fire, done_label < 0.5, trig_false)
 
 
-def make(env, n_envs, steps, sft_weights, eval_episodes=None, eval_sev=None):
-    """Returns jitted (rollout, update_critic, update_ppo, evaluate). sft_weights: the frozen SFT actor (anchor)."""
+EVAL_NUDGE_ABOVE_M, EVAL_NUDGE_M = 0.07, 0.04     # the MJX validation nudge: eval_5cb_sim's trigger height and shove
+
+
+def nudge_cfg_at(i, default):
+    """The nudge settings (sim/pickup_rl_mjx nudge_cfg) for iteration i of this run: T["nudge_cfg"] ramped from
+    T["nudge_cfg_start"] over T["nudge_ramp_iterations"]; the env's default when the run sets none."""
+    if "nudge_cfg" not in T:
+        return default
+    end = jnp.asarray(T["nudge_cfg"], jnp.float32)
+    start = jnp.asarray(T.get("nudge_cfg_start", T["nudge_cfg"]), jnp.float32)
+    frac = min(i / max(T.get("nudge_ramp_iterations", 1), 1), 1.0)
+    return start + (end - start) * frac
+
+
+def make(env, n_envs, steps, sft_weights, eval_episodes=None, eval_sev=None, eval_nudge=None):
+    """Returns jitted (rollout, update_critic, update_ppo, evaluate). sft_weights: the frozen SFT actor (anchor).
+    eval_nudge: optional bool (n_envs,): those validation episodes get the geometric eval nudge."""
     W_sft = {k: jnp.asarray(v) for k, v in sft_weights.items()}
     sft_log_std = float(T["log_std_init"])
-    reset = jax.vmap(env.reset)
-    reset_eval = jax.vmap(env.reset_from)
+    reset = jax.vmap(env.reset, in_axes=(0, None, None))
+    reset_eval = jax.vmap(env.reset_from, in_axes=(0, 0, 0, None))
+    no_nudge = jnp.zeros_like(env.nudge_cfg)
     step = jax.vmap(env.step)
 
     def run(params, fixed, norm, states, key, deterministic):
@@ -175,9 +191,9 @@ def make(env, n_envs, steps, sft_weights, eval_episodes=None, eval_sev=None):
         return mean, d_logit
 
     @jax.jit
-    def rollout(params, fixed, norm, key):
+    def rollout(params, fixed, norm, key, nudge_cfg):
         k_reset, k_run = jax.random.split(key)
-        states = reset(jax.random.split(k_reset, n_envs))
+        states = reset(jax.random.split(k_reset, n_envs), None, nudge_cfg)
         traj, stats = run(params, fixed, norm, states, k_run, False)
         traj["sft_mean"], _ = scan_actor(W_sft, traj["obs"])
         adv, ret = gae(traj["reward"], traj["value"], traj["terminal"])
@@ -295,12 +311,15 @@ def make(env, n_envs, steps, sft_weights, eval_episodes=None, eval_sev=None):
 
     @jax.jit
     def evaluate(params, fixed, norm, key):
-        """Deterministic, no nudges: eval_episodes (a batched Episode of n_envs draws) at the severities eval_sev."""
+        """Deterministic: eval_episodes (a batched Episode of n_envs draws) at the severities eval_sev; no nudges,
+        except the eval_nudge episodes (geometric: the seat within 7 cm above the resting ball, a 4 cm shove)."""
         k_reset, k_run = jax.random.split(key)
-        states = reset_eval(eval_episodes, jax.random.split(k_reset, n_envs), eval_sev)
-        states = states._replace(nudge_mode=jnp.zeros_like(states.nudge_mode))     # validation: no nudges
+        states = reset_eval(eval_episodes, jax.random.split(k_reset, n_envs), eval_sev, no_nudge)
+        planned = jnp.zeros(n_envs, bool) if eval_nudge is None else eval_nudge
+        states = states._replace(nudge_mode=jnp.where(planned, 1, 0).astype(jnp.int32),
+                                 nudge_above=jnp.full(n_envs, EVAL_NUDGE_ABOVE_M), nudge_dist=jnp.full(n_envs, EVAL_NUDGE_M))
         _, stats = run(params, fixed, norm, states, k_run, True)
-        return stats
+        return {**stats, "planned_nudge": planned}
 
     return rollout, update_critic, update_ppo, evaluate
 
@@ -323,15 +342,22 @@ def summarize(stats, prefix=""):
     if s["nudged"].any():
         out[f"{prefix}success_nudged"] = ok[s["nudged"]].mean()
         out[f"{prefix}success_unnudged"] = ok[~s["nudged"]].mean()
+    if "planned_nudge" in s and s["planned_nudge"].any():      # validation groups by plan (a planned nudge may not fire)
+        out[f"{prefix}success_no_nudge"] = ok[~s["planned_nudge"]].mean()
+        out[f"{prefix}success_nudge_planned"] = ok[s["planned_nudge"]].mean()
     return {k: float(v) for k, v in out.items()}
 
 
 def train(env, sft_weights, seed=0, iterations=None, n_envs=None, steps=None, eval_episodes=None, eval_sev=None,
-          log=print, checkpoint=None, resume=None):
-    """Critic warm-up, then PPO. checkpoint(blob, iteration, history) every checkpoint_every iterations."""
+          eval_nudge=None, log=print, checkpoint=None, resume=None, init=None):
+    """Critic warm-up, then PPO. checkpoint(blob, iteration, history) every checkpoint_every iterations.
+    resume: this run's own checkpoint (continue). init: another run's checkpoint to start from (run 2: actor, critic,
+    optimizers and normalization taken over; no warm-up; this run's iteration count, LR schedule and nudge ramp start
+    at 0)."""
     n_envs, steps = n_envs or T["envs"], steps or T["episode_steps"]
     iterations = iterations or T["iterations"]
-    rollout, update_critic, update_ppo, evaluate = make(env, n_envs, steps, sft_weights, eval_episodes, eval_sev)
+    rollout, update_critic, update_ppo, evaluate = make(env, n_envs, steps, sft_weights, eval_episodes, eval_sev,
+                                                        eval_nudge)
     key = jax.random.PRNGKey(seed)
     key, k_init = jax.random.split(key)
     params, fixed = init_params(k_init, sft_weights)
@@ -339,6 +365,13 @@ def train(env, sft_weights, seed=0, iterations=None, n_envs=None, steps=None, ev
     t0 = time.time()
     history, phase, first, warm = [], "warmup", 0, 0
     norm = None
+    if resume is None and init is not None:
+        saved = pickle.loads(init)
+        params = jax.tree.map(jnp.asarray, saved["params"])
+        norm = jax.tree.map(jnp.asarray, saved["norm"])
+        opt = jax.tree.map(jnp.asarray, saved["opt"])
+        phase = "ppo"
+        log(f"initialized from a checkpoint at its iteration {saved['iteration']} ({saved['phase']})")
     if resume is not None:
         saved = pickle.loads(resume)
         params = jax.tree.map(jnp.asarray, saved["params"])
@@ -353,11 +386,13 @@ def train(env, sft_weights, seed=0, iterations=None, n_envs=None, steps=None, ev
         if norm is None:
             # The critic's input normalization: the first rollout's statistics, then fixed. A placeholder of the same
             # shape for this first rollout, so rollout compiles once.
-            traj, _ = rollout(params, fixed, {"mean": jnp.zeros(PRIV_DIM), "std": jnp.ones(PRIV_DIM)}, k_roll)
+            traj, _ = rollout(params, fixed, {"mean": jnp.zeros(PRIV_DIM), "std": jnp.ones(PRIV_DIM)}, k_roll,
+                              nudge_cfg_at(i, env.nudge_cfg))
             pr = np.asarray(traj["priv"]).reshape(-1, traj["priv"].shape[-1])
             alive = np.asarray(traj["alive"]).reshape(-1) > 0
             norm = {"mean": jnp.asarray(pr[alive].mean(0)), "std": jnp.asarray(np.maximum(pr[alive].std(0), 1e-2))}
-        traj, stats = rollout(params, fixed, norm, k_roll)
+        cfg = nudge_cfg_at(i, env.nudge_cfg)
+        traj, stats = rollout(params, fixed, norm, k_roll, cfg)
         ran = phase                    # the update this iteration runs (the phase may switch after it)
         if phase == "warmup":
             params, opt, losses = update_critic(params, opt, norm, traj, k_upd, T["critic_lr"])
@@ -373,7 +408,7 @@ def train(env, sft_weights, seed=0, iterations=None, n_envs=None, steps=None, ev
             kl = T["kl_coef"][0] + (T["kl_coef"][1] - T["kl_coef"][0]) * min(j / T["kl_decay_iterations"], 1.0)
             params, opt, losses = update_ppo(params, opt, fixed, norm, traj, k_upd, lr, kl)
         metrics = {**summarize(stats), **{k: float(v) for k, v in jax.device_get(losses).items()},
-                   "phase": ran, "iteration": i + 1, "steps": (i + 1) * n_envs * steps,
+                   "phase": ran, "iteration": i + 1, "nudge_dist_hi": float(cfg[5]), "steps": (i + 1) * n_envs * steps,
                    "std": float(np.exp(np.asarray(params["pi"]["log_std"])).mean()),
                    "refused_share": float(np.asarray(traj["refused"]).sum() / max(np.asarray(traj["alive"]).sum(), 1)),
                    "wall_s": round(time.time() - t0, 1)}

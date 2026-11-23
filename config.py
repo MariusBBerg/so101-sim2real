@@ -670,3 +670,16 @@ RL_PICKUP_PPO = {
     "eval_every": 10,                            # seed 3900 draws x 16 noise replicas, clean / moderate halves
     "checkpoint_every": 10,
 }
+# Per-run overrides of RL_PICKUP_PPO (experiments/rl_pickup/modal_ppo.py train <seed> <run name> <settings key>).
+# nudge_cfg = (share nudged, geometric share, trigger height lo, hi (m), shove lo, hi (m)); see sim/pickup_rl_mjx.py.
+RL_PICKUP_RUNS = {
+    1: {},
+    # Run 2 (LAB_NOTES Step 6 run 2): from run 1's final state, target nudge recovery (run 1: 8-10 % on the CPU).
+    2: {"init_run": "rl_pickup_run1", "iterations": 200,
+        "lr": (1e-4, 2e-5),                       # a fresh schedule (user): run 1 ended at 2e-5
+        "kl_coef": (0.0, 0.0),                    # no SFT anchor: run 1's policy is the start
+        "nudge_cfg_start": (0.7, 0.8, 0.03, 0.10, 0.015, 0.04),   # small shoves first: dense re-centering signal (user)
+        "nudge_cfg": (0.7, 0.8, 0.03, 0.10, 0.03, 0.06),          # ... ramped to 3-6 cm
+        "nudge_ramp_iterations": 45,
+        "eval_nudge": True},                      # validation quarters: {clean, moderate} x {none, geometric 4 cm}
+}

@@ -10,8 +10,9 @@ success rules unchanged. What changes for Step 6:
 - Critic inputs (privileged, sim only): the actor inputs + the true ball, its velocity, the ball in the cup frame, the
   hidden sag, frictions, torque scale, in-cup / near / tilt / height, the held and step counters, the sensor
   severity and its hidden state (dropout, burst, phantom, C920 age), the nudge flag, the done label.
-- Nudges (NUDGE_P of the episodes): the resting ball is moved 3-6 cm in a random direction, either when the cup's seat
-  first comes 3-8 cm above it (geometric, as the eval's nudge) or at a random step. The progress potential is reset to
+- Nudges (a share of the episodes, `nudge_cfg`): the resting ball is moved a per-episode distance in a random
+  direction, either when the cup's seat first comes within a per-episode height above it (geometric, as the eval's
+  nudge) or at a random step. Run 1: 50 % nudged, half geometric, 3-8 cm above, 3-6 cm. The progress potential is reset to
   the moved ball on that step, so the teleport pays nothing; the knock-away reference moves with it.
 - No knock-away ending: a pushed ball can be chased and re-scooped. The episode ends as a failure ("lost") only when
   the ball leaves the reachable area (beyond LOST_X_CM from the base edge, |angle| > LOST_ANGLE_DEG) or the table.
@@ -40,8 +41,9 @@ NUDGE_M = (0.03, 0.06)
 NUDGE_ABOVE_M = (0.03, 0.08)                         # geometric trigger: the seat this far above the ball ...
 NUDGE_LATERAL_M = 0.05                               # ... and within this sideways
 NUDGE_STEP = (15, 150)                               # timed trigger
-NUDGE_CLEAR_M = 0.05                                 # the moved ball at least this far (horizontal) from seat and jaw tip
-                                                     # (cup outer radius ~2.5 cm + ball 2 cm; Neon's audit, was 3.5 cm)
+NUDGE_CLEAR_SEAT_M = 0.045                           # the moved ball's centre at least this far (3D) from the seat point
+NUDGE_CLEAR_TIP_M = 0.03                             # ... and from the moving-jaw tip (run 2; run 1: 5 cm horizontal from
+                                                     # both, which rejected small shoves even with the cup high above)
 LOST_X_CM = 40.0
 LOST_ANGLE_DEG = 70.0
 OUTCOMES = ("", "success", "lost", "timeout")
@@ -62,6 +64,7 @@ class RLState(NamedTuple):
     nudge_mode: jax.Array        # () int: 0 none, 1 geometric, 2 timed
     nudge_step: jax.Array        # () int (timed)
     nudge_above: jax.Array       # () m (geometric)
+    nudge_dist: jax.Array        # () m
     nudged: jax.Array            # () bool
     obs: jax.Array               # (42,) the actor inputs of the current state
     priv: jax.Array              # (72,)
@@ -77,6 +80,9 @@ class PickupRLMJX:
         self.steps = steps
         self.lost_ends = lost_ends
         self.nudge_p = nudge_p
+        # (p, geometric share, trigger height lo, hi, distance lo, hi): run 1's settings by default. reset() takes an
+        # override, so a trainer can ramp it without recompiling (run 2).
+        self.nudge_cfg = jnp.asarray([nudge_p, NUDGE_GEOMETRIC_SHARE, *NUDGE_ABOVE_M, *NUDGE_M], jnp.float32)
         P = sensor_params if sensor_params is not None else S.load_params()
         self.P = {k: jnp.asarray(v) for k, v in P.items()}
         b = self.base
@@ -96,12 +102,13 @@ class PickupRLMJX:
         return e._replace(start=start, target=start, kind=jnp.array(0, jnp.int32), lift_offset=lift,
                           ball_bias=jax.random.normal(k_bias, (2,)) * E.BALL_BIAS_M)
 
-    def reset(self, key, sev=None):
+    def reset(self, key, sev=None, nudge_cfg=None):
         k_ep, k_rest = jax.random.split(key)
-        return self.reset_from(self.sample_episode(k_ep), k_rest, sev)
+        return self.reset_from(self.sample_episode(k_ep), k_rest, sev, nudge_cfg)
 
-    def reset_from(self, episode, key, sev=None):
-        """sev: None = drawn from SEVERITY_P, else a fixed index (evaluation)."""
+    def reset_from(self, episode, key, sev=None, nudge_cfg=None):
+        """sev: None = drawn from SEVERITY_P, else a fixed index (evaluation). nudge_cfg: see __init__."""
+        cfg = self.nudge_cfg if nudge_cfg is None else nudge_cfg
         b = self.base
         k = jax.random.split(key, 10)
         env_state, _ = b.reset_from(episode, k[0])
@@ -112,11 +119,11 @@ class PickupRLMJX:
                               jax.random.normal(k[3], (S.WRIST_EP_N,)))
         c920 = S.c920_reset(jnp, self.P, sev, jax.random.uniform(k[4], (S.C920_EP_U,)),
                             jax.random.normal(k[5], (S.C920_EP_N,)))
-        u = jax.random.uniform(k[6], (4,))
-        mode = jnp.where(u[0] < self.nudge_p, jnp.where(u[1] < NUDGE_GEOMETRIC_SHARE, 1, 2), 0).astype(jnp.int32)
+        u = jax.random.uniform(k[6], (5,))
+        mode = jnp.where(u[0] < cfg[0], jnp.where(u[1] < cfg[1], 1, 2), 0).astype(jnp.int32)
         state = RLState(env=env_state, sensors=Sensors(wrist, c920), sev=sev, nudge_mode=mode,
                         nudge_step=jnp.floor(NUDGE_STEP[0] + u[2] * (NUDGE_STEP[1] - NUDGE_STEP[0])).astype(jnp.int32),
-                        nudge_above=NUDGE_ABOVE_M[0] + u[3] * (NUDGE_ABOVE_M[1] - NUDGE_ABOVE_M[0]),
+                        nudge_above=cfg[2] + u[3] * (cfg[3] - cfg[2]), nudge_dist=cfg[4] + u[4] * (cfg[5] - cfg[4]),
                         nudged=jnp.array(False), obs=jnp.zeros(OBS_DIM, jnp.float32),
                         priv=jnp.zeros(PRIV_DIM, jnp.float32), done_label=jnp.array(0.0))
         return self.observe(state, k[7])
@@ -191,12 +198,13 @@ class PickupRLMJX:
                      & (jnp.linalg.norm(seat[:2] - ball[:2]) < NUDGE_LATERAL_M))
         timed = s.step_count >= state.nudge_step
         trigger = jnp.where(state.nudge_mode == 1, geometric, jnp.where(state.nudge_mode == 2, timed, False))
-        k1, k2 = jax.random.split(key)
+        k1 = key
         ang = jax.random.uniform(k1, (), minval=-jnp.pi, maxval=jnp.pi)
-        dist = jax.random.uniform(k2, (), minval=NUDGE_M[0], maxval=NUDGE_M[1])
+        dist = state.nudge_dist
         new_xy = ball[:2] + dist * jnp.stack([jnp.cos(ang), jnp.sin(ang)])
         tip = d.geom_xpos[b.tip_geom]
-        clear = ((jnp.linalg.norm(new_xy - seat[:2]) > NUDGE_CLEAR_M) & (jnp.linalg.norm(new_xy - tip[:2]) > NUDGE_CLEAR_M))
+        moved3 = jnp.concatenate([new_xy, ball[2:3]])
+        clear = ((jnp.linalg.norm(moved3 - seat) > NUDGE_CLEAR_SEAT_M) & (jnp.linalg.norm(moved3 - tip) > NUDGE_CLEAR_TIP_M))
         now = trigger & on_table & clear & ~state.nudged
         qpos = d.qpos.at[b.ball_q:b.ball_q + 2].set(jnp.where(now, new_xy, d.qpos[b.ball_q:b.ball_q + 2]))
         qvel = d.qvel.at[b.ball_v:b.ball_v + 6].set(jnp.where(now, 0.0, d.qvel[b.ball_v:b.ball_v + 6]))

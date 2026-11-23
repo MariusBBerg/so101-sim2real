@@ -5,7 +5,8 @@ Mac sleeps):
     MODAL_PROFILE=wynzi2 MODAL_IMAGE_BUILDER_VERSION=2025.06 modal deploy experiments/rl_pickup/modal_ppo.py
     MP=/opt/homebrew/opt/python@3.11/bin/python3.11       # the Modal CLI's Python (has modal; .venv does not)
     MODAL_PROFILE=wynzi2 $MP -m experiments.rl_pickup.modal_ppo bench 3    # 3 iterations: compile, steps/s, buffers
-    MODAL_PROFILE=wynzi2 $MP -m experiments.rl_pickup.modal_ppo train 0    # spawn run (seed 0), detached
+    MODAL_PROFILE=wynzi2 $MP -m experiments.rl_pickup.modal_ppo train 0 <run name> <settings key>   # detached;
+        settings key = config.RL_PICKUP_RUNS (1 = base; 2 = run 2: starts from run 1's checkpoint on the volume)
     MODAL_PROFILE=wynzi2 $MP -m experiments.rl_pickup.modal_ppo fetch <run>
 A preempted container restarts the function; train_remote resumes from the run's last checkpoint on the volume.
 Budget (user, 2026-11-23): 3 PPO runs, then re-decide. bench does not count as a run.
@@ -53,8 +54,9 @@ def _setup():
     sys.path.insert(0, REMOTE)
 
 
-def _build(n_envs):
-    """(env, sft weights, eval episodes (seed 3900's 64 draws x n_envs / 64), eval severities: clean / moderate halves)."""
+def _build(n_envs, nudge_quarters=False):
+    """(env, sft weights, eval episodes (seed 3900's 64 draws x n_envs / 64), eval severities, eval nudge flags).
+    Without nudge_quarters: clean / moderate halves, no nudges (run 1). With: {clean, moderate} x {none, nudge}."""
     import jax.numpy as jnp
     import numpy as np
     import config
@@ -65,8 +67,13 @@ def _build(n_envs):
                       naccdmax=config.PICKUP_WARP_CCD_PER_ENV * n_envs)
     draws = list(np.load(config.ROOT / "outputs" / "rl_pickup" / "val3900_draws.npz", allow_pickle=True)["draws"])
     tiled = [draws[i % len(draws)] for i in range(n_envs)]
-    sev = jnp.asarray([0 if i < n_envs // 2 else 1 for i in range(n_envs)], jnp.int32)
-    return env, load_actor(config.POLICY_DIR / "rl_pickup" / "sft.npz"), episodes_from_draws(tiled), sev
+    if nudge_quarters:
+        sev = jnp.asarray([0 if i % 4 < 2 else 1 for i in range(n_envs)], jnp.int32)
+        nudge = jnp.asarray([i % 2 == 1 for i in range(n_envs)])
+    else:
+        sev = jnp.asarray([0 if i < n_envs // 2 else 1 for i in range(n_envs)], jnp.int32)
+        nudge = None
+    return env, load_actor(config.POLICY_DIR / "rl_pickup" / "sft.npz"), episodes_from_draws(tiled), sev, nudge
 
 
 @app.function(gpu=GPU, timeout=3600, volumes={"/vol": volume})
@@ -78,7 +85,7 @@ def bench_remote(iterations: int) -> dict:
     T = config.RL_PICKUP_PPO
     # Iteration 1: rollout + critic warm-up + eval; 2: update_ppo compiles (240-step BPTT); 3: steady-state PPO.
     T.update(eval_every=1, critic_warmup_max=1)
-    env, sft, eval_eps, eval_sev = _build(T["envs"])
+    env, sft, eval_eps, eval_sev, _ = _build(T["envs"])
     lines = []
     _, _, _, history = ppo_rnn.train(env, sft, seed=0, iterations=iterations, eval_episodes=eval_eps,
                                      eval_sev=eval_sev, log=lines.append)
@@ -88,7 +95,7 @@ def bench_remote(iterations: int) -> dict:
 
 
 @app.function(gpu=GPU, timeout=24 * 3600, volumes={"/vol": volume})
-def train_remote(seed: int, run: str) -> dict:
+def train_remote(seed: int, run: str, settings: int = 1) -> dict:
     _setup()
     import io
     import time
@@ -117,10 +124,16 @@ def train_remote(seed: int, run: str) -> dict:
         volume.commit()
 
     volume.reload()
+    T = config.RL_PICKUP_PPO
+    T.update(config.RL_PICKUP_RUNS[settings])
     resume = ckpt.read_bytes() if ckpt.exists() else None
-    env, sft, eval_eps, eval_sev = _build(config.RL_PICKUP_PPO["envs"])
-    _, _, _, history = ppo_rnn.train(env, sft, seed=seed, eval_episodes=eval_eps, eval_sev=eval_sev, log=log,
-                                     checkpoint=checkpoint, resume=resume)
+    init = None
+    if resume is None and T.get("init_run"):
+        init = (pathlib.Path("/vol") / T["init_run"] / "checkpoint.pkl").read_bytes()
+    env, sft, eval_eps, eval_sev, eval_nudge = _build(T["envs"], nudge_quarters=T.get("eval_nudge", False))
+    log(f"settings {settings}: {config.RL_PICKUP_RUNS[settings]}")
+    _, _, _, history = ppo_rnn.train(env, sft, seed=seed, eval_episodes=eval_eps, eval_sev=eval_sev,
+                                     eval_nudge=eval_nudge, log=log, checkpoint=checkpoint, resume=resume, init=init)
     return {"run": run, "last": history[-1]}
 
 
@@ -131,11 +144,11 @@ def bench(iterations=3):
     (REPO / "outputs" / "rl_pickup" / "ppo_bench.json").write_text(json.dumps(result, indent=2, default=float))
 
 
-def train(seed, run=None):
+def train(seed, run=None, settings=1):
     import time
     run = run or time.strftime("rl_pickup_%Y%m%d_%H%M%S")
-    call = modal.Function.from_name(APP, "train_remote").spawn(seed, run)
-    print(f"spawned {run} seed {seed}: call {call.object_id}")
+    call = modal.Function.from_name(APP, "train_remote").spawn(seed, run, settings)
+    print(f"spawned {run} seed {seed} settings {settings}: call {call.object_id}")
 
 
 def fetch(run):
@@ -155,7 +168,7 @@ if __name__ == "__main__":
     if command == "bench":
         bench(*(int(a) for a in args))
     elif command == "train":
-        train(int(args[0]), args[1] if len(args) > 1 else None)
+        train(int(args[0]), args[1] if len(args) > 1 else None, int(args[2]) if len(args) > 2 else 1)
     elif command == "fetch":
         fetch(args[0])
     else:

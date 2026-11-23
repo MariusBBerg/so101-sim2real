@@ -45,6 +45,17 @@ def main():
     print(f"all metrics finite: {finite}; val keys: {[k for k in history[-1] if k.startswith('val_')]}")
     saved = pickle.loads(blobs[-1])
     print(f"checkpoint: iteration {saved['iteration']}, phase {saved['phase']}, actor keys {len(saved['actor'])}")
+    # Run 2's path: start from the checkpoint, nudge ramp, validation with nudge quarters.
+    T.update(nudge_cfg_start=(1.0, 1.0, 0.03, 0.10, 0.015, 0.04), nudge_cfg=(1.0, 1.0, 0.03, 0.10, 0.03, 0.06),
+             nudge_ramp_iterations=2, eval_every=2)
+    _, _, _, h3 = ppo_rnn.train(env, sft, seed=2, iterations=2, n_envs=n, steps=steps,
+                                eval_episodes=episodes_from_draws(draws), eval_sev=jnp.array([0, 0, 1, 1]),
+                                eval_nudge=jnp.array([False, True, False, True]), init=blobs[-1])
+    print(f"init run: phases {[h['phase'] for h in h3]} (must be ppo only), nudge_dist_hi "
+          f"{[round(h['nudge_dist_hi'], 3) for h in h3]} (ramping), val keys with nudge: "
+          f"{[k for k in h3[-1] if 'nudge' in k]}")
+    for k in ("nudge_cfg_start", "nudge_cfg", "nudge_ramp_iterations"):
+        T.pop(k)
     # Warm-up must not move the actor: re-run 2 warm-up iterations only and compare.
     T.update(critic_warmup_max=10)
     p2, f2, _, h2 = ppo_rnn.train(env, sft, seed=1, iterations=2, n_envs=n, steps=steps)

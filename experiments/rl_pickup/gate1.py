@@ -30,6 +30,8 @@ WRIST_CKPT = config.POLICY_DIR / "pickup_vision" / "wrist.pt"
 SEED = 3900
 C920_EVERY = 5
 MAX_STEPS = 300
+DONE_THRESH, DONE_STEPS = 0.5, 10       # the real runner's handoff rule (real_5cb_pick_and_throw.DoneTrigger)
+POST_SUCCESS_STEPS = 30                 # after a success, run on (max) this long so the trigger can fire (eval_5cb_sim)
 # (name, source, severity / augmentation, n)
 ARMS = (("clean_a", "sensor", "clean", 64), ("clean_b", "pixels", "clean", 64),
         ("harsh_a", "sensor", "harsh", 32), ("harsh_b", "pixels", "harsh", 32),
@@ -84,6 +86,9 @@ def run(args):
         burst, burst_left = None, 0
         c920_out, age = None, 0
     outcome, steps = "timeout", MAX_STEPS
+    from sim.pickup_e2e import done_label
+    from sim.pickup_env_mjx import SUCCESS_GRIPPER_MIN
+    done_run, trigger_step, trigger_seated, success_t = 0, None, None, None
     for t in range(MAX_STEPS):
         if source == "sensor":
             (rel, p), c = sensor.step(*sensor_truth(env, const))
@@ -112,7 +117,11 @@ def run(args):
             rel, p = _W["wrist"](small, order="rgb")
             c_in = c920_input(c920_out, age)
         obs = inputs(rel, p, c_in, env.encoders(), env.data.qvel[:6], env.goal)
-        action, _ = actor.step(obs)
+        action, done_p = actor.step(obs)
+        done_run = done_run + 1 if (done_p >= DONE_THRESH and env.goal[5] >= SUCCESS_GRIPPER_MIN) else 0
+        if trigger_step is None and done_run >= DONE_STEPS:
+            in_cup, _, tilt, height = env.ball_in_cup()
+            trigger_step, trigger_seated = t, bool(done_label(in_cup, height, tilt, env.goal[5]))
         if nudge and not nudged:          # eval_5cb_sim's trigger: 4 cm sideways, alternating sides
             import mujoco
             from sim.throw_model import BALL_RADIUS
@@ -127,10 +136,12 @@ def run(args):
                 mujoco.mj_forward(env.model, env.data)
                 env.ball0 = env.data.xpos[env.ball][:2].copy()
                 nudged = True
-        if env.step(action) == "success":
-            outcome, steps = "success", t + 1
+        if env.step(action) == "success" and success_t is None:
+            outcome, steps, success_t = "success", t + 1, t
+        if success_t is not None and (trigger_step is not None or t - success_t >= POST_SUCCESS_STEPS):
             break
-    return {"i": i, "outcome": outcome, "steps": steps, "nudged": nudged}
+    return {"i": i, "outcome": outcome, "steps": steps, "nudged": nudged, "trigger_step": trigger_step,
+            "trigger_seated": trigger_seated}
 
 
 def main(actor=ACTOR, arms=ARMS, seed=SEED):
@@ -145,8 +156,11 @@ def main(actor=ACTOR, arms=ARMS, seed=SEED):
         for name, source, level, n in arms:
             rows = pool.map(run, [(episodes[i], i, source, level, seed) for i in range(n)])
             ok[name] = np.array([r["outcome"] == "success" for r in rows])
+            fired = [r for r in rows if r["trigger_step"] is not None]
             print(f"  {name:10s} ({source}, {level}, n={n}): {ok[name].sum()}/{n} ({ok[name].mean():.0%}), median steps "
-                  f"{np.median([r['steps'] for r in rows if r['outcome'] == 'success'] or [0]):.0f}  "
+                  f"{np.median([r['steps'] for r in rows if r['outcome'] == 'success'] or [0]):.0f}; done trigger fired "
+                  f"{len(fired)} (seated at trigger {sum(bool(r['trigger_seated']) for r in fired)}), fired in successes "
+                  f"{sum(r['trigger_step'] is not None for r in rows if r['outcome'] == 'success')}/{ok[name].sum()}  "
                   f"[{time.time() - t0:.0f} s]", flush=True)
     for label, a, b, margin in RULES:
         if a in ok and b in ok:
