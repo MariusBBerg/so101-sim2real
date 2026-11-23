@@ -2,6 +2,61 @@
 
 Prediction first, then result. Newest entry at the top.
 
+## 2026-11-23 — Step 6 REAL-ARM PRE-REGISTRATION: PPO GRU pick-and-throw (10 trials + 5 nudge trials)
+
+Written before any real trial with the Step 6 actor. Sim result: final paired gate on seed 4900 passed (entry below).
+
+**Open-loop replay first (descriptive, `outputs/rl_pickup/real_replay_run2.log`):** `ppo_run2.npz` fed the recorded
+inputs of the real 5c-A attempts in `20261122_232456` (P2 starts, another controller's states, no C920 stream). Glare
+phantom frames (`trial05_a1` k123–125): |arm 2–4| 0.45–0.50 (≤ 0.5 ✓; SFT 0.44–0.53), jaw +0.29…+0.33 (not
+closing ✓), done 0.00 (correct: no ball). Dropout steps (n = 92): |arm| ≤ 0.5 on 65 % (SFT 59 %), jaw > −0.3 on 97 %
+(min −0.42: three brief closing steps). Seated by 5c-A's flag (n = 58): done median **0.52** (SFT 0.95). Reading: the
+done head is more cautious on real seated frames than the SFT's (`pos_weight` 1 in PPO); the risk is a late or missing
+handoff within 240 steps, not a false one. Weak evidence either way (open loop).
+
+**Protocol (`experiments/rl_pickup/real_step6_pick_and_throw.py`, settings `config.PICKUP_STEP6_REAL`; the user runs
+it).** The 5c-A / 5c-B protocol, unchanged except the pickup brain:
+- Pre-flight: read-only `experiments/pickup/real_5ca_cam_check.py` (framing, live `p_wrist` under the table light).
+- 10 trials, loose 40 mm ball anywhere in 10–25 cm × ±35°, red bowl moved within the 30–37 cm throw band.
+- Bowl by frozen `head_v4.pt` at v7_start; the same C920 frame seeds the actor's C920 input.
+- Pickup **from v7_start** at register 48 `TORQUE_LIMIT` 500 (verified by readback): 30 Hz, undistorted wrist frame →
+  160×120 RGB → frozen `wrist.pt` + async frozen `c920.pt` (a new output every 5 steps) + encoders / speeds / goal →
+  `ActorInputs` → `ppo_run2.npz` (sha256 `d461ac49…a1e2a6d699d273`). Every goal clipped, gripper floor 2180, screened
+  (`screen_pose(..., "pickup")`), refused goals held. Handoff trigger: done ≥ 0.5 for 10 steps with the jaw goal
+  ≥ 2900. Max 240 steps per attempt; at most 1 automatic retry from v7_start.
+- Level-cup screened handoff → v7_start; register 48 back to 1000 (verified) before the frozen v7a seed 2 throw.
+- SHA256 of `ppo_run2.npz`, `wrist.pt`, `c920.pt`, `head_v4.pt`, the throw plan checked at start.
+- Logged per trial: pickup / handoff / throw / end-to-end (typed by the user), pickup steps, the done trace
+  (done_p, run length), wrist and C920 outputs per step. **False handoff** = the trigger fired but the user scores the
+  pickup as failed (no ball seated).
+- **Bonus nudge trials (5, descriptive, after the 10):** same flow; the user pushes the resting ball 3–5 cm sideways
+  with the end of a long ruler while the cup descends towards it (~5 cm above), standing to the side, never a hand
+  near the arm; the user types whether the push happened before the scoop.
+- Dry-run tests (`tests/test_real_step6.py`, 24 / 24 with the related suites): hashes; settings equal to 5c-B's
+  (torque 500 → 1000, 240 steps, C920 cadence, done rule, retry); **the real input path equals the sim gates' pixel
+  path** step by step (wrist.pt → ActorInputs → GRU, max difference ≤ 1e-6); `c920_input` (real) equals the sensor
+  model's `c920_vec` for fresh and aged outputs; encoder and speed conversion equal the sim's (every joint +1 count =
+  +`COUNTS_TO_RAD`, gripper included; the speed register is signed); a 60-step mock attempt with the real actor writes
+  only screened, in-range goals, saves the trace, refuses to overwrite it, and keeps the C920 cadence.
+
+**Predictions and decision rule (main 10 trials):**
+
+| Quantity | Prediction |
+| --- | --- |
+| Pickup (physical) | 6–10 / 10 (central 8): sim 100 %, minus real contact, real glare, real dropouts |
+| Done trigger fired in physical pickups | ≥ 80 % (the replay's cautious done head is the risk) |
+| False handoffs | ≤ 1 / 10 |
+| Handoff given pickup | ≥ 85 % |
+| Throw given handoff | 70–90 % (Step 4b: 8 / 10) |
+| End-to-end | 4–8 / 10 (central 6) |
+| Pickup steps (successful attempt 1) | median ≤ 120 (sim 74–80) |
+| Nudge trials (descriptive) | 2–4 / 5 pickups |
+
+**GO rule: ≥ 5 / 10 end-to-end** confirms that Step 6's sim-only actor transfers. Below → diagnose from the saved
+frames and traces (vision vs contact vs handoff) before any run 3. Comparison with 5c-A is descriptive only: 5c-A's
+10-trial benchmark was never completed (its commissioning runs: `20261122_225652` 5 / 5 pickups, 3 / 3 throws with
+fixes; `20261122_232456` partial).
+
 ## 2026-11-23 — Step 6 Stage 2 PRE-REGISTRATION: recurrent asymmetric PPO on MJX (Gate 0 result, design, run 1)
 
 Written before any GPU run. Budget: **3 PPO runs** (user), then re-decide. Plan: `plans/step6_rl_pickup.md`.

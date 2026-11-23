@@ -683,3 +683,29 @@ RL_PICKUP_RUNS = {
         "nudge_ramp_iterations": 45,
         "eval_nudge": True},                      # validation quarters: {clean, moderate} x {none, geometric 4 cm}
 }
+
+# Step 6 real arm (experiments/rl_pickup/real_step6_pick_and_throw.py): the PPO GRU (sim final gate passed, LAB_NOTES
+# Step 6) in the 5c-A / 5c-B 10-trial pick-and-throw protocol + 5 descriptive nudge trials. Hardware rules as 5c-B.
+PICKUP_STEP6_REAL = {
+    "dir": DATA_DIR / "pickup_step6_real",
+    "trials": 10,
+    "nudge_trials": 5,                            # descriptive bonus, after the 10: the user pokes the ball 3-5 cm
+    "wrist_calib": PICKUP_5CA_REAL["wrist_calib"],
+    "actor": POLICY_DIR / "rl_pickup" / "ppo_run2.npz",
+    "actor_sha256": "d461ac49174f4895ff52d09c01957baaf1d93b922e4f55c26d6e1a2ad699d273",   # run 2, it 200
+    "wrist_ckpt": PICKUP_5CA_REAL["wrist_ckpt"],
+    "wrist_sha256": PICKUP_5CA_REAL["wrist_sha256"],
+    "c920_ckpt": PICKUP_5CA_REAL["c920_ckpt"],
+    "c920_sha256": PICKUP_5CA_REAL["c920_sha256"],
+    "throw_head": PICKUP_5CA_REAL["throw_head"],
+    "throw_head_sha256": PICKUP_5CA_REAL["throw_head_sha256"],
+    "throw_plan": PICKUP_5CA_REAL["throw_plan"],
+    "throw_plan_sha256": PICKUP_5CA_REAL["throw_plan_sha256"],
+    "pickup_torque_limit": PICKUP_TORQUE_LIMIT,   # 500 during pickup (register 48), verified by readback
+    "throw_torque_limit": 1000,                   # restored (verified) before every throw
+    "c920_every": 5,                              # a new C920 output every 5 steps (the sim gates' cadence)
+    "done_thresh": 0.5,                           # done probability ...
+    "done_steps": 10,                             # ... this many steps in a row with the jaw goal >= 2900 -> handoff
+    "max_pickup_steps": 240,                      # 8 s per attempt, as 5c-A / 5c-B (and the RL episode length)
+    "allow_retry": True,                          # at most 1 retry, from v7_start
+}

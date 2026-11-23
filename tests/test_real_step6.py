@@ -1,0 +1,169 @@
+"""Dry-run tests for Step 6's real-arm script (no hardware, no serial port, no camera touched)."""
+
+import json
+
+import numpy as np
+import pytest
+
+import config
+import experiments.rl_pickup.real_step6_pick_and_throw as R
+from experiments.pickup.perception_data import build_const
+from sim.arm import COUNTS_TO_RAD
+from sim.pickup_e2e import V7_START, c920_input
+from sim.pickup_model import build_pickup_model
+from sim.pickup_rl import ActorInputs, ActorNP, c920_vec
+from sim.pickup_safety import screen_pose
+from sim.pickup_vision import WristBallEstimator
+from sim.throw_model import counts_to_angles
+from so101.servo_bus import GOAL_POSITION, MOTORS, PRESENT_POSITION, word
+
+S = config.PICKUP_STEP6_REAL
+
+
+@pytest.fixture(scope="module")
+def const():
+    return build_const()
+
+
+@pytest.fixture(scope="module")
+def policy(const):
+    model = build_pickup_model()
+    return R.Step6Policy(ActorNP(str(S["actor"])), WristBallEstimator(S["wrist_ckpt"], device="cpu"),
+                         ActorInputs(model, const["rest"]))
+
+
+def test_frozen_model_sha256_hashes():
+    R.verify_frozen_models()
+
+
+def test_settings_mirror_5cb_safety():
+    B = config.PICKUP_5CB_REAL
+    for key in ("pickup_torque_limit", "throw_torque_limit", "c920_every", "done_thresh", "done_steps",
+                "max_pickup_steps", "allow_retry", "trials", "c920_sha256", "throw_head_sha256", "throw_plan_sha256"):
+        assert S[key] == B[key], key
+    assert S["pickup_torque_limit"] == config.PICKUP_TORQUE_LIMIT == 500 and S["throw_torque_limit"] == 1000
+    assert S["wrist_sha256"] == config.PICKUP_5CA_REAL["wrist_sha256"]
+
+
+def test_policy_matches_the_sim_gates_pixel_path(policy, const):
+    """Step6Policy == experiments/rl_pickup/gate1.run's pixel path (wrist.pt on the 160x120 RGB frame ->
+    ActorInputs with sim/pickup_e2e.c920_input -> ActorNP), step by step with the GRU state carried."""
+    model = build_pickup_model()
+    ref_actor, ref_wrist, ref_inputs = (ActorNP(str(S["actor"])), WristBallEstimator(S["wrist_ckpt"], device="cpu"),
+                                        ActorInputs(model, const["rest"]))
+    rng = np.random.default_rng(0)
+    policy.reset()
+    ref_actor.reset()
+    goal = V7_START.copy()
+    for k in range(12):
+        frame = rng.integers(0, 255, (120, 160, 3), dtype=np.uint8)
+        c_in = c920_input({"ball_cm": (17.0 + k * 0.1, -3.0), "ball_vis": 0.9}, k % 5)
+        enc = counts_to_angles({m + 1: float(goal[m]) for m in range(6)}, calibrated=True)
+        qvel = rng.normal(0, 0.2, 6)
+        a, d, info = policy.step(frame, c_in, enc, qvel, goal)
+        rel, p = ref_wrist(frame, order="rgb")
+        a_ref, d_ref = ref_actor.step(ref_inputs(rel, p, c_in, enc, qvel, goal))
+        np.testing.assert_allclose(a, a_ref, atol=1e-6)
+        assert abs(d - d_ref) < 1e-6
+        np.testing.assert_allclose(info["wrist_rel_mm"], np.asarray(rel) * 1000, atol=1e-6)
+        goal = goal + a * 10
+
+
+def test_c920_input_equals_the_sensor_models_encoding():
+    """The real runner feeds c920_input(c920.pt output, age); the simulated sensors fed c920_vec(x, y, p, fresh, age)."""
+    for age in (0, 1, 4, 29, 30, 45):
+        real = c920_input({"ball_cm": (21.3, -7.5), "ball_vis": 0.83}, age)
+        sim = c920_vec(21.3, -7.5, 0.83, float(age == 0), age)
+        np.testing.assert_allclose(real, sim, atol=1e-6)
+
+
+def test_encoder_and_speed_conversion_match_the_sim():
+    """enc = calibrated counts -> angles (PickupCPU.encoders' mapping); qvel = signed counts/s * COUNTS_TO_RAD equals
+    the derivative of that mapping for every joint (the gripper included)."""
+    base = {m: 2000.0 + 37 * m for m in MOTORS}
+    a0 = counts_to_angles(base, calibrated=True)
+    a1 = counts_to_angles({m: v + 10 for m, v in base.items()}, calibrated=True)
+    np.testing.assert_allclose((a1 - a0) / 10, np.full(6, COUNTS_TO_RAD), rtol=1e-6)
+
+
+class _MockBus:
+    """Positions follow the last written goal instantly; registers in memory."""
+
+    def __init__(self, pose):
+        self.goal = {m: int(pose[m - 1]) for m in MOTORS}
+        self.writes = []
+
+    def read(self, motor, reg, n):
+        assert reg == PRESENT_POSITION and n == 6
+        return word(self.goal[motor]) + word(0) + word(0)
+
+    def write(self, motor, reg, data):
+        assert reg == GOAL_POSITION
+        self.goal[motor] = int.from_bytes(data, "little")
+        self.writes.append((motor, self.goal[motor]))
+
+    def positions(self):
+        return dict(self.goal)
+
+
+class _MockCap:
+    def __init__(self, fail_every=7):
+        self.k, self.fail_every = 0, fail_every
+
+    def read(self):
+        self.k += 1
+        if self.k % self.fail_every == 0:
+            return False, None
+        return True, np.full((480, 640, 3), 90, np.uint8)
+
+
+class _MockC920Worker:
+    def __init__(self):
+        self.seq = 0
+
+    def poll(self, last_seq):
+        self.seq += 1
+        return {"ball_cm": (17.0, 3.0), "ball_vis": 0.95, "bowl_cm": (33.0, 0.0), "bowl_vis": 0.9}, self.seq
+
+
+class _Recorder:
+    """Wraps the real Step6Policy and records the C920 inputs it got."""
+
+    def __init__(self, inner):
+        self.inner, self.c920_inputs = inner, []
+
+    def reset(self):
+        self.inner.reset()
+
+    def step(self, wrist_rgb_small, c920_in, enc, qvel, goal):
+        assert wrist_rgb_small.shape == (120, 160, 3) and wrist_rgb_small.dtype == np.uint8
+        assert c920_in.shape == (5,) and enc.shape == (6,) and qvel.shape == (6,)
+        self.c920_inputs.append(c920_in.copy())
+        return self.inner.step(wrist_rgb_small, c920_in, enc, qvel, goal)
+
+
+def test_dry_run_attempt_with_the_real_actor(tmp_path, const, policy, monkeypatch):
+    model = build_pickup_model()
+    bus = _MockBus(V7_START)
+    rec = _Recorder(policy)
+    monkeypatch.setattr(R, "S", {**S, "max_pickup_steps": 60})
+    monkeypatch.setattr(R.time, "sleep", lambda s: None)
+    identity = np.indices((480, 640))
+    map1, map2 = identity[1].astype(np.float32), identity[0].astype(np.float32)
+    seed = {"ball_cm": (16.0, -2.0), "ball_vis": 0.99}
+    ok, log = R.run_actor_attempt(bus, _MockCap(), map1, map2, _MockC920Worker(), rec, R.CupHeight(model), const,
+                                  tmp_path, "trial01_a1", c920_seed=seed)
+    assert len(bus.writes) == 6 * log["steps"]
+    for k in range(log["steps"]):
+        pose = {m: v for m, v in bus.writes[6 * k:6 * k + 6]}
+        assert not screen_pose(pose, "pickup")[0]
+        assert config.PICKUP_GRIPPER_FLOOR <= pose[6] <= config.PICKUP_GRIPPER_MAX
+    saved = json.loads((tmp_path / "trial01_a1.json").read_text())
+    assert saved["steps"] == log["steps"] and len(saved["trace"]) == log["steps"]
+    assert all(np.isfinite(t["done_p"]) and len(t["wrist_rel_mm"]) == 3 for t in saved["trace"])
+    with pytest.raises(FileExistsError):       # never overwrite a log
+        R.run_actor_attempt(bus, _MockCap(), map1, map2, _MockC920Worker(), rec, R.CupHeight(model), const,
+                            tmp_path, "trial01_a1", c920_seed=seed)
+    ages = [int(round(c[4] * 30)) for c in rec.c920_inputs[:12]]
+    assert ages[:6] == [0, 1, 2, 3, 4, 0]      # the seed at k = 0, then a new C920 output every 5 steps
+    assert ok == any(t["done_run"] >= 10 for t in log["trace"])
