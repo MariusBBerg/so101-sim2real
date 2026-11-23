@@ -38,6 +38,27 @@ output `policies/pickup_vision/wrist_v3.pt`.
 drop 32) with v3 instead of v2, the policy unchanged: each arm within 5 points of v2's, false handoffs (empty cup)
 not up. **Check 3 — real arm (the user),** only after 1 and 2 pass; the beige wall unchanged.
 
+**Result: v3 FAILS check 1.** Data: `outputs/pickup_perception_v3` (130 shards, 52 k frames, backdrop on 60 %);
+fine-tune from v2, 10 epochs, 12 min on MPS (`outputs/rl_pickup/train_wrist_v3.log`; sim val grasp median 5.0 mm,
+v2's own val 5.4 mm — different val sets). `policies/pickup_vision/wrist_v3.pt` sha256 `dfc1f6e2…5a0f69ba4` (not used;
+v2 unchanged, sha256 still `b4f3b50c…`). Real frames (`outputs/rl_pickup/wrist_v3_check.log`):
+
+| Set | v2 | v3 | Rule | |
+| --- | --- | --- | --- | --- |
+| seated-lift "seen seated" (n = 34) | 9 (26 %) | **10 (29 %)** | ≥ v2 + 20 points | **✗** |
+| success-lift (n = 62) | 42 (68 %) | 44 (71 %) | ≥ v2 − 5 | ✓ |
+| empty / phantom false positives (n = 27) | 0 | 0 | ≤ v2 | ✓ |
+| approach agreement with v2 (n = 38 with v2 p ≥ 0.8) | – | 35 (92 %) | ≥ 90 % | ✓ |
+
+Prediction (v2 30–50 % → v3 ≥ 70 %) wrong on both counts: v2 was lower (26 %), v3 barely moved. Checks 2 and 3 not run.
+**Diagnosis (per frame, descriptive; these 34 frames now steer the next idea, so they are validation from here on):**
+most seated-lift misses have the position right (|rel| 1–2 cm) with p 0.1–0.5 (v3 raised p a little on s3 T02:
+0.29 → 0.55, 0.48 → 0.77); the s1 monitor frames are real phantoms (4–14 cm off). Motion blur does not separate
+failures from successes (Laplacian sharpness median 13 vs 12; v2 sees the ball in 68 % of equally blurred success
+frames). **Brightness does: median gray level 132 in the failures vs 106 in the successes.** Working hypothesis: the
+real webcam's auto-exposure turns down in front of a bright wall, so the ball goes grey and low-contrast against it; the
+render has a fixed exposure (the panel saturates, the ball stays normally lit), an easier case. Not tested.
+
 ## 2026-11-23 — Step 6 PRE-REGISTRATION: seated-ball handoff rule (replaces the learned done trigger on the real arm)
 
 Agreed with the user (option 1 of the run-3 analysis below): the actor `ppo_run2.npz` unchanged; only the handoff
