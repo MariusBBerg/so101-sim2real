@@ -142,6 +142,23 @@ right-side scoops that pushed the ball away, s1 T04 a1, T12 a1, T11 a1's missed 
 gap is narrow (2288 vs 2319). This is a contact signal that lighting cannot affect, available when the cup turns
 upright (~k64), before the wrist's doubtful stretch.
 
+**Pinch handoff not built (user: a third heuristic is whack-a-mole). Three more sim checks of run 2 instead**
+(CPU fine cup, seed 3900, n = 64, `ppo_run2.npz`; validation):
+1. **Scored like the real runner** (the attempt ends only when the learned trigger fires, success = ball seated then;
+   240 steps; `outputs/rl_pickup/handoff_scored_run2.log`): clean 61 / 64 seated handoffs, 1 false, **1 held-then-lost**;
+   with lift blindness 58 / 64, 3 false, **0 held-then-lost**. The user's hypothesis (the privileged success ending the
+   episode hid the dump) is not supported: gate1 already ran 30 steps past the success, and the trigger fires ~k77–79.
+2. **Jaw lag** (`jaw_lag.log`): steps from the jaw goal ≥ 3100 to the measured jaw ≥ 3100, sim median 10 (6–14), real
+   13 (7–14); largest goal − measured gap 599 vs 737 counts. Somewhat slower on the arm, inside the trained range.
+3. **No handoff at all, 240 steps** (`hold_test_run2.log`): once seated, run 2 loses the ball in 35 / 63 (clean) and
+   19 / 61 (blind) episodes, but late: after 80–176 steps (two at 3 and 53). It never learned to keep holding (MJX
+   training ended each episode on the 10th held step), but in sim the loss comes far later than the ~20 steps on the arm.
+**Where the real held-then-dumped cases sat:** s1 T06 / T10 +15° / +12° (white monitor); s2 T08 a1 −15°; s3 T01 −37°,
+T02 −25°; s4 T02 −41°, T04 −39°, T06 −40°; s5 T01 −32°. Since the monitor went dark, all on the right, and **4 of 6
+beyond the ±35° training zone** (placed by eye). Left (> +30°): 6 / 6 pickups. The right-side failures co-vary with the
+bright beige wall / lamp behind the lift on that side **and** with out-of-zone placements; the trials so far cannot
+separate the two.
+
 ## 2026-11-23 — Step 6 run 3: long lift-phase blindness — sensor model change and its check on run 2
 
 **Sensor model change** (`sim/sensor_model.py` "blind", `experiments/rl_pickup/fit_blind.py` →
