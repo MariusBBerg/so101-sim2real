@@ -250,6 +250,38 @@ the descent, so a shove at ≤ 7 cm above is absorbed in the rest of the descent
 All of this is seed 3900 (validation; it selected run 2's checkpoint on MJX + sensors). Next: the pre-registered
 final paired gate on seed 4900 against 5c-A.
 
+## FINAL PAIRED GATE — seed 4900, run once (`experiments/rl_pickup/final_gate.py`, `outputs/rl_pickup/final_gate_4900.log`)
+
+Harness committed before the run (`final_gate.py`); dry run on validation seed 3900 (n = 3 per arm), then a check of
+the 5c-A port on 3900 (5c-A clean 12 / 16, harsh 11 / 16: consistent with its own gate, 88 % clean from P2 and 72 %
+on its milder harsh). Seed 4900 had never been used. PPO = `ppo_run2.npz` (sha256 `d461ac49…a1e2a6d699d273`); 5c-A =
+fusion + expert + run8 at `135cece`. Same draws, scenes, frames, augmentation and nudge for both; from v7_start; fine
+cup; rendered pixels through the frozen `wrist.pt` + `c920.pt`.
+
+| Condition | **PPO** | 5c-A | Δ | paired (only PPO / only 5c-A) | exact McNemar p | Rule | Verdict |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| clean, n = 64 | **64 / 64 (100 %)**, median 74 steps | 50 / 64 (78 %), 82 | +21.9 | 14 / 0 | 1.2e-4 | ≥ −5 points | **PASS** |
+| harsh, n = 64 | **60 / 64 (94 %)**, 76 | 51 / 64 (80 %), 88 | +14.1 | 11 / 2 | 0.023 | ≥ −5 points | **PASS** |
+| nudge 4 cm, n = 48 (48 / 48 fired) | **47 / 48 (98 %)**, 75 | 23 / 48 (48 %), 130 | +50.0 | 25 / 1 | 8e-7 | better, p < 0.05 | **PASS** |
+| CPU latency (inputs + wrist.pt + GRU, 1 thread) | median **1.92 ms**, p99 2.04 | | | | | < 5 ms | **PASS** |
+
+**All rules pass.** The user's absolute targets: clean ≥ 90 % ✓ (100), harsh ≥ 85 % ✓ (94), nudge ≥ 80 % ✓ (98),
+faster than 5c-A ✓ (median 74–76 vs 82–130 steps). Not required but measured: PPO is also significantly *better* (not
+just non-inferior) on clean and harsh. Done trigger (real runner's rule, 30 steps on): fired in 64 / 64, 59 / 60 and
+47 / 47 successes; 1 false handoff in 170 fired triggers (harsh: 58 / 59 seated).
+
+**Honest limits:**
+- **Sim only.** Fine cup, rendered pixels, simulated physics. The real arm is the test that matters; the sim's harsh
+  renders are known to be easier than the real glare (Gate 1b's +18.8 flag in run 1), and real-arm `wrist.pt` drops
+  out 18–36 % of the time in the lift.
+- **5c-A ran from v7_start**, not its real start (P2), and under `augment_wrist_e2e` flares, not the `augment_wrist`
+  it was tuned with. Both choices were pre-registered (same conditions for both), but they are not 5c-A's home ground:
+  its numbers here (78 / 80 / 48 %) are below its own gates (88 % clean, 81 % nudge from P2 on 2900, where its fixes
+  were tuned).
+- One seed, one run of each PPO stage; run 2 was steered by run 1's validation results (as pre-registered).
+- Real-arm readiness is not tested: the actor needs a real runner (5c-B's `real_5cb_pick_and_throw.py` is the
+  template: screening, readiness, torque handling). That is the user's call.
+
 ## 2026-11-23 — Step 6 PRE-REGISTRATION: SFT → asymmetric recurrent PPO; sensor model and Gate 1
 
 Plan: `plans/step6_rl_pickup.md`. Written before any calibration data, SFT data or policy exists. 5c-A (`135cece`) and

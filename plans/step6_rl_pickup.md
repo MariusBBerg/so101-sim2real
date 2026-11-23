@@ -1,5 +1,9 @@
 # Step 6: SFT → asymmetric recurrent PPO pickup (one GRU replaces 5c-A's fusion + expert + IK + run8)
 
+**Status 2026-11-23: SIM STAGES DONE.** Final paired gate on held-out seed 4900 passed all rules (LAB_NOTES): PPO
+(`policies/rl_pickup/ppo_run2.npz`) vs 5c-A, clean 100 vs 78 %, harsh 94 vs 80 %, 4 cm nudge 98 vs 48 %, 1.9 ms CPU.
+2 of 3 PPO runs used. Open: a real-arm runner and the real test (user's call).
+
 Active project plan (started 2026-11-23 from `94f786c`, agreed with the user). Results go in `LAB_NOTES.md`; code in
 `experiments/rl_pickup/` (run with `python -m experiments.rl_pickup.<script>`), library code in `sim/sensor_model.py`
 and `sim/pickup_rl.py`. Builds on `plans/step5_pickup.md` (5b teacher, 5c-A factorized pipeline, 5c-B DAgger student).
