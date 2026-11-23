@@ -80,6 +80,13 @@ prediction (≥ 50% with 0 min of real data) held. Not shown: that RL beats a si
 closed-loop controller (17/20; more precise, but with 3 clearance stops). **Next project: throwing
 a ball into a target, trained in sim only** (`plans/throw.md`).
 
+**Status (2026-11-23):** throwing done (v7a: 9/10 real throws into a moved bowl, aimed by vision). Step 5 (autonomous
+pick-and-throw) and **Step 6 done**: one GRU, trained only in sim (SFT on a scripted expert, then asymmetric recurrent
+PPO on MJX with a sensor model fitted to the real cameras), picked the loose ball 10/10 and completed pick-and-throw
+8/10 on the real arm (pre-registered), and beat the factorized expert stack in a held-out sim test (`plans/
+step6_rl_pickup.md`). The remaining real failures were perception in front of bright backgrounds, not the policy's
+grasp.
+
 | # | Stage | Exit criterion |
 | --- | --- | --- |
 | 0 | **Plumbing.** Teleop works; stock LeRobot teleop/record works (or I know why not). Camera mounted. | Can record a synchronized log of joints and images. |
@@ -94,7 +101,9 @@ a ball into a target, trained in sim only** (`plans/throw.md`).
 - Camera setup: C920, USB camera, wrist mount (the first print broke)?
 - Does stock `lerobot-teleoperate` work, or does the leader's voltage alert break it?
 - ~~Task T and threshold ε for stage 3~~ (exp 9: fast reaching, 1 cm).
-- Which task makes RL necessary, i.e. where a simple controller fails? (Stage 3 did not show it.)
+- Which task makes RL necessary, i.e. where a simple controller fails? (Stage 3 did not show it. Step 6 is evidence,
+  not proof: on the same harness PPO lifted the imitation policy from 70 % to 100 % clean and from 8 % to 98 % nudge
+  recovery, and beat the scripted expert stack; pure RL from scratch was never compared under the same setup.)
 - Hand-built sim vs learned world model (§2).
 
 ## 8. Decision log
@@ -109,3 +118,5 @@ a ball into a target, trained in sim only** (`plans/throw.md`).
 | 2026-11-18 | Servo model v2 replaces v1 as the "fitted" sim (exp 9 change 8). | Won every clean test; no pure delay under streamed goals (exp 11). |
 | 2026-11-18 | Stage 3 closed: measured sim transfers, stock sim does not (exp 9). | Pre-registered rule met; 76/80 real outcomes predicted by the sim. |
 | 2026-11-18 | Next project: throwing a ball (sim-only RL, stock vs measured sim). | No feedback during flight, so sim accuracy matters most; a simple controller has no easy answer. Bouncing was already seen elsewhere. |
+| 2026-11-23 | Step 6 closed: SFT → asymmetric recurrent PPO GRU replaces 5c-A's fusion + expert + IK + RL grasp. | Held-out sim win on all pre-registered rules; real 10/10 pickups, 8/10 end-to-end. What the data supports: imitation alone plateaued (5c-B DAgger 72 % on 2900; SFT 70 % on 3900); RL post-training on the same inputs reached 100 % clean and 98 % nudge recovery (3900, CPU), the nudge skill only after targeted nudges (run 2). Not tested: pure RL from scratch under the same setup. |
+| 2026-11-23 | Run 3 not spent; wrist.pt v3 not adopted. | No sim setup reproduced the real lift failure, so run 3 had no target; v3 (bright-backdrop renders) failed its real-frame check. Lessons carried forward: model or lock the webcam's auto-exposure; train past the success step (hold until handoff); read measured, not commanded, jaw / pose in any rule; score sim checks like the real runner. |

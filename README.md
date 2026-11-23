@@ -11,6 +11,8 @@
 | 11 | Does v2 hold for 30 Hz goal streams (what a policy sends)? | 16/16 streams, ~3 counts RMSE, no pure delay. |
 | calib. | Where is the gripper really? | Six-joint calibration, 4.2 mm on held-out touches; old pan zero off 12–17°. |
 | 9 | **Does a policy trained only in the measured sim work on the real arm?** | **Yes: 16/20 at 1 cm vs 1/20 for the stock sim (p = 6e-5). Sim predicted 76/80 real outcomes.** |
+| Step 6 sim | **Does one sim-trained GRU (SFT → asymmetric recurrent PPO, simulated sensors) beat 5c-A's expert stack?** | **Yes, held-out seed 4900: clean 100 vs 78 %, harsh 94 vs 80 %, 4 cm nudge 98 vs 48 % (50 vs 3 paired wins), 1.9 ms CPU.** |
+| Step 6 real | Does it pick and throw on the real arm (100 % sim-trained, zero demos)? | **10/10 pickups, 8/10 end-to-end, 0 false handoffs** (pre-registered GO ≥ 7/10); handoff = learned trigger OR seated rule. |
 | GPU A | Does a reach policy trained in the GPU sim (MJX/Warp) work in the CPU reference sim? | Yes: 2/3 seeds pass (0.965, 0.995 at 1 cm); MJX vs CPU ≤ 0.34 counts; 7 min per seed, ~$0.5 total. |
 
 ## Layout
@@ -51,6 +53,7 @@
 | throw F3 | `throw/f3_throw_real.py` | `throw/f3_design.py`, `f3_forecast.py`, `f3_plan.py`, `f3_score.py`; sim: `sim/throw_model.py`, `throw_sim.py` |
 | throw RL | `throw/rl_throw_real.py` (GPU cup policy) | `throw/train_throw.py`; env `sim/throw_env.py`; real-arm forecast + controller `throw/rl_real_plan.py` |
 | pickup 5c-B (end-to-end GRU student) | `pickup/real_5cb_pick_and_throw.py` (from v7_start; 5c-A safety rails) | `pickup/expert_v7_check.py`, `e2e_data.py` (round 0 expert, DAgger rounds), `train_e2e.py` + `modal_pickup_e2e.py` (A10G), `eval_5cb_sim.py` (gates), `check_5cb_real_frames.py`; model `sim/pickup_e2e.py`, flare aug `sim/image_augment.augment_wrist_e2e` |
+| Step 6 (RL pickup GRU) | `rl_pickup/real_step6_pick_and_throw.py` (5c-B safety rails; actor `ppo_run2.npz`, OR handoff) | sensors: `rl_pickup/sensor_calib_data.py`, `fit_sensor.py`, `fit_blind.py` → `sim/sensor_model.py`; SFT: `sft_data.py`, `sft_train.py`; PPO: `sim/pickup_rl_mjx.py`, `rl_pickup/ppo_rnn.py`, `modal_ppo.py` (profile `wynzi2`); gates: `gate1.py`, `mjx_parity.py`, `final_gate.py`; real analysis: `real_replay.py`, `rule_replay.py`, `wrist_v3_check.py`; model `sim/pickup_rl.py` |
 | GPU A (reach) | — | `gpu/reach_equivalence.py`, `gpu/warp_equivalence.py`, `gpu/modal_reach.py` (train on Modal), `gpu/eval_reach_cpu.py` (key test); PPO `gpu/ppo.py` |
 
 Known issue: `reach_real.py`'s return to the ready pose has no safe path from a goal right at the

@@ -1,8 +1,27 @@
 # Step 6: SFT → asymmetric recurrent PPO pickup (one GRU replaces 5c-A's fusion + expert + IK + run8)
 
-**Status 2026-11-23: SIM STAGES DONE.** Final paired gate on held-out seed 4900 passed all rules (LAB_NOTES): PPO
-(`policies/rl_pickup/ppo_run2.npz`) vs 5c-A, clean 100 vs 78 %, harsh 94 vs 80 %, 4 cm nudge 98 vs 48 %, 1.9 ms CPU.
-2 of 3 PPO runs used. Open: a real-arm runner and the real test (user's call).
+**Status: DONE (2026-11-23).** Details and every deviation in LAB_NOTES (Step 6 entries).
+- **Sim, held-out seed 4900 (run once):** PPO (`policies/rl_pickup/ppo_run2.npz`) vs 5c-A on the same draws, frames and
+  nudges: clean 100 vs 78 %, harsh 94 vs 80 %, 4 cm nudge 98 vs 48 % (paired: 50 PPO-only wins vs 3 5c-A-only), median
+  74–76 vs 82–130 steps, 1.9 ms CPU. All pre-registered rules passed.
+- **Real arm (pre-registered OR-trigger test, sessions 6 + 7):** pickup 10 / 10, handoff 10 / 10, **end-to-end
+  8 / 10** (both misses short throws), 0 false handoffs, ~2.5 s pickups → GO. Caveats: a darker background on the right
+  from session 6 on; 4 of 11 balls outside the ±35° training zone; the handoff trigger (learned done head OR the seated
+  rule, `sim/pickup_rl.SeatedRule`) was designed after seeing data.
+- **Budget:** 2 of 3 PPO runs used (run 3 kept: no sim setup reproduced the real failure, so it had no target).
+  `wrist.pt` v2 stays frozen; v3 (bright-backdrop renders) failed its real-frame check and is unused.
+- **Lessons for the next step:**
+  1. **Auto-exposure:** the remaining real failures sat in front of bright walls / a white page (failure frames median
+     gray 132 vs 106 in successes). The webcam turns its exposure down, the ball goes grey; a fixed-exposure render
+     does not show this (wrist v3 failed for this reason, untested hypothesis). Model the exposure, or lock it.
+  2. **Post-success hold:** MJX episodes ended on the 10th held step, so the policy never learned to keep holding;
+     with a slow handoff trigger the real arm reached that untrained zone and dumped held balls (sim: 35 / 63 lost
+     within 240 steps). Train past the success (longer hold, or until the handoff signal).
+  3. **The real jaw lags its goal by ~10–15 steps;** any rule on the jaw must read the measured position.
+  4. **Learned done heads are weak on real frames;** the measured-jaw + commanded-tilt + wrist rule made 5 of 11 real
+     handoffs where the learned head stayed below 0.5.
+  5. **Sim checks must score like the real runner** (end on the handoff trigger, judge then), and eval / parity envs
+     must not inherit training perturbations (nudges bit twice).
 
 Active project plan (started 2026-11-23 from `94f786c`, agreed with the user). Results go in `LAB_NOTES.md`; code in
 `experiments/rl_pickup/` (run with `python -m experiments.rl_pickup.<script>`), library code in `sim/sensor_model.py`
