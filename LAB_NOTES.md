@@ -125,6 +125,23 @@ T08 a1. In the s3 beige-wall failures the jaw is open from ~k78 but the wrist on
 ~k99, when the policy already commands the dump, so the rule (rightly) stays silent: it cannot rescue those. The CPU
 check 2 numbers were for the old rule and are not re-run.
 
+**Real session 5 (`data/pickup_step6_real/20261123_185438/`, fixed OR trigger, 1 trial / 2 attempts; the user stopped
+it; `…_185734` is an empty restart).** No handoff in either attempt; the user: "it picked it up but dropped it on the
+way up". Traces (both attempts alike): scoop and pinch k37–56 (jaw goal ~2180–2250, **measured jaw stops at
+~2330–2370**: closed on the ball); cup upright at k64 (tilt 2–7°, 24–25 cm), done peaks 0.79 / 0.59 with the real jaw
+still pinching; the jaw opens k68–84 while wrist p drops to 0.2–0.5 and done falls to ~0; from k72–88 the wrist sees
+the ball **seated (p 0.98–1.0, 4–13 mm)** with the jaw fully open, but the rule gets only 1–2 of its 5 frames before
+the policy starts a dump (tilt 16° → 95° from k84–88; the wrist reading jumps to ~100 mm at k96–104: the ball left the
+cup). Same failure as the beige-wall trials; the fixed rule cannot catch it in the 4–8 steps it has.
+
+**The jaw at lift-off separates full from empty lifts (all 44 real attempts, sessions 1–5; exploratory, post-hoc).**
+Measured jaw averaged over ±1 step of the first lift-off (cup > 10 cm after the first scoop): ball held (every
+handoff, and every failure where frames / traces showed the ball in the cup) **2319–2429**; empty first lifts (s2
+right-side scoops that pushed the ball away, s1 T04 a1, T12 a1, T11 a1's missed first scoop) **2193–2288**; one unclear
+(s1 T05 a1, out of zone: 2342). A 40 mm ball stops the closing jaw at ~2330–2420; empty, it reaches ~2180–2250. The
+gap is narrow (2288 vs 2319). This is a contact signal that lighting cannot affect, available when the cup turns
+upright (~k64), before the wrist's doubtful stretch.
+
 ## 2026-11-23 — Step 6 run 3: long lift-phase blindness — sensor model change and its check on run 2
 
 **Sensor model change** (`sim/sensor_model.py` "blind", `experiments/rl_pickup/fit_blind.py` →
