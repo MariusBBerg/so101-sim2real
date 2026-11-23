@@ -81,9 +81,14 @@ def toward(goal, waypoint, max_delta):
 
 
 class PickupExpert:
-    def __init__(self, policy_path, const):
+    def __init__(self, policy_path, const, dagger_labels=False):
+        """dagger_labels (Step 5c-B; default off, so 5c-A is unchanged): when LABELLING a student's states, an arm
+        already below hover on the hover->target descent line, ball still, counts as having reached hover. Without it
+        the hidden hover_reached flag made the expert label the same low near-ball states "close" on its own
+        trajectories (84 %) but "hover" / "retreat" on the student's (47 %): contradictory labels (LAB_NOTES 2026-11-23)."""
         self.policy = PolicyMLP(policy_path)
         self.const = const
+        self.dagger_labels = dagger_labels
         self.reset()
 
     def reset(self):
@@ -188,6 +193,12 @@ class PickupExpert:
             self.hover_reached = True
 
         # 3. Descend along hover->target using a lookahead carrot to correct lateral noise without aborting.
+        if (self.dagger_labels and not self.hover_reached and ball_spd < BALL_STILL_MPS
+                and float(np.max(np.abs(env.data.qvel[:4]))) <= HOVER_QVEL_MAX):
+            seg = target[:5] - hover[:5]
+            s = float(np.clip(np.dot(goal[:5] - hover[:5], seg) / max(float(np.dot(seg, seg)), 1e-9), 0.0, 1.0))
+            if s > 0.05 and float(np.max(np.abs(goal[:4] - (hover[:4] + s * seg[:4])))) <= SEGMENT_TOL:
+                self.hover_reached = True
         if self.hover_reached:
             seg = target[:5] - hover[:5]
             s = float(np.clip(np.dot(goal[:5] - hover[:5], seg) / max(float(np.dot(seg, seg)), 1e-9), 0.0, 1.0))

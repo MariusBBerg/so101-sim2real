@@ -622,3 +622,27 @@ PICKUP_5CA_REAL = {
     "allow_retry": True,                          # at most 1 retry from P2 if pickup missed & ball still on table
     "screen_margin_cm": 3.0,                      # bowl clearance margin during throw
 }
+
+# Step 5c-B: autonomous pick-and-throw with the END-TO-END GRU student (experiments/pickup/real_5cb_pick_and_throw.py).
+# Same hardware rules and 10-trial protocol as PICKUP_5CA_REAL; the pickup starts at v7_start (no P2).
+# Pre-registered in LAB_NOTES 2026-11-23 (sim gates); the real head-to-head is pre-registered before it runs.
+PICKUP_5CB_REAL = {
+    "dir": DATA_DIR / "pickup_5cb_real",
+    "trials": 10,
+    "wrist_calib": PICKUP_5CA_REAL["wrist_calib"],
+    "student_ckpt": POLICY_DIR / "pickup_e2e" / "student.pt",
+    "student_sha256": "410e8d58b274e32b649ba047c5082a8614fbd01abbf30e7247e428d5b0629657",   # student_r3, frozen 2026-11-23
+    "c920_ckpt": PICKUP_5CA_REAL["c920_ckpt"],
+    "c920_sha256": PICKUP_5CA_REAL["c920_sha256"],
+    "throw_head": PICKUP_5CA_REAL["throw_head"],
+    "throw_head_sha256": PICKUP_5CA_REAL["throw_head_sha256"],
+    "throw_plan": PICKUP_5CA_REAL["throw_plan"],
+    "throw_plan_sha256": PICKUP_5CA_REAL["throw_plan_sha256"],
+    "pickup_torque_limit": PICKUP_TORQUE_LIMIT,   # 500 during pickup (register 48)
+    "throw_torque_limit": 1000,                   # restored (verified) before every throw
+    "c920_every": 5,                              # accept a new C920 output every 5 steps (the sim's cadence)
+    "done_thresh": 0.5,                           # the student's done probability ...
+    "done_steps": 10,                             # ... for this many steps in a row (jaw goal >= 2900) -> handoff
+    "max_pickup_steps": 240,                      # 8 s per attempt, as 5c-A
+    "allow_retry": True,                          # at most 1 retry, from v7_start
+}

@@ -166,6 +166,12 @@ protocol.
 
 #### Stage 5c-B — End-to-End Visuomotor DAgger Student (RIGHT AFTER 5c-A)
 
+**Status 2026-11-23: sim gate FAILED 2 of 4** (LAB_NOTES 2026-11-23). Student r3 on 2900 from v7_start: clean 46/64
+(72 %, rule ≥ 75 %), harsh 27/32 (84 % ✓), nudge 4/16 (25 %, rule ≥ 65 %), 1.96 ms ✓. Built and dry-run tested:
+`sim/pickup_e2e.py`, `experiments/pickup/{e2e_data,train_e2e,modal_pickup_e2e,eval_5cb_sim,check_5cb_real_frames,
+real_5cb_pick_and_throw}.py`. Real head-to-head is the user's call. Main limit found: `PickupExpert`'s labels are
+discontinuous off its own path (`SEGMENT_TOL`), which caps DAgger; next options in the LAB_NOTES entry.
+
 **Idea:** distill `PickupExpert` into **one** visuomotor network (**async C920 DINOv2 + per-step wrist CNN + proprio →
 GRU 256 → 6 goal deltas + aux `ball_xy` / `bowl_xy` heads**), with zero IK and zero state machine on the real arm:
 1. **Student architecture:** warm-start the student's wrist CNN encoder from 5c-A's trained spatial-softmax wrist CNN

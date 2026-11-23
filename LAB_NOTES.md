@@ -2,6 +2,153 @@
 
 Prediction first, then result. Newest entry at the top.
 
+## 2026-11-23 — Step 5c-B PRE-REGISTRATION: end-to-end visuomotor GRU student (BC → DAgger), sim gates
+
+Written before any student training or gate run (round-0 expert data was being collected). 5c-A stays frozen at
+`135cece` for the user's remaining 5 real trials (`wrist.pt`, `c920.pt`, `sim/pickup_vision.py`,
+`real_5ca_pick_and_throw.py` untouched).
+
+**5c-B.0 — expert from v7_start (gate set by the user: ≥ 90 % on 64 fine-cup episodes).**
+`experiments/pickup/expert_v7_check.py`: the privileged, pan-held `PickupExpert` on `teacher_cpu.make_job_data(900)`'s
+64 draws, start moved to `v7_start` + uniform `START_JITTER` (`sim/pickup_e2e.v7_episodes`), fine cup.
+**Result: 59 / 64 (92 %) — PASS, no teacher change needed** (so no new flag). Median 85 steps (P2 start: 115).
+Fails: 3 knock-aways in the policy phase, 2 stalls in `close` (251 / 254 steps) — the same modes as from P2.
+
+**Design (code: `sim/pickup_e2e.py`, `experiments/pickup/{e2e_data,train_e2e,modal_pickup_e2e,eval_5cb_sim}.py`):**
+- Inputs, zero privileged state: undistorted wrist frame 160×120 every 30 Hz step → `WristBallNet.encode` (224, warm
+  start from 5c-A's `wrist.pt`, LR × 0.2); C920 every ~5 steps → **frozen** `c920.pt` → ball (x, y, p) + fresh flag
+  + age (5); proprio (33): enc, qvel·0.1, (goal−2048)/1000, prev_action, cup z-axis from the encoders, q_goal−enc.
+- Core: fuse 256 → GRU 256 (1 layer) → [h, fused] → 6 goal deltas (tanh) + done logit + aux heads (ball in the cup
+  frame, wrist visibility, ball cm) + the per-frame WristBallNet head. 0.85 M parameters.
+- Trade-off (my call, not the user's spec): the C920 branch is the frozen `c920.pt` (DINOv2 + its trained head), not
+  a new trainable spatial-softmax head. Reason: c920.pt has a checked real transfer (5c-A.2); a head trained through
+  the GRU on sim frames can only drift towards sim textures, and it would need a DINOv2 pass per training step. Cost:
+  the GRU sees only 3 C920 numbers, so it cannot use C920 features c920.pt was not trained to output.
+- done label: privileged in-cup rule ∧ height ≥ 6 cm ∧ tilt ≤ 20° ∧ jaw goal ≥ 2900.
+- Augmentation (`sim/image_augment.py`, new functions; `augment_wrist` unchanged so 5c-A's gates stay comparable):
+  `augment_wrist_e2e` = augment_wrist + scene motion blur + ceiling-bulb lens flare (clipped core, radial bloom,
+  starburst, ghosts, veil; likelier when the camera looks up) — modelled on the two real 5c-A failure frames
+  (`20261122_232456/trial05_a2_wrist_pol_k105.jpg`, `trial01_a1_wrist_pol_k140.jpg`); `burst_schedule` = 1–3 bursts
+  of 2–6 consecutive flare / white-out / black-out / blur frames, 70 % started on lifted policy steps. Labels are
+  unchanged through a burst, so the GRU must carry the pinch / lift through it.
+- Data (`e2e_data.py`): every episode from v7_start + jitter, fine cup, full randomization incl. hidden sag
+  −1…+4.5°, a fresh PickupScene per 8 episodes (wrist-mount jitter ±4 mm / ±3°). Round 0: 720 expert episodes (clean
+  55 %, action noise σ 0.1–0.3 25 %, 3–5 cm lateral nudge at descend 20 %). Rounds 1, 2 (DAgger): 400 episodes each,
+  the previous student acts (expert executed with β = 0.3, then 0.1), harsh augmentation on the student's input in
+  half of them, the expert labels every visited state; retrain on the aggregate, warm-started from the last student.
+- Seeds: training rounds 110 000 / 120 000 / 130 000 (+ scene seeds from these); eval scenes 3677–3740. Disjoint.
+
+**Held-out honesty:** EVAL_SEED 2900's 64 draws steered 5c-A's expert / fusion fixes (5c-A.4 entries below), so they
+are validation data for the *expert*. The student never trains on them. To keep them clean for the student,
+intermediate closed-loop checks between DAgger rounds use **seed 3900** (n = 32, clean); **the 2900 gate is run once**,
+on the student picked by the 3900 checks. If I re-run 2900 after a change, that run is validation and I will say so.
+
+**Pre-registered gates (rules set by the user; `experiments/pickup/eval_5cb_sim.py`, EVAL_SEED 2900, v7_start + jitter,
+fine cup, unseen scenes, student only — no fusion / expert / IK / run8 at test time; success = PickupCPU's privileged
+rule for 10 steps, max 300 steps as 5c-A; also reported within 240 steps = the real attempt length):**
+
+| Gate | Rule | My prediction |
+| --- | --- | --- |
+| Clean, n = 64 | ≥ 75 % (≥ 48 / 64) | 55–80 % (central ~68 %): distilled students usually trail the expert (92 % here) |
+| Harsh augment + lens flare + bursts, n = 32 | ≥ 65 % | 45–70 % |
+| 4 cm lateral nudge, n = 16 | ≥ 65 % | 40–70 % |
+| CPU latency per 30 Hz step | < 15 ms | 2–4 ms (near-certain: 1.9 ms measured on the untrained net) |
+
+Noise margin: at n = 64 one standard error is ~5.5 points near 75 % (~8 at n = 32, ~12 at n = 16); a result within
+one SE of a threshold is reported as borderline, but the rule is applied as written.
+Done-head handoff trigger (done ≥ 0.5 for 10 steps, the real runner's rule): descriptive — share of triggers with the
+ball seated by the privileged rule (prediction ≥ 90 %), share of successes where it fired (prediction ≥ 80 %).
+**Decision rule:** all four gates pass → 5c-B goes to the real head-to-head (user runs `real_5cb_pick_and_throw.py`).
+Any gate fails → report it, write the failure analysis, and the user decides whether to run 5c-B on the arm.
+
+**Zero-shot real-frame check (descriptive, pre-registered criteria):** on the saved 5c-A frames of
+`data/pickup_5ca_real/20261122_232456/`: (1) the per-frame aux ball estimate agrees with 5c-A's `wrist.pt` within
+2 cm where wrist.pt is confident (p ≥ 0.8); (2) replaying each attempt's recorded proprio with the saved policy-phase
+frames (held between snapshots), through the flare frames `trial05_a2 k105` and `trial01_a1 k140` the jaw action does
+not turn to closing (≤ −0.3) and the arm actions stay small (|a| ≤ 0.5 on joints 2–4) — "calm, keeps lifting /
+opening". Limitation: snapshots exist only every 5 policy steps, so this is not a closed-loop replay.
+
+**Log after pre-registration (deviations, in order; all closed-loop numbers are seed 3900 = validation, clean n = 32
+unless noted):**
+
+| Student | Data (rounds) | Init | 3900 clean | Note |
+| --- | --- | --- | --- | --- |
+| r0 | 0 (720 expert eps, 74 k steps) | wrist.pt | 15 / 32 | plain BC |
+| r1 | 0 + 1 | r0 | 4 / 32 | copycat (below) |
+| r1b | 0 + 1 | wrist.pt | 16 / 32 | prev_action input removed |
+| r2 | 0 + 1 + 2 | r1b | 10 / 32 | inconsistent labels (below) |
+| r3 | 0 + 3 | wrist.pt | **25 / 32**; harsh 25 / 32; nudge 4 / 16 | `dagger_labels` expert |
+| r4 | 0 + 3 + 4 | r3 | 15 / 32; harsh 20 / 32; nudge 6 / 16 | regressed (below) |
+
+1. **Copycat (own design bug).** r1 collapsed (4 / 32). Offline, zeroing the `prev_action` input raised r1's action
+   MSE 5–7×: the GRU had learned "repeat the last action", which is nearly free in the expert's smooth data and wrong
+   whenever the student's own previous action was bad (the classic causal-confusion trap of behaviour cloning with
+   past actions as input). Fix: `sim/pickup_e2e.PREV_ACTION_INPUT = False` — the slot stays in the 33-dim layout but is
+   zeroed; the GRU still sees the commanded goal and q_goal − enc. Deviation from the pre-registered input list.
+2. **Inconsistent expert labels (own bug).** r2 regressed to 10 / 32. In round 0, near-ball low states were labelled
+   `close` 84 % of the time; in round 2's student-visited states only 24 % — `PickupExpert`'s hidden `hover_reached`
+   flag was never set when the *student* had brought the cup to the hover point, so the expert labelled "go back to
+   hover" for the same observation. DAgger needs a Markovian labeller. Fix: `PickupExpert(dagger_labels=True)` sets
+   `hover_reached` from the state (on the hover→target segment, ball still, joints settled ≤ `HOVER_QVEL_MAX`); default
+   off, P2 tests unchanged (5 / 5). Expert from v7_start with the flag: 59 / 64, identical failures (the first version
+   without the qvel condition dropped it to 86 % — premature descend — and was discarded). This contradicts "no new
+   flag" in 5c-B.0 above. Rounds 1–2 (old labels) are kept on disk but not trained on; rounds 3, 4 use the flag.
+3. **Warm starts never helped.** Every warm-started student scored below its parent (r1, r2, r4); every from-scratch
+   one improved (r0 → r1b → r3). The r4 trace (seed 3900 ep0/6/12/19, expert labels computed alongside): r4 starts the
+   descent before settling at hover, arrives ~2 cm above / off-centre, and there the expert's labels cycle retreat →
+   hover → descend → retreat with sign-flipping joint 2–4 actions; MSE averages them to ~0 and r4 hovers at 5–10 cm
+   until timeout. r3 runs hover → descend → close cleanly on the same episodes (3 / 4 succeed in 75–92 steps). So the
+   labeller is still multi-modal *off* its own distribution; aggregating more student states pulls the student towards
+   the expert's recovery loop. Control runs (in progress): r3 recipe with training seed 1 (seed variance), and rounds
+   0 + 3 + 4 from scratch (data vs warm start).
+4. **Review (Gemini 4 Neon, user-relayed; checked against the code).** (a) The label cliff is
+   `pickup_expert.SEGMENT_TOL = 120` counts (lines 200, 207): just inside it the expert descends, just outside it
+   retreats — a discontinuity MSE averages into hovering. Suggested fix for later: a smooth, stateless recovery
+   labeller. (b) Warm starts restart OneCycle at the full max_lr 1e-3 (`train_e2e.py:196`); a plausible cause of the
+   warm-start regressions, not yet separated from data effects (r4s will tell). (c) Fixed before the 2900 run: the
+   sim done-trigger statistic (`eval_5cb_sim.py:115`) now also requires the jaw goal ≥ `SUCCESS_GRIPPER_MIN`, exactly
+   as the real runner's `DoneTrigger`. Descriptive statistic only; the gates are unchanged. Neon's "zero privileged
+   leaks in the eval" and "safety rails match 5c-A" agree with my own reading. That agreement is not a test.
+5. **Controls not finished.** The Modal workspace was disabled at ~09:10 (spend/credit limit, not a code fault).
+   r3s1 stopped at epoch 27/40 and r4s at 23/40, before OneCycle's LR decay, so their snapshots answer neither
+   question (seed variance, warm start vs data) and were not evaluated. Round 5 was aborted earlier (5 shards, unused).
+   **Gate student = r3** (`student_r3.pt` → `policies/pickup_e2e/student.pt`), chosen on 3900 before any 2900 run.
+   Its 3900 numbers are selection-biased upward (best of six on the same 32 episodes).
+
+**Result (2900, run once, `student.pt` sha256 `410e8d58…0629657` = student_r3; log `outputs/gate_5cb_2900_r3.txt`):**
+
+| Gate | Rule | Result | Prediction | Verdict |
+| --- | --- | --- | --- | --- |
+| Clean, n = 64 | ≥ 48 / 64 | **46 / 64 (72 %)**, median 92 steps | 55–80 % | **FAIL** (borderline: 2 short, < 1 SE) |
+| Harsh + flare + bursts, n = 32 | ≥ 65 % | **27 / 32 (84 %)** | 45–70 % | PASS — prediction wrong (too low) |
+| 4 cm nudge, n = 16 | ≥ 65 % | **4 / 16 (25 %)** | 40–70 % | **FAIL** — prediction wrong (too high) |
+| CPU latency | < 15 ms | **1.96 ms** median, p99 2.55 (1 thread) | 2–4 ms | PASS |
+
+- **Decision rule → 2 of 4 gates fail: 5c-B does not go to the real arm by default.** The user decides whether to run
+  `real_5cb_pick_and_throw.py` anyway as a head-to-head (it is dry-run tested; sha256 frozen in `config.py`).
+- For comparison (different start, P2): 5c-A's sim gate on the same 2900 draws was clean 57 / 64 (89 %), nudge
+  13 / 16 (81 %). 5c-B is clearly behind 5c-A in sim on clean and nudge.
+- Harsh beat clean on the same 32 episodes (27 vs 22 / 32); r4 showed the same on 3900. Untested hypothesis: training
+  augments 75 % of sequences (`train_e2e.AUG_P`), so clean renders are the minority input.
+- Done trigger: 79 fired, 77 with the ball seated (97 %; prediction ≥ 90 % ✓); fired in 77 / 77 successes (✓). The 2
+  false triggers were both under harsh — on the arm that is a throw with an empty cup (no safety issue, a lost trial).
+- Nudge failures: the same mode as the 3900 traces — after the shove the cup sits off the expert's hover→target
+  corridor, where the expert's labels flip descend / retreat (`SEGMENT_TOL`), and the student hovers or swats.
+
+**Zero-shot real frames (`20261122_232456`, `outputs/realframes_5cb_r3.txt`):** (1) where wrist.pt p ≥ 0.8, the
+student's aux ball estimate is within 2 cm on 36 / 48 frames (median 0.76 cm, p90 4.1 cm) — mostly agrees, with a tail.
+(2) Flare frame `trial05_a2 k105`: jaw −0.04, |arm 2–4| ≤ 0.1, done 1.0 — **pass** (calm, ball seated).
+`trial01_a1 k140` (replay k138/141): the jaw keeps opening (+0.64 / +0.58) but |arm 2–4| reaches 0.94 / 0.65 —
+**fails the ≤ 0.5 criterion as written**. Context (my reading, not part of the rule): the cup is still curling up
+(tilt 26° → 14°), so the large actions continue the lift rather than react to the flare. Open-loop replay with held
+snapshots, so neither result is a closed-loop test.
+
+**What I'd change next (not done):** a smooth, state-only approach labeller without the `SEGMENT_TOL` cliff; cut
+stalled episodes (they were ~40 % of round-4 steps, and the loss is averaged per step); add the encoder-kinematics cup
+position (and ball − cup) to the proprio; select checkpoints by a short closed-loop run, not offline action MSE (r4 had
+the lower val MSE and the worse closed loop). A full-episode RL teacher is the bigger option; 5b's 8 RL runs are the
+warning on its cost.
+
 ## 2026-11-22 — Step 5c-A.4 Commissioning Run 2 (`20261122_225652`, 5 trials) + vision `in_cup` envelope & `upright_open` latch
 
 **Commissioning run (`data/pickup_5ca_real/20261122_225652/`, 5 real trials with glare-hardened `wrist.pt` v2 + pan-hold Fix #1):**
