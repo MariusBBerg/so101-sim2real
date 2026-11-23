@@ -2,6 +2,77 @@
 
 Prediction first, then result. Newest entry at the top.
 
+## 2026-11-23 — Step 6 PRE-REGISTRATION: seated-ball handoff rule (replaces the learned done trigger on the real arm)
+
+Agreed with the user (option 1 of the run-3 analysis below): the actor `ppo_run2.npz` unchanged; only the handoff
+trigger changes. Run 3 stays in reserve.
+
+**Rule (`sim/pickup_rl.SeatedRule`, shared by the sim checks, the trace replay and the real runner).** Per step:
+pose ok = from the encoders' kinematics, cup tilt ≤ 20°, the cup's seat point (a seated ball's centre) ≥ 6 cm above
+the table (ball radius subtracted; the same height the sim's success rule uses), jaw goal ≥ 2900; wrist ok = wrist.pt
+p ≥ 0.8 and |rel_cup| < 3 cm. Fires when the current frame's pose is ok and ≥ 5 of the last 10 frames had pose ok and
+wrist ok. The learned done head is logged but no longer triggers the handoff.
+
+**Checks, in this order, before any real trial:**
+1. **Replay on the real traces** (sessions 1–3, every attempt; the logged inputs, so it shows when the rule *would*
+   have fired, not what the arm would have done after). Pass: fires in the four target failures (s1 `trial06_a1`,
+   `trial10_a1`, s3 `trial01_a1`, `trial02_a1`) and in ≥ 90 % of the attempts where the learned trigger fired; **zero
+   fires in lifts with no ball in the cup** (checked on the wrist snapshot nearest the firing step where the outcome
+   does not say it). Prediction: catches all four targets, ≥ 95 % of the successes, 0 empty fires.
+2. **CPU sim (fine cup, seed 3900 — validation; `gate1.py`, the rule's statistics next to the learned trigger's):**
+   pixels clean n = 64, harsh n = 32, clean + drop n = 32; sensors clean + blind (run-3 sensor file) n = 64,
+   clean + blind + drop n = 32. Pass: the rule fires in ≥ 95 % of the clean successes; **false handoffs (fired while
+   the privileged done label is false) ≤ 5 % of fired** in every arm, the drop arms included (the learned trigger:
+   12–19 % there). Prediction: fires in ≥ 97 % of clean successes, false handoffs ≤ 3 % (drop arms: the ball is gone
+   and the wrist sees it, so the rule should not fire).
+3. **Real test (the user; unchanged beige wall, no room changes):** the 10-trial protocol, both sides of the arm.
+   Prediction: pickups as before (14 / 20 so far) with the handoff firing in every seated pickup; **end-to-end ≥ 7 / 10**;
+   false handoffs ≤ 1 / 10. GO rule for keeping the rule: end-to-end ≥ 7 / 10 and ≤ 1 false handoff.
+
+**Check 1 result (`experiments/rl_pickup/rule_replay.py`, `outputs/rl_pickup/rule_replay.log`, 35 real attempts):
+FAIL on recall, precision good.**
+- Targets (attempt 1): **1 / 4** — s3 `trial02_a1` fires at k106; s1 `trial06_a1`, `trial10_a1`, s3 `trial01_a1` never
+  fire (their second attempts do: k98, k154, k96).
+- Attempts where the learned trigger fired: the rule fires in **10 / 15 (67 %)** (rule ≥ 90 %), 3–10 steps earlier
+  when it does; misses s1 T02, T03, T07, s2 T05, T08 a2.
+- Fires in attempts scored as failed pickups: 8 (s1 T06 a2, T10 a2, T12 a2; s2 T07 a1, T08 a1; s3 T01 a2, T02 a1,
+  T02 a2). Snapshots checked: s2 `trial07_a1` k239 and s1 `trial12_nudge_a2` k75 show the ball in the cup; s3
+  `trial02_a1` fired at k106 while the trace had the ball at the seat (p 1.0, 5 mm, k100–112), the k120 snapshot shows
+  it already back on the table. **No fire on an empty lift found**: these are seated balls the learned head missed.
+- Why the recall is low: in real lifts wrist.pt reaches p ≥ 0.8 near the seat on too few frames (some successful
+  lifts: 33–55 % of frames at p ≥ 0.5).
+By the pre-registered rule the rule alone does not go to the real arm. Not tuned on these traces (that would fit the
+rule to the data it is judged on).
+
+**Amendment (user-approved, before check 2 runs): handoff = learned trigger OR seated rule**, thresholds unchanged.
+Chosen after seeing check 1's replay (the two fail in different places: the learned head misses seated balls when the
+wrist is unsure; the rule misses lifts where the wrist rarely reaches p ≥ 0.8), so check 1 cannot validate it; on the
+replay the union fires in all 15 learned-trigger attempts plus the 8 seated balls the learned head missed (rescuing s1
+T06, T10, s3 T01 on attempt 2, s3 T02 / s2 T07 / s2 T08 on the attempt itself). **Check 2 (CPU, as pre-registered
+above) now reports rule-only, learned-only and OR; the go rule applies to OR:** OR fires in ≥ 95 % of the clean
+successes and **false handoffs ≤ 5 % of fired in every arm, the drop arms included** (the learned trigger alone was
+12–19 % there, so OR may fail on this). Pass → wired into the real runner; fail → back to the user.
+
+**Check 2 result (`outputs/rl_pickup/rule_check2.log`; CPU fine cup, seed 3900, `ppo_run2.npz`): OR FAILS the
+pre-registered false-handoff rule.** False = fired while the privileged done label was false:
+
+| Arm | learned | rule | **OR** | OR fired in successes |
+| --- | --- | --- | --- | --- |
+| clean, pixels, n = 64 (64 / 64) | 0 / 64 | 14 / 64 (22 %) | **14 / 64 (22 %)** | 64 / 64 |
+| harsh, pixels, n = 32 (30 / 32) | 0 / 30 | 4 / 30 (13 %) | **4 / 30 (13 %)** | 30 / 30 |
+| clean + drop, pixels, n = 32 | 5 / 30 (17 %) | 12 / 27 (44 %) | **17 / 30 (57 %)** | 27 / 27 |
+| clean + blind, sensors, n = 64 | 3 / 61 (5 %) | 15 / 60 (25 %) | **16 / 61 (26 %)** | 60 / 60 |
+| clean + blind + drop, sensors, n = 32 | 2 / 25 (8 %) | 8 / 25 (32 %) | **9 / 26 (35 %)** | 25 / 25 |
+
+By the amendment: fail → back to the user; not wired into the runner.
+**Diagnosis of the rule's "false" fires (`outputs/rl_pickup/rule_false_kind.log`, a breakdown of the same arms, not a
+re-test):** ball-to-seat distance at the rule's firing step. Clean: 13 / 14 at **13–21 mm** (in the cup, just outside
+the privileged 12 mm radial envelope, still settling), 1 / 14 at 229 mm (a real empty handoff). Clean + drop: 12 / 13
+at 13–20 mm, 1 / 13 at 270 mm. So by "ball > 4 cm from the seat" the rule's empty handoffs are **1 / 64 (1.6 %)** clean
+and **1 / 27 (3.7 %)** with drops. The pre-registered metric (the privileged seated label) counts a ball still rolling
+into the seat as false; the rule fires 3–10 steps earlier than the learned trigger, so it is hit hardest by that. The
+learned trigger's 5 / 30 in the drop arm have not been broken down the same way.
+
 ## 2026-11-23 — Step 6 run 3: long lift-phase blindness — sensor model change and its check on run 2
 
 **Sensor model change** (`sim/sensor_model.py` "blind", `experiments/rl_pickup/fit_blind.py` →

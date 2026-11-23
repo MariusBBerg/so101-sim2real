@@ -161,3 +161,49 @@ def export_torch(net):
             "gru_wih": g(net.gru.weight_ih_l0), "gru_whh": g(net.gru.weight_hh_l0), "gru_bih": g(net.gru.bias_ih_l0),
             "gru_bhh": g(net.gru.bias_hh_l0), "h1_w": g(net.h1.weight), "h1_b": g(net.h1.bias),
             "h2_w": g(net.h2.weight), "h2_b": g(net.h2.bias)}
+
+
+class SeatedRule:
+    """Step 6 handoff rule without the learned done head (LAB_NOTES Step 6, seated-ball rule; real runner and sim
+    checks share this code). Per 30 Hz step, from what the real arm has:
+      pose ok  = from the ENCODERS' kinematics: cup tilt <= tilt_max_deg, the cup's seat point (where a seated ball's
+                 centre sits) >= height_min above the table (ball radius subtracted), and the jaw GOAL >= jaw_min;
+      wrist ok = wrist.pt p >= p_min and |rel_cup| < rel_max (the ball at the seat).
+    Fires (once) when the current frame's pose is ok and at least `need` of the last `window` frames had pose ok AND
+    wrist ok."""
+
+    def __init__(self, model, rest, window=10, need=5, p_min=0.8, rel_max=0.03, tilt_max_deg=20.0, height_min=0.06,
+                 jaw_min=2900):
+        import mujoco
+        from sim.throw_cup import CUP_BODY
+        self._mj, self.model, self.kin = mujoco, model, mujoco.MjData(model)
+        self.cup = model.body(CUP_BODY).id
+        self.rest = np.asarray(rest, float)
+        self.window, self.need, self.p_min, self.rel_max = window, need, p_min, rel_max
+        self.cos_tilt_min = float(np.cos(np.radians(tilt_max_deg)))
+        self.height_min, self.jaw_min = height_min, jaw_min
+        self.reset()
+
+    def reset(self):
+        self.hist, self.fired = [], False
+
+    def pose(self, enc, jaw_goal):
+        """(pose ok, tilt deg, seat height above the table m) from the encoders."""
+        from sim.throw_model import BALL_RADIUS
+        self.kin.qpos[:6] = enc
+        self._mj.mj_kinematics(self.model, self.kin)
+        cr = self.kin.xmat[self.cup].reshape(3, 3)
+        seat = self.kin.xpos[self.cup] + cr @ self.rest
+        height = float(seat[2] - BALL_RADIUS)
+        ok = cr[2, 2] >= self.cos_tilt_min and height >= self.height_min and jaw_goal >= self.jaw_min
+        return bool(ok), float(np.degrees(np.arccos(np.clip(cr[2, 2], -1, 1)))), height
+
+    def update(self, enc, jaw_goal, wrist_rel, wrist_p):
+        """One step. Returns True on the step the rule fires (only once per attempt)."""
+        pose_ok, _, _ = self.pose(enc, jaw_goal)
+        wrist_ok = wrist_p >= self.p_min and float(np.linalg.norm(wrist_rel)) < self.rel_max
+        self.hist = (self.hist + [pose_ok and wrist_ok])[-self.window:]
+        if self.fired or not pose_ok or sum(self.hist) < self.need:
+            return False
+        self.fired = True
+        return True

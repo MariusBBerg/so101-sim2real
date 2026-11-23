@@ -58,6 +58,8 @@ def _init(const, actor):
     from sim.sensor_model import PARAMS_PATH, load_params
     run3 = PARAMS_PATH.parent / "sensor_model_run3.npz"
     _W["sensor_run3"] = SensorNP(load_params(run3)) if run3.exists() else None
+    from sim.pickup_rl import SeatedRule
+    _W["rule"] = SeatedRule(env.model, const["rest"])
     _W.update(const=const, env=env, inputs=ActorInputs(env.model, const["rest"]), actor=ActorNP(actor),
               sensor=SensorNP(), c920=None, wrist=None)
     _W["lazy"] = lambda: _W.update(c920=C920PickupEstimator(C920_CKPT, device="cpu"),
@@ -101,6 +103,9 @@ def run(args):
     from sim.pickup_e2e import done_label
     from sim.pickup_env_mjx import SUCCESS_GRIPPER_MIN
     done_run, trigger_step, trigger_seated, success_t = 0, None, None, None
+    rule, rule_step, rule_seated = _W["rule"], None, None      # the seated-ball rule (sim/pickup_rl.SeatedRule)
+    rule_ball_mm = None                                        # ball-to-seat distance when the rule fired
+    rule.reset()
     for t in range(MAX_STEPS):
         if source == "sensor":
             (rel, p), c = sensor.step(*sensor_truth(env, const))
@@ -128,12 +133,18 @@ def run(args):
                 burst_left = max(0, burst_left - 1)
             rel, p = _W["wrist"](small, order="rgb")
             c_in = c920_input(c920_out, age)
-        obs = inputs(rel, p, c_in, env.encoders(), env.data.qvel[:6], env.goal)
+        enc = env.encoders()
+        obs = inputs(rel, p, c_in, enc, env.data.qvel[:6], env.goal)
         action, done_p = actor.step(obs)
         done_run = done_run + 1 if (done_p >= DONE_THRESH and env.goal[5] >= SUCCESS_GRIPPER_MIN) else 0
         if trigger_step is None and done_run >= DONE_STEPS:
             in_cup, _, tilt, height = env.ball_in_cup()
             trigger_step, trigger_seated = t, bool(done_label(in_cup, height, tilt, env.goal[5]))
+        if rule_step is None and rule.update(enc, env.goal[5], np.asarray(rel), float(p)):
+            in_cup, _, tilt, height = env.ball_in_cup()
+            rule_step, rule_seated = t, bool(done_label(in_cup, height, tilt, env.goal[5]))
+            cr = env.data.xmat[env.cup].reshape(3, 3)
+            rule_ball_mm = float(np.linalg.norm(env.data.xpos[env.ball] - (env.data.xpos[env.cup] + cr @ const["rest"]))) * 1000
         if drop and not dropped and env.data.xpos[env.cup][2] > DROP_CUP_Z_M:
             import mujoco
             from sim.throw_model import BALL_RADIUS
@@ -162,10 +173,27 @@ def run(args):
                 nudged = True
         if env.step(action) == "success" and success_t is None:
             outcome, steps, success_t = "success", t + 1, t
-        if success_t is not None and (trigger_step is not None or t - success_t >= POST_SUCCESS_STEPS):
+        if success_t is not None and ((trigger_step is not None and rule_step is not None)
+                                      or t - success_t >= POST_SUCCESS_STEPS):
             break
+    fires = [(st, se) for st, se in ((trigger_step, trigger_seated), (rule_step, rule_seated)) if st is not None]
+    or_step, or_seated = min(fires) if fires else (None, None)   # learned trigger OR seated rule: the first one
     return {"i": i, "outcome": outcome, "steps": steps, "nudged": nudged, "trigger_step": trigger_step,
-            "trigger_seated": trigger_seated, "dropped": dropped}
+            "trigger_seated": trigger_seated, "dropped": dropped, "rule_step": rule_step, "rule_seated": rule_seated,
+            "or_step": or_step, "or_seated": or_seated, "rule_ball_mm": rule_ball_mm}
+
+
+def _trigger_stats(rows, ok):
+    """learned / rule / OR: fired, false (fired while the privileged done label was false), fired in successes."""
+    parts = []
+    for name, step, seated in (("learned", "trigger_step", "trigger_seated"), ("rule", "rule_step", "rule_seated"),
+                               ("OR", "or_step", "or_seated")):
+        fired = [r for r in rows if r[step] is not None]
+        false = sum(not r[seated] for r in fired)
+        in_succ = sum(r[step] is not None for r, o in zip(rows, ok) if o)
+        parts.append(f"{name}: fired {len(fired)}, false {false} ({100 * false / max(len(fired), 1):.0f} %), "
+                     f"in successes {in_succ}/{int(ok.sum())}")
+    return " | ".join(parts)
 
 
 def main(actor=ACTOR, arms=ARMS, seed=SEED):
@@ -186,6 +214,7 @@ def main(actor=ACTOR, arms=ARMS, seed=SEED):
                   f"{len(fired)} (seated at trigger {sum(bool(r['trigger_seated']) for r in fired)}), fired in successes "
                   f"{sum(r['trigger_step'] is not None for r in rows if r['outcome'] == 'success')}/{ok[name].sum()}"
                   f"{'; dropped ' + str(sum(r['dropped'] for r in rows)) if 'drop' in level else ''}  "
+                  f"\n             {_trigger_stats(rows, ok[name])}"
                   f"[{time.time() - t0:.0f} s]", flush=True)
     for label, a, b, margin in RULES:
         if a in ok and b in ok:
