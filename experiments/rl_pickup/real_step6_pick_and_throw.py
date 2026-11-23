@@ -207,6 +207,18 @@ def run_actor_attempt(bus, wrist_cap, map1, map2, c920_worker, policy, cup_kin, 
     return succeeded, attempt_log
 
 
+def read_c920_frame(cap, tries=40, wait_s=0.05):
+    """The latest C920 frame, retrying for up to tries * wait_s seconds (session 20261123_195021: one empty read
+    crashed the runner at imwrite). None if the camera gives nothing; the caller then skips the trial (nothing has
+    moved yet)."""
+    for _ in range(tries):
+        frame = read_fresh(cap, flush=3)
+        if frame is not None and frame.size:
+            return frame
+        time.sleep(wait_s)
+    return None
+
+
 def open_jaw_gently(bus, pose):
     """Before the level-cup handoff: if the jaw is still more than 50 counts from open (e.g. after a learned-trigger
     handoff with the jaw pinching), open it slowly where the cup is (session 20261123_182017 T04: the handoff opened it
@@ -320,7 +332,11 @@ def main():
                 if not ask("Place loose ball (10-25 cm, +-35 deg) and red bowl (30-37 cm). "
                            "Hands & ruler OUT of frame. Enter to start autonomous trial."):
                     break
-                c920_frame = read_fresh(c920_cap, flush=3)
+                c920_frame = read_c920_frame(c920_cap)
+                if c920_frame is None:
+                    print("  The C920 gave no frame for ~2 s (USB / camera hiccup). Nothing has moved. Check the camera "
+                          "cable, then press Enter to retry this trial (Ctrl+C to stop).")
+                    continue
                 cv2.imwrite(str(folder / f"{tag}_v7start_c920.jpg"), c920_frame)
                 bx, by, bp = bowl_est(c920_frame, order="bgr")
                 c920_seed = c920_est(c920_frame, order="bgr")

@@ -274,3 +274,24 @@ def test_jaw_opens_gently_before_the_handoff(monkeypatch):
     assert after[6] == R.OPEN and jaw[-1] == R.OPEN and len(jaw) > 5 and all(b >= a for a, b in zip(jaw, jaw[1:]))
     bus2 = _MockBus(np.array([2048, 2048, 2048, 2048, 2048, R.OPEN]))
     assert R.open_jaw_gently(bus2, {**pose, 6: R.OPEN - 20})[6] == R.OPEN - 20 and not bus2.writes
+
+
+class _FlakyCap:
+    """Fails `fails` reads, then returns frames (fails=None: never a frame)."""
+
+    def __init__(self, fails):
+        self.fails, self.n = fails, 0
+
+    def read(self):
+        self.n += 1
+        if self.fails is None or self.n <= self.fails:
+            return False, None
+        return True, np.full((360, 640, 3), 50, np.uint8)
+
+
+def test_c920_read_retries_and_never_returns_an_empty_frame(monkeypatch):
+    """Real crash (20261123_195021): one empty C920 read reached cv2.imwrite."""
+    monkeypatch.setattr(R.time, "sleep", lambda s: None)
+    frame = R.read_c920_frame(_FlakyCap(fails=20))
+    assert frame is not None and frame.shape == (360, 640, 3)
+    assert R.read_c920_frame(_FlakyCap(fails=None), tries=5) is None
