@@ -7,6 +7,8 @@
 Episodes: seed 3900's draws (experiments/pickup/teacher_cpu.make_job_data), start at v7_start + jitter
 (sim/pickup_e2e.v7_episodes), native MuJoCo FINE cup. Success = PickupCPU's privileged rule (10 held steps), max 300.
 Rules: clean pair (n=64) (b) >= (a) - 8 points; harsh pair (n=32) (b) >= (a) - 10 points. Moderate (a) descriptive.
+A level "<level>+nudge" adds eval_5cb_sim's nudge (4 cm sideways when the cup first comes within 7 cm above / 5 cm
+beside the resting ball; validation only, added after PPO run 1).
 
 Run from the repo root:  .venv/bin/python -m experiments.rl_pickup.gate1
 """
@@ -55,6 +57,8 @@ def _init(const, actor):
 
 def run(args):
     draw, i, source, level, seed = args
+    nudge, nudged = level.endswith("+nudge"), False
+    level = level.replace("+nudge", "")
     from sim.pickup_e2e import c920_input
     from sim.pickup_rl import c920_vec, sensor_truth
     from sim.sensor_model import SEVERITIES
@@ -109,10 +113,24 @@ def run(args):
             c_in = c920_input(c920_out, age)
         obs = inputs(rel, p, c_in, env.encoders(), env.data.qvel[:6], env.goal)
         action, _ = actor.step(obs)
+        if nudge and not nudged:          # eval_5cb_sim's trigger: 4 cm sideways, alternating sides
+            import mujoco
+            from sim.throw_model import BALL_RADIUS
+            cr = env.data.xmat[env.cup].reshape(3, 3)
+            seat = env.data.xpos[env.cup] + cr @ const["rest"]
+            ball = env.data.xpos[env.ball]
+            if (ball[2] < BALL_RADIUS + 0.005 and 0.0 < seat[2] - ball[2] < 0.07
+                    and np.linalg.norm(seat[:2] - ball[:2]) < 0.05):
+                side = 1.0 if i % 2 == 0 else -1.0
+                env.data.qpos[env.ball_q:env.ball_q + 2] += np.array([0.0, side * 0.04]) @ const["rot"]
+                env.data.qvel[env.ball_v:env.ball_v + 6] = 0
+                mujoco.mj_forward(env.model, env.data)
+                env.ball0 = env.data.xpos[env.ball][:2].copy()
+                nudged = True
         if env.step(action) == "success":
             outcome, steps = "success", t + 1
             break
-    return {"i": i, "outcome": outcome, "steps": steps}
+    return {"i": i, "outcome": outcome, "steps": steps, "nudged": nudged}
 
 
 def main(actor=ACTOR, arms=ARMS, seed=SEED):

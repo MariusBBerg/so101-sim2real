@@ -128,6 +128,45 @@ stopped PPO from shrinking the std.
   sooner. If `updates_done` stays below ~4 / 16, the guard is too tight (noted for run 2).
 - Start value for the abort rule: validation ≈ 55–58 % (the bench), not the 53 % predicted from Gate 0.
 
+**Run 1 result (`rl_pickup_run1`, Modal A10, seed 0, 200 iterations = 49M steps, ~55 min; log + history
+`outputs/rl_pickup/rl_pickup_run1/`).** Critic warm-up 3 iterations (explained variance 0.73); no abort rule came
+close; `logp_replay_error` 0.000 throughout; 16 / 16 actor updates from iteration 9 on (the early stop cut only the
+first five); std 0.100 → 0.095; KL to SFT 0.03 → 3.1 (the policy left the expert's behaviour, while validation rose).
+
+| MJX validation (3900, deterministic, no nudges) | it 10 | it 40 | it 100 | it 150 | **it 190 (selected)** | it 200 |
+| --- | --- | --- | --- | --- | --- | --- |
+| success | 57 % | 73 % | 83 % | 89 % | **92.9 %** | 92.2 % |
+| clean / moderate | 64 / 51 | 82 / 64 | 91 / 74 | 97 / 81 | **98 / 88** | 99 / 85 |
+| false handoffs (of fired) | 24 % | 8 % | 3 % | 1.6 % | **1.7 %** | 1.5 % |
+| trigger fired in successes | 35 % | 44 % | 66 % | 70 % | **67 %** | 69 % |
+| lost | 31 % | 21 % | 13 % | 9 % | **6 %** | 7 % |
+
+Training (stochastic, std ~0.1) at the end: unnudged 83 %, harsh 55 %, **nudged 27 %** (from 1 %; rising steeply over
+the last 50 iterations). Predictions: validation ≥ 70 % ✓ (central 75 %: too low); nudged ≥ 30 % ✗ (27 %, and see the
+CPU check below); false handoffs ≤ 5 % ✓. Selected by the pre-registered rule: **iteration 190**,
+`policies/rl_pickup/ppo_run1.npz` sha256 `759305322072c268031309f7c6a7fbb7759bf2de9e1a4f83e6d07251c39e100a`.
+
+**Gate 1b (CPU fine cup, seed 3900 — validation, `outputs/rl_pickup/gate1b_run1.log`): PASS.**
+
+| Arm | SFT (Gate 1) | PPO run 1 |
+| --- | --- | --- |
+| clean, sensors, n = 64 | 45 / 64 (70 %) | **64 / 64 (100 %)** |
+| clean, pixels, n = 64 | 44 / 64 (69 %) | **63 / 64 (98 %)** |
+| harsh, sensors, n = 32 | 15 / 32 (47 %) | **26 / 32 (81 %)** |
+| harsh, pixels, n = 32 | 19 / 32 (59 %) | **32 / 32 (100 %)** |
+| moderate, sensors, n = 64 | 32 / 64 (50 %) | **58 / 64 (91 %)** |
+
+Clean (b) − (a) = −1.6 (rule ≥ −8 ✓); harsh +18.8 (rule ≥ −10 ✓; above the +15 "model too pessimistic" flag: the
+real-calibrated harsh sensors are now clearly harder than the sim's harsh renders, as designed). Median 77–80 steps
+(SFT 81–87). The MJX → CPU worry from Gate 0 did not show: CPU clean 100 % vs MJX 98 %. Seed 3900 picked the checkpoint
+(on MJX + sensors only), so these numbers are validation, optimistic by some selection bias.
+
+**Nudge check (validation, added after run 1, `outputs/rl_pickup/nudge_val_run1.log`):** `gate1.py` got a
+"+nudge" level with `eval_5cb_sim`'s trigger (4 cm sideways when the cup first comes within 7 cm above the resting
+ball). CPU fine cup, seed 3900, clean, n = 48: **pixels 4 / 48 (8 %), sensors 5 / 48 (10 %)**. 5c-A recovered 13 / 16
+(81 %, P2, seed 2900) in its gate. The final gate's "nudge better than 5c-A" rule would fail, so the one-shot seed
+4900 is **not** run yet. Nudge recovery is run 2's target (to be pre-registered).
+
 ## 2026-11-23 — Step 6 PRE-REGISTRATION: SFT → asymmetric recurrent PPO; sensor model and Gate 1
 
 Plan: `plans/step6_rl_pickup.md`. Written before any calibration data, SFT data or policy exists. 5c-A (`135cece`) and
