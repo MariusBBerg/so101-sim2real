@@ -2,6 +2,106 @@
 
 Prediction first, then result. Newest entry at the top.
 
+## 2026-11-23 — Step 6 Stage 2 PRE-REGISTRATION: recurrent asymmetric PPO on MJX (Gate 0 result, design, run 1)
+
+Written before any GPU run. Budget: **3 PPO runs** (user), then re-decide. Plan: `plans/step6_rl_pickup.md`.
+
+**Gate 0 — MJX-coarse vs CPU-fine parity of the SFT actor (`experiments/rl_pickup/mjx_parity.py`, seed 3900, n = 64,
+deterministic, MJX `jax` impl on the Mac CPU; rule: clean |MJX − CPU| ≤ 10 points).**
+- **First run: FAIL, own bug.** MJX 28 / 64 vs CPU 45 / 64 (−26.6). The new env (`sim/pickup_rl_mjx.py`) draws training
+  nudges by default (`NUDGE_P` 0.5), and the parity script left that on: half the MJX episodes were shoved, the CPU arm
+  was not. Found by elimination (logs `outputs/rl_pickup/{parity_diag,cpu_coarse_diag,replay_diag,obs_diag}.log`):
+  (1) the CPU with the **coarse** cup scores the same as the fine cup (45 / 64 clean, 31 / 64 moderate), so the cup
+  model is not it; (2) replaying 12 CPU action sequences open loop in MJX (nudges off): the arm agrees within 0.1° before
+  contact, the ball within mm after, the final ball heights match in 11 / 12, so the physics is not it; (3) the
+  sensor inputs agree within the modelled noise. Fix: `nudge_p` is an env argument, 0 for parity and evaluation.
+- **Corrected run (`outputs/rl_pickup/mjx_parity_sft_v2.log`): clean MJX 39 / 64 (61 %) vs CPU 45 / 64 → −9.4 points,
+  PASS** (borderline: ~1.5 SE, the rule applied as written). Moderate 29 / 64 vs 32 / 64 (−4.7, descriptive). Part of
+  the remaining gap is the env's "lost" ending (16 clean episodes): the CPU arm runs on for 300 steps instead. This is a
+  re-run after a fix, so it is validation, not a clean test.
+- Nudge hygiene (`outputs/rl_pickup/nudge_diag.log`, every episode nudged): the teleport is gentle (ball speed within 3
+  steps after it: median 0.00, max 0.21 m/s, none > 1 m/s), but the SFT actor recovers **1 / 45** nudged episodes and
+  swats 13 balls beyond 60 cm. That is the main thing PPO has to learn.
+
+**Env (`sim/pickup_rl_mjx.py`, wraps `PickupMJX`: same plant, servo, goal screen, in-cup and success rules):**
+v7_start + jitter; ball anywhere in the zone; full domain randomization incl. hidden sag −1…+4.5°; 240 steps (the
+real attempt length). Simulated sensors inside the env state, severity per episode 30 / 40 / 30 %. Actor inputs (42) =
+`ActorInputs`' formulas in JAX (checked equal: max difference 0.0). Critic inputs (72, privileged): the actor inputs +
+true ball / velocity / ball in the cup frame, sag, frictions, torque scale, in_cup / near / tilt / height, counters,
+sensor severity and hidden state, nudge flag, done label. Nudges in 50 % of the episodes: 3–6 cm, any direction, the
+resting ball only (a teleport out of the cup would be unphysical), half geometric (the seat 3–8 cm above the ball, as
+the eval's trigger), half at a random step 15–150; the moved ball ≥ 3.5 cm from the seat and the jaw tip; **the progress
+potential is reset to the moved ball on that step** (user), and the knock-away reference moves with it. No knock-away
+ending (user: chase and re-scoop); the episode ends as "lost" only when the ball is beyond 40 cm from the base edge,
+> 70° off the axis, or off the table, while not carried. Reward = `PickupMJX`'s terms unchanged (potential-based
+progress, lift ladder, first-lift milestone, stall, action rate, refused goal, success bonus + remaining steps), lost
+= −0.5. Trade-off: no new reward terms, so 5b's eight runs of reward debugging carry over, but nothing rewards a fast
+handoff beyond the remaining-steps bonus.
+
+**PPO (`experiments/rl_pickup/ppo_rnn.py`, settings `config.RL_PICKUP_PPO`):**
+1. Actor = the SFT GRU, all weights trained, input normalization fixed. Gaussian on the linear means, learned per-joint
+   log std **started at −1.5 (std 0.22)** (user: not 0.6–1.0), range [−2.5, −0.7]. No entropy bonus.
+2. **Synchronous full episodes:** each iteration resets 1,024 envs and runs 240 steps; finished envs are masked.
+   **PPO replays whole episodes from h0 = 0 (`lax.scan` BPTT)** in minibatches of 256 episodes, 4 epochs (user). Cost:
+   finished envs keep stepping (~half the compute at the expert's ~85-step median).
+3. **Critic warm-up:** actor and log std frozen, critic only, until explained variance ≥ 0.7 (max 30 iterations) (user).
+4. Loss = PPO clip (0.2) + 0.5 × value MSE + KL anchor to the SFT means (same std; coefficient 1.0 → 0 linearly over
+   100 iterations) + **0.2 × BCE on the done head** (privileged label, pos_weight 5, as SFT) (user). lr 1e-4 → 2e-5.
+   **KL early stop:** the remaining minibatch updates of an iteration are skipped once approx KL > 0.02 (added after the
+   smoke test, below). 200 iterations max = 49M env steps.
+5. Logged every iteration: success by severity and nudged, lost / timeout, explained variance, approx KL, clip
+   fraction, **logp replay error** (|replayed − rollout log prob| before the update: must be ~0), **done trigger** (the
+   real runner's rule: p ≥ 0.5 with the jaw goal ≥ 2900 for 10 steps): fired share, **false handoffs** (fired while
+   the privileged done label is false), fired in successes. Every 10 iterations: deterministic validation on seed
+   3900's 64 draws × 16 sensor-noise replicas (clean / moderate halves), MJX, no nudges.
+
+**Local smoke test (`experiments/rl_pickup/ppo_smoke.py`, 4 envs × 12 steps; `outputs/rl_pickup/ppo_smoke.log`):**
+logp replay error **0.0** (BPTT reproduces the rollout); the actor unchanged through warm-up (max |Δ| 0.0, log std
+−1.5); changed after PPO; checkpoint round-trips; all metrics finite. Two own bugs fixed: the iteration where the
+warm-up ends was labelled "ppo" (bookkeeping), and the first PPO update moved the policy hard (clip fraction 0.41,
+approx KL 0.04 on 24-sample minibatches) → the KL early stop above (it then stopped after 1 of 4 updates). Real
+minibatches are ~1,000× larger, so the smoke overstates this; the guard stays.
+
+**Run 1 predictions and rules (validation metric = `val_success`, seed 3900, MJX, deterministic):**
+- Start (iteration 0, SFT): `val_success` ≈ 53 % (Gate 0: clean 61 %, moderate 45 %).
+- Prediction: `val_success` ≥ 70 % by 200 iterations (central 75 %); training success on nudged episodes from ~2 % to
+  ≥ 30 %; false handoffs ≤ 5 % of fired triggers.
+- **Abort early** (counts as the run): `val_success` > 15 points below its start at two evaluations in a row after
+  iteration 40 (collapse), or `logp_replay_error` > 0.01 (a bug).
+- **Checkpoint selection:** the highest `val_success` (ties → the later one). This makes 3900 validation, not a test.
+- **Next gates on the selected checkpoint, on the CPU:** Gate 1b (sensor vs pixels on 3900, same rules as Gate 1),
+  then the pre-registered final paired gate on seed 4900 (both 5c-A and the PPO policy, run once).
+
+**Before the first GPU run:** a Gemini 4 Neon audit of the env + reward + PPO code (read-only, `agy`); a 3-iteration
+bench on Modal (`wynzi2`, `modal_ppo.py bench 3`: compile time, steps/s, buffer overflows; not a run). Both need the
+user's go-ahead (GPU credits).
+
+**Gemini 4 Neon audit (run by the user, pasted in; every finding checked against the code before changing it).**
+Two of my attempts timed out with no output. All six main findings were real, and they change the design above:
+1. **KL anchor × log std (would have invalidated the run).** My KL term `(μ − μ_sft)² / (2σ²)` has a gradient that
+   always pushes log std up, and the clip inside `log_std_of` has zero gradient outside the range, so log std could
+   run to −0.7 (std 0.50) and stay there. Fix: the full reverse KL to N(SFT mean, std 0.22), which also pulls the std
+   back; log std is projected into its range after each Adam step, no clip in the forward pass.
+2. **NaN on finished steps.** `jnp.log(ratio)` on a masked step can be −inf, and `inf × 0 = NaN` turned the KL early
+   stop off. Fix: log ratios masked before exp / log; `masked_mean` uses `where`; finished envs get zero actions
+   (hold their pose) and `where(alive, reward, 0)`.
+3. **Done-trigger off-by-one (would have made a perfect done head look broken).** The env ends on the 10th held step,
+   which the actor never read, so a perfectly calibrated head could reach only 9 in a row. Fix: on the terminal step
+   the actor reads the final state once more for the trigger statistic (the real runner sees that frame).
+4. **The bench would never compile `update_ppo`** (still in warm-up after 3 iterations). Fix: bench uses
+   `critic_warmup_max = 1`.
+5. **The early stop froze the critic and done head too**, still computed the skipped BPTT passes, and the critic's
+   Adam state was reset at the warm-up → PPO switch. Fix: separate Adam states for the actor (+ log std) and the
+   critic; the early stop gates only the actor (`lax.cond`, no compute when stopped); actor metrics averaged over the
+   updated minibatches only.
+6. **`rollout` compiled twice** (a scalar placeholder normalization, then a 72-vector). Fix: same-shape placeholder.
+Minor ones, also fixed: the nudged statistic counted nudges after an episode had ended; the phantom flag in the
+critic inputs stayed on after its burst; the C920 period's dtype; nudge clearance 3.5 → **5 cm** (the cup's outer
+radius + the ball). Not changed: the unused kinematics calls at reset (small, once per episode). Neon's "no
+privileged leaks into the 42 actor inputs" and "no exploitable reward" agree with my reading; agreement is not a test.
+I had already found and fixed one more myself before the audit came back: the validation eval ran with the training
+env's nudges on.
+
 ## 2026-11-23 — Step 6 PRE-REGISTRATION: SFT → asymmetric recurrent PPO; sensor model and Gate 1
 
 Plan: `plans/step6_rl_pickup.md`. Written before any calibration data, SFT data or policy exists. 5c-A (`135cece`) and

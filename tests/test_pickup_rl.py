@@ -38,3 +38,13 @@ def test_numpy_actor_clips_only_at_execution():
     assert np.all(np.abs(a) <= 1.0) and np.abs(raw).max() > 1.5
     np.testing.assert_allclose(a, np.clip(raw, -1, 1), atol=1e-6)
     assert 0.0 <= done <= 1.0
+
+
+def test_mjx_env_constants_match_their_sources():
+    import inspect
+    from sim import pickup_rl_mjx
+    from sim.pickup_e2e import C920_AGE_MAX, V7_START
+    from sim.pickup_vision import BALL_X0, BALL_XS, BALL_YS
+    assert (BALL_X0, BALL_XS, BALL_YS, C920_AGE_MAX) == (18.0, 12.0, 20.0, 30)
+    assert tuple(V7_START) == pickup_rl_mjx.V7_START
+    assert "(cx - 18.0) / 12.0, cy / 20.0" in inspect.getsource(pickup_rl_mjx.PickupRLMJX.observe)

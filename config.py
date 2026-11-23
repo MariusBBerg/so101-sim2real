@@ -646,3 +646,25 @@ PICKUP_5CB_REAL = {
     "max_pickup_steps": 240,                      # 8 s per attempt, as 5c-A
     "allow_retry": True,                          # at most 1 retry, from v7_start
 }
+
+# Step 6 Stage 2 (plans/step6_rl_pickup.md): asymmetric recurrent PPO on sim/pickup_rl_mjx.py, warm-started from the
+# SFT actor (policies/rl_pickup/sft.npz). experiments/rl_pickup/ppo_rnn.py; launched by experiments/rl_pickup/modal_ppo.py.
+RL_PICKUP_PPO = {
+    "envs": 1024, "episode_steps": 240,          # synchronous full episodes: one rollout = one episode per env
+    "minibatch_episodes": 256, "epochs": 4,      # PPO replays whole episodes from h0 = 0 (lax.scan BPTT)
+    "gamma": 0.995, "gae_lambda": 0.95, "clip": 0.2, "vf_coef": 0.5, "max_grad_norm": 0.5,
+    "ent_coef": 0.0,                             # no entropy bonus: the std is learned from a tight start
+    "lr": (1e-4, 2e-5),                          # actor + critic, linear decay over the run
+    "critic_lr": 3e-4,                           # critic warm-up
+    "log_std_init": -1.5,                        # std 0.22 (user, 2026-11-23: not a from-scratch 0.6-1.0)
+    "log_std_range": (-2.5, -0.7),
+    "critic_hidden": (256, 256),
+    "critic_warmup_max": 30,                     # iterations with the actor and log_std frozen ...
+    "critic_warmup_ev": 0.7,                     # ... until the critic's explained variance reaches this
+    "kl_coef": (1.0, 0.0), "kl_decay_iterations": 100,   # anchor to the SFT means, linear decay to 0
+    "target_kl": 0.02,                           # per iteration: stop the remaining minibatch updates past this
+    "done_coef": 0.2, "done_pos_weight": 5.0,    # supervised BCE on the done head (privileged label), as SFT
+    "iterations": 200,                           # 200 x 1024 x 240 = 49M env steps (upper limit per run)
+    "eval_every": 10,                            # seed 3900 draws x 16 noise replicas, clean / moderate halves
+    "checkpoint_every": 10,
+}

@@ -147,7 +147,7 @@ def wrist_step(xp, P, s, ball_cup, ball_cam, lifted, u, n):
 
 
 def c920_reset(xp, P, sev, u, n):
-    period = xp.floor(C920_PERIOD[0] + u[0] * (C920_PERIOD[1] - C920_PERIOD[0] + 1))
+    period = xp.floor(C920_PERIOD[0] + u[0] * (C920_PERIOD[1] - C920_PERIOD[0] + 1)).astype(xp.float32)
     return {"sev": sev, "bias": (n[:2] * P["c920_bias_sd"][sev]).astype(xp.float32), "period": period,
             "count": xp.float32(0), "xy": xp.zeros(2, dtype=xp.float32), "p": xp.float32(0),
             "age": xp.float32(C920_AGE_MAX), "seen": xp.float32(0)}

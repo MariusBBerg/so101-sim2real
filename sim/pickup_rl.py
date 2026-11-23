@@ -16,7 +16,8 @@ tests/test_pickup_rl.py.
 
 import numpy as np
 
-from sim.pickup_vision import BALL_X0, BALL_XS, BALL_YS
+# sim.pickup_vision (BALL_X0 ...) imports torch: imported inside the functions that need it, so the GPU training image
+# (experiments/rl_pickup/modal_ppo.py) needs only JAX, MuJoCo and numpy.
 
 OBS_DIM = 42
 N_ACT = 6
@@ -30,6 +31,7 @@ SL_C920 = slice(4, 9)
 def c920_vec(x_cm, y_cm, p, fresh, age):
     """The simulated C920 stream (sim/sensor_model.c920_step) in sim/pickup_e2e.c920_input's layout."""
     from sim.pickup_e2e import C920_AGE_MAX
+    from sim.pickup_vision import BALL_X0, BALL_XS, BALL_YS
     return np.array([(x_cm - BALL_X0) / BALL_XS, y_cm / BALL_YS, p, fresh, min(age, C920_AGE_MAX) / C920_AGE_MAX],
                     np.float32)
 
@@ -37,6 +39,7 @@ def c920_vec(x_cm, y_cm, p, fresh, age):
 def seat_c920_frame(seat_world):
     """The cup seat point (world m) -> (x, y) normalized as c920_input, z * 10."""
     import config
+    from sim.pickup_vision import BALL_X0, BALL_XS, BALL_YS
     from sim.throw_frame import to_ruler
     xy = to_ruler(np.asarray(seat_world[:2], float))
     x_cm, y_cm = (xy[0] - config.THROW_F3_EDGE_X) * 100, xy[1] * 100
