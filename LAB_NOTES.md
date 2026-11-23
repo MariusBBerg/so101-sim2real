@@ -117,6 +117,33 @@ augmentation with blown-out white backgrounds behind a seated ball; (3) the done
 through a long dropout unless there is evidence of a drop (cup tilt, jaw load). (2) and (3) would be run 3's
 material. Comparison with 5c-A stays descriptive (its 10-trial benchmark was never run).
 
+### Session 2 (`data/pickup_step6_real/20261123_165716/`, 10 main trials, descriptive repeat; same frozen files)
+
+The monitor was in dark mode (visible in `trial02_a1_wrist_k000.jpg`). **Pickup 7 / 10, handoff 6 / 7 (T05: ball
+dropped during the handoff), throw 6 / 6, end-to-end 6 / 10**; pickup steps 72–88 (attempt-1 successes); 0 false
+handoffs (every fired trigger was a seated ball). T06 (+11°, where both monitor failures of session 1 sat) succeeded in
+72 steps: consistent with the monitor explanation, n = 1.
+Both sessions, 20 main trials: pickup **14 / 20**, end-to-end **12 / 20**, handoff 13 / 14, throw 12 / 13, false
+handoffs 0.
+
+**Failures moved to the robot's right side.** Pickups by ball angle, both sessions' main trials:
+
+| Region | Pickups |
+| --- | --- |
+| left, > +20° | **5 / 5** |
+| centre, ±20° | 7 / 9 (both misses: the monitor, session 1) |
+| right, < −20° | **2 / 6** (session 2: T01 −32°, T02 −34°, T07 −26° all failed) |
+
+Traces (wrist.pt during the descent, cup 4–12 cm): mean p **0.48 / 0.67 / 0.72** in the three right-side failures vs
+**0.94–1.00** in the successes (T10 at −17°: 0.79, succeeded). Refusals and timing do not differ (0–1 refusals before
+the scoop; scoop height reached at k35–39 in all). The frames: right-side wrist images are washed out
+(`trial02_a1_wrist_k060.jpg`, `trial07_a1_wrist_k060.jpg`; session 1's T12 lift frames show the same bloom), left-side
+ones are not (`trial09_a1_wrist_k060.jpg`). The C920 frame (`trial07_v7start_c920.jpg`) shows a strong low light on
+the robot's right (long ball shadow): reaching right, the wrist camera looks into it, the image blows out, wrist.pt
+loses the ball, and the less precise scoop pushes the ball away (the user's note on T07). The sim showed no such side
+effect (final gate clean 100 % over ±35°). Reading: a lighting gap, not a kinematic one; unconfirmed until a run with
+that light moved or off.
+
 ## 2026-11-23 — Step 6 Stage 2 PRE-REGISTRATION: recurrent asymmetric PPO on MJX (Gate 0 result, design, run 1)
 
 Written before any GPU run. Budget: **3 PPO runs** (user), then re-decide. Plan: `plans/step6_rl_pickup.md`.
