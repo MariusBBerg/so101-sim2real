@@ -107,6 +107,27 @@ observes no state keeps its run length (`done_trigger`, now module-level); `test
 rollout's exact call pattern: a perfect head fires on the 10th held state, one state short does not, a premature head
 fires as "false", a doubtful state resets the run. 12 / 12 tests pass; the smoke test unchanged.
 
+**Bench (Modal A10G, `wynzi2`, 3 iterations; `outputs/rl_pickup/ppo_bench.log`; not a run).** Mechanics fine:
+`logp_replay_error` 0.000, no NaN, 16 / 16 actor updates, ~25 s per steady-state iteration incl. eval (run 1 ≈ 1–1.3 h);
+**`val_trigger_in_success` 0.92** (the trigger fix works). Validation at iterations 2–3 (still ≈ SFT): 58 % / 55 %
+(clean 65 / 63 %, moderate 51 / 47 %), false handoffs 27 / 23 % of fired triggers. Warp buffer overflows are not
+logged by this trainer (unchecked). **The problem:** the training rollouts at std 0.22 succeeded only 9–10 % (clean
+13 %, unnudged 14–17 %, lost 39–43 %). A local sweep (`outputs/rl_pickup/std_sweep.log`, SFT actor, MJX, seed 3900,
+clean / moderate halves, no nudges): std 0 → 64 % success, 0.05 → 50 %, 0.10 → 39 %. The SFT policy is brittle to its
+own action noise (it learned only the expert's narrow path), and the reverse-KL anchor at σ₀ = 0.22 would also have
+stopped PPO from shrinking the std.
+
+**Deviations from the design above, before run 1 (agreed with the user):**
+- `log_std_init` −1.5 → **−2.3 (std 0.10)**, `log_std_range` lower bound −2.5 → −3.5. Between the measured points:
+  0.05 keeps more successes but barely explores; 0.10 keeps ~39 % success and robustness pressure. A guess.
+- `kl_coef` 1.0 → **0.05**, decay over **50** iterations (not 100): at σ₀ = 0.10 a 0.2 mean shift on 3 joints costs
+  KL ≈ 6, vs a PPO loss ~0.01–0.1, so 1.0 would freeze the actor (user's catch).
+- Done BCE `pos_weight` 5 → **1.0** (user): 5 biases the head's probability up (a 0.5 threshold then means ~17 %
+  confident), a likely part of the 27 % false handoffs. A late handoff costs frames; a false one costs a trial.
+- Watch item, not changed: at std 0.10 the same mean step gives a ~5× larger approx KL, so the 0.02 early stop trips
+  sooner. If `updates_done` stays below ~4 / 16, the guard is too tight (noted for run 2).
+- Start value for the abort rule: validation ≈ 55–58 % (the bench), not the 53 % predicted from Gate 0.
+
 ## 2026-11-23 — Step 6 PRE-REGISTRATION: SFT → asymmetric recurrent PPO; sensor model and Gate 1
 
 Plan: `plans/step6_rl_pickup.md`. Written before any calibration data, SFT data or policy exists. 5c-A (`135cece`) and

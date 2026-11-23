@@ -656,14 +656,16 @@ RL_PICKUP_PPO = {
     "ent_coef": 0.0,                             # no entropy bonus: the std is learned from a tight start
     "lr": (1e-4, 2e-5),                          # actor + critic, linear decay over the run
     "critic_lr": 3e-4,                           # critic warm-up
-    "log_std_init": -1.5,                        # std 0.22 (user, 2026-11-23: not a from-scratch 0.6-1.0)
-    "log_std_range": (-2.5, -0.7),
+    "log_std_init": -2.3,                        # std 0.10: at 0.22 the SFT policy fell 64 % -> ~13 % (bench + std sweep)
+    "log_std_range": (-3.5, -0.7),
     "critic_hidden": (256, 256),
     "critic_warmup_max": 30,                     # iterations with the actor and log_std frozen ...
     "critic_warmup_ev": 0.7,                     # ... until the critic's explained variance reaches this
-    "kl_coef": (1.0, 0.0), "kl_decay_iterations": 100,   # anchor to the SFT means, linear decay to 0
+    "kl_coef": (0.05, 0.0), "kl_decay_iterations": 50,   # reverse KL to N(SFT mean, SFT std), linear decay to 0
+                                                         # (1.0 at std 0.10 would freeze the actor: user, 2026-11-23)
     "target_kl": 0.02,                           # per iteration: stop the remaining minibatch updates past this
-    "done_coef": 0.2, "done_pos_weight": 5.0,    # supervised BCE on the done head (privileged label), as SFT
+    "done_coef": 0.2, "done_pos_weight": 1.0,    # supervised BCE on the done head (privileged label); SFT used 5,
+                                                 # which biases p up (27 % false handoffs on the bench's validation)
     "iterations": 200,                           # 200 x 1024 x 240 = 49M env steps (upper limit per run)
     "eval_every": 10,                            # seed 3900 draws x 16 noise replicas, clean / moderate halves
     "checkpoint_every": 10,
