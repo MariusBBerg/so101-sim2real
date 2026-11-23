@@ -2,6 +2,42 @@
 
 Prediction first, then result. Newest entry at the top.
 
+## 2026-11-23 — Step 6 wrist.pt v3 PRE-REGISTRATION: bright backdrops behind the lift
+
+Agreed with the user (option B after session 6). `policies/pickup_vision/wrist.pt` (v2, sha256 `b4f3b50c…`) stays
+frozen and in use; v3 is a separate file until all three checks pass. The policy (`ppo_run2.npz`) is unchanged.
+
+**Why:** the real failures since the monitor went dark sat in front of a bright, uniform background (white monitor
+page, bright beige wall); the counterfactual put wrist.pt as the biggest single factor. v2's "bright background"
+augmentation *adds* light to an image band (it brightens the ball too); the real condition is a normally lit ball in
+front of a blown-out background, which needs the background *in the render*.
+
+**Data change (`sim/pickup_scene.py`, opt-in `bright_backdrop_p`, default 0 = unchanged):** two thin panels (a "wall"
+0.8–1.8 × 0.6–1.2 m, a "screen" 0.44–0.7 × 0.26–0.44 m), uniform white → beige, emissive 0.3–1.6 (≳ 0.6 renders
+blown out). Per frame with probability 0.6: one or both panels; the wall panel in 70 % of draws stands beyond the cup
+along the wrist camera's horizontal heading (0.25–1.0 m past the seat, from table height up past the cup), else
+anywhere around the arm. A draw that would hide the arm from the C920 is rejected. Applied to **every frame type,
+empty-cup and no-ball frames included** (user: so v3 stays clean on negatives). Checked by eye on renders of real lift
+poses (sessions 1, 3, 5, 2): seated ball against a blown-out panel in 4 / 12 forced draws.
+**Training:** a new dataset `outputs/pickup_perception_v3` (seeds disjoint from v1's), rendered as v1 otherwise;
+fine-tune **from v2** on v1 + v3 data, v2's `augment_wrist` unchanged (keeps the glare hardening), 10 epochs, lower LR;
+output `policies/pickup_vision/wrist_v3.pt`.
+
+**Check 1 — zero-shot on saved real wrist frames (v2 vs v3, same frames):**
+- *seated-lift*: snapshots in the lift (cup > 8 cm) of attempts where the ball sat in the cup and was lost to the
+  doubtful stretch (s1 T06 a1, T10 a1; s3 T01 a1, T02 a1; s5 T01 a1, a2), up to the step the dump started (commanded
+  tilt > 30°) — "seen seated" = p ≥ 0.5 and |rel| < 3 cm;
+- *success-lift*: lift snapshots of successful attempts (sessions 2 and 6), same metric;
+- *empty / phantom*: lift snapshots with no ball in the cup (s1 T12 a1, s2 T01 / T02 / T07 a1 after the missed
+  scoops) and the 5c-A glare-phantom frames (`20261122_232456` trial05 a1 k122 and a2 k105-110): a "seen seated" there
+  is a false positive;
+- *approach*: k000 / k060 snapshots of all sessions: v3's position agrees with v2's within 2 cm where v2 has p ≥ 0.8.
+**Pass:** seated-lift "seen" rate **≥ v2 + 20 points**; success-lift ≥ v2 − 5 points; empty / phantom false positives
+**≤ v2's** (no new ones); approach agreement ≥ 90 %. Prediction: seated-lift v2 ~30–50 % → v3 ≥ 70 %.
+**Check 2 — sim (CPU fine cup, seed 3900 — validation, pixels):** Gate 1 pixel arms (clean 64, harsh 32, nudge 48,
+drop 32) with v3 instead of v2, the policy unchanged: each arm within 5 points of v2's, false handoffs (empty cup)
+not up. **Check 3 — real arm (the user),** only after 1 and 2 pass; the beige wall unchanged.
+
 ## 2026-11-23 — Step 6 PRE-REGISTRATION: seated-ball handoff rule (replaces the learned done trigger on the real arm)
 
 Agreed with the user (option 1 of the run-3 analysis below): the actor `ppo_run2.npz` unchanged; only the handoff
@@ -178,6 +214,27 @@ Reading (n = 4, descriptive): with the background behind the right-side lift cha
 real rescue**: the learned done head never passed 0.32, the fixed rule fired with the jaw open and the cup upright, the
 ball was seated and thrown. Supports the background explanation for the right-side failures over the out-of-zone one
 (T03 at −41° succeeded); not a controlled test (one change, few trials).
+
+**Real session 7 (`data/pickup_step6_real/20261123_201738/`, 7 trials, same setup).** Loop 33 ms throughout.
+
+| Trial | Ball | handoff by (done max) | Pickup | Throw | E2E | user note |
+| --- | --- | --- | --- | --- | --- | --- |
+| T01 | −29° | **rule** (0.27) | ✓ | ✓ | ✓ | |
+| T02 | −35° | learned (0.93) | ✓ | ✓ | ✓ | |
+| T03 | −48° (out of zone) | **rule** (0.47), k108 | ✓ | ✓ | ✓ | "almost spilled the ball after pickup" |
+| T04 | +41° (out) | a1 none (240), a2 **rule** | ✓ | ✗ short | ✗ | first attempt failed |
+| T05 | −25° | learned (0.93) | ✓ | ✓ | ✓ | |
+| T06 | +44° (out) | learned (0.97) | ✓ | ✗ short | ✗ | throw too short |
+| T07 | −36° (out) | a1 none (240), a2 **rule** | ✓ | ✓ | ✓ | lost it in the first attempt |
+
+**Pre-registered OR-trigger real test = session 6 (4 trials) + session 7 T01–T06 (the first 10 trials after the
+fixes): end-to-end 8 / 10, pickup 10 / 10, handoff 10 / 10, throw 8 / 10, false handoffs 0 → GO** (rule: end-to-end
+≥ 7 / 10 and ≤ 1 false handoff). With T07: 9 / 11. The rule made the handoff in 5 of the 11 pickups (4 / 7 in
+session 7), every one with the learned head below 0.5 (max 0.27–0.47 where it fired on attempt 1); the learned trigger
+in the other 6. Both throw misses were short (the frozen v7a throw, not this step's subject).
+Honest limits: the user changed the background on the right before session 6 (a dark background behind the right-side
+lift); 4 of the 11 balls were placed outside the ±35° training zone (all picked up); post-hoc trigger design (logged
+above); n = 10.
 
 ## 2026-11-23 — Step 6 run 3: long lift-phase blindness — sensor model change and its check on run 2
 
