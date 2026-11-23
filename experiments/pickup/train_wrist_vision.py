@@ -102,11 +102,21 @@ def evaluate(net, loader, device):
     }
 
 
-def main(data_dir=DATA, out_dir=OUT, workers=4, on_epoch=None):
+def _load_splits(data_dirs, split):
+    parts = [load_wrist_split(d, split) for d in data_dirs]
+    return ([j for p in parts for j in p[0]], np.concatenate([p[1] for p in parts]), np.concatenate([p[2] for p in parts]))
+
+
+def main(data_dir=DATA, out_dir=OUT, workers=4, on_epoch=None, extra_data_dirs=(), init=None, epochs=EPOCHS, lr=LR,
+         out_name="wrist.pt"):
+    """The defaults reproduce v2's training. Step 6 wrist v3 (experiments/rl_pickup/train_wrist_v3.py): extra data
+    dirs, init = a checkpoint to fine-tune from, fewer epochs, a lower LR and out_name = "wrist_v3.pt" (never over
+    the frozen wrist.pt)."""
     device = "cuda" if torch.cuda.is_available() else ("mps" if torch.backends.mps.is_available() else "cpu")
     torch.manual_seed(SEED)
-    train_data = load_wrist_split(data_dir, "train")
-    val_data = load_wrist_split(data_dir, "val")
+    dirs = [data_dir, *extra_data_dirs]
+    train_data = _load_splits(dirs, "train")
+    val_data = _load_splits(dirs, "val")
     print(f"Wrist train {len(train_data[0])} frames (vis {(train_data[2] >= VIS_THRESH).mean():.0%}), "
           f"val {len(val_data[0])} frames, device {device}, workers {workers}", flush=True)
 
@@ -120,14 +130,16 @@ def main(data_dir=DATA, out_dir=OUT, workers=4, on_epoch=None):
         WristDataset(*val_data, augment=True, seed=77_000), shuffle=False, **loader_kw)
 
     net = WristBallNet(WRIST_H, WRIST_W, WRIST_KEYPOINTS).to(device)
-    opt = torch.optim.AdamW(net.parameters(), lr=LR, weight_decay=1e-4)
-    sched = torch.optim.lr_scheduler.OneCycleLR(opt, max_lr=LR, total_steps=EPOCHS * len(train_loader), pct_start=0.05)
+    if init is not None:
+        net.load_state_dict(torch.load(init, map_location=device, weights_only=False)["model"])
+    opt = torch.optim.AdamW(net.parameters(), lr=lr, weight_decay=1e-4)
+    sched = torch.optim.lr_scheduler.OneCycleLR(opt, max_lr=lr, total_steps=epochs * len(train_loader), pct_start=0.05)
 
     out_dir.mkdir(parents=True, exist_ok=True)
     best_score = float("inf")
     history = []
     t0 = time.time()
-    for epoch in range(EPOCHS):
+    for epoch in range(epochs):
         losses = []
         for x, rel_m, vis in train_loader:
             x, rel_m, vis = x.to(device, non_blocking=True), rel_m.to(device, non_blocking=True), vis.to(device, non_blocking=True)
@@ -158,14 +170,14 @@ def main(data_dir=DATA, out_dir=OUT, workers=4, on_epoch=None):
             "vis_thresh": VIS_THRESH,
             "history": history,
         }
-        torch.save(payload, out_dir / "wrist_last.pt")
+        torch.save(payload, out_dir / out_name.replace(".pt", "_last.pt"))
         score = 0.5 * (metrics["grasp_med_mm"] + aug_m["grasp_med_mm"])
         if score < best_score:
             best_score = score
-            torch.save(payload, out_dir / "wrist.pt")
+            torch.save(payload, out_dir / out_name)
         if on_epoch is not None:
             on_epoch()
-    print(f"saved {out_dir / 'wrist.pt'} (best clean+aug grasp_med_mm = {best_score:.2f} mm)", flush=True)
+    print(f"saved {out_dir / out_name} (best clean+aug grasp_med_mm = {best_score:.2f} mm)", flush=True)
 
 
 if __name__ == "__main__":
