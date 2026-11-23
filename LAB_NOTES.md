@@ -211,6 +211,45 @@ Not addressed by run 2: if the failure is structural (the GRU not representing "
 targeted training will not fix it; then run 3 would need a structural change (e.g. an alignment term before the
 scoop). Run 2 tells which.
 
+**Run 2 result (`rl_pickup_run2`, Modal A10, 200 iterations from run 1's iteration 200, ~58 min; log + history
+`outputs/rl_pickup/rl_pickup_run2/`).** No abort rule came close; `logp_replay_error` 0.000 throughout; std 0.095 →
+0.090.
+
+| MJX validation (3900, deterministic) | it 10 | it 50 | it 100 | it 150 | **it 200 (selected)** |
+| --- | --- | --- | --- | --- | --- |
+| no nudge | 93 % | 95 % | 95 % | 95 % | **96 %** |
+| geometric 4 cm nudge | 24 % | 38 % | 59 % | 73 % | **81 %** |
+| lost | 34 % | 28 % | 19 % | 13 % | **10 %** |
+| false handoffs (of fired) | 2.6 % | 3.5 % | 2.6 % | 2.1 % | **1.7 %** |
+
+Selected by the pre-registered rule (no nudge ≥ 90 %, then the best mean): **iteration 200** (mean 88.6 %),
+`policies/rl_pickup/ppo_run2.npz` sha256 `d461ac49174f4895ff52d09c01957baaf1d93b922e4f55c26d6e1a2ad699d273`. The
+nudged validation was still rising at the end (+2 points per 10 iterations).
+
+**CPU checks (fine cup, seed 3900 — validation; `outputs/rl_pickup/gate1b_run2.log`), with the real runner's done
+trigger (30 steps run on after a success):**
+
+| Arm | Run 1 | **Run 2** | trigger fired in successes (seated at trigger / fired) |
+| --- | --- | --- | --- |
+| clean, sensors, n = 64 | 100 % | **64 / 64** | 64 / 64 (64 / 64) |
+| clean, pixels, n = 64 | 98 % | **64 / 64** | 64 / 64 (64 / 64) |
+| harsh, sensors, n = 32 | 81 % | **30 / 32** | 30 / 30 (29 / 30) |
+| harsh, pixels, n = 32 | 100 % | **30 / 32** | 30 / 30 (30 / 30) |
+| moderate, sensors, n = 64 | 91 % | **61 / 64** | 60 / 61 (60 / 62) |
+| **nudge, pixels, n = 48** | 4 / 48 | **47 / 48** | 47 / 47 (46 / 47) |
+| **nudge, sensors, n = 48** | 5 / 48 | **47 / 48** | 47 / 47 (45 / 47) |
+
+Gate 1b: clean (b) − (a) = 0.0, harsh 0.0 → **PASS**. Predictions: no-nudge MJX ≥ 90 % ✓; nudged MJX ≥ 40 % ✓
+(central 50 %: too low); CPU nudge pixels ≥ 40 % ✓ (central 45 %: far too low, 98 %); CPU clean pixels ≥ 95 % ✓;
+trigger fired in successes ≥ 90 % ✓ (all arms 98–100 %; false handoffs 0–4 % of fired triggers, worst: nudge
+sensors 2 / 47, moderate 2 / 62).
+**Check that the nudges were real** (the nudged medians, 78–79 steps, equalled the unnudged ones, which looked like
+nudge avoidance; `outputs/rl_pickup/nudge_fired.log`): the nudge fired in 48 / 48 episodes for both policies; run 1
+recovered 5 / 48 with a median of 155 steps (re-approach), run 2 47 / 48 with 79. Run 2 keeps tracking the ball during
+the descent, so a shove at ≤ 7 cm above is absorbed in the rest of the descent. Not nudge avoidance.
+All of this is seed 3900 (validation; it selected run 2's checkpoint on MJX + sensors). Next: the pre-registered
+final paired gate on seed 4900 against 5c-A.
+
 ## 2026-11-23 — Step 6 PRE-REGISTRATION: SFT → asymmetric recurrent PPO; sensor model and Gate 1
 
 Plan: `plans/step6_rl_pickup.md`. Written before any calibration data, SFT data or policy exists. 5c-A (`135cece`) and
