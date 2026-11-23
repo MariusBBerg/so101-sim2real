@@ -159,6 +159,26 @@ beyond the ±35° training zone** (placed by eye). Left (> +30°): 6 / 6 pickups
 bright beige wall / lamp behind the lift on that side **and** with out-of-zone placements; the trials so far cannot
 separate the two.
 
+**Real session 6 (`data/pickup_step6_real/20261123_195611/`, 4 trials, fixed OR trigger, user's background changes;
+descriptive, not the pre-registered 10).** First a crash-free restart: session `…_195021` stopped at trial 1 because
+the C920 enumerated but delivered no frames (hung after the earlier crash; fixed by replugging); the runner now
+retries an empty C920 read for ~2 s and skips the trial instead of crashing (`read_c920_frame`, test added).
+**4 / 4 end-to-end, all on attempt 1**, 70–78 steps; cameras healthy (0 / 298 failed wrist frames, a fresh C920
+output every 5 steps, loop 33 ms median, net 2.5 ms).
+
+| Trial | Ball | Background (user) | wrist p ≥ 0.5 in the lift | handoff by | done max |
+| --- | --- | --- | --- | --- | --- |
+| T01 | +44° | – | 88 % | learned | 0.96 |
+| T02 | **−31°** | **dark ("black background ish")** | 95 % | **rule** | **0.32** |
+| T03 | −41° (out of zone) | screen | 100 % | learned | 0.95 |
+| T04 | +4° | – | 100 % | learned | 0.85 |
+
+Reading (n = 4, descriptive): with the background behind the right-side lift changed, the wrist saw the seated ball on
+88–100 % of the lift frames (the right-side failures: 35–65 %) and every pickup was handed off. **T02 is the rule's first
+real rescue**: the learned done head never passed 0.32, the fixed rule fired with the jaw open and the cup upright, the
+ball was seated and thrown. Supports the background explanation for the right-side failures over the out-of-zone one
+(T03 at −41° succeeded); not a controlled test (one change, few trials).
+
 ## 2026-11-23 — Step 6 run 3: long lift-phase blindness — sensor model change and its check on run 2
 
 **Sensor model change** (`sim/sensor_model.py` "blind", `experiments/rl_pickup/fit_blind.py` →
