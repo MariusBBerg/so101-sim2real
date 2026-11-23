@@ -112,6 +112,38 @@ Tests: `tests/test_sensor_model.py` (numpy = JAX for all three severities, atol 
 (torch = numpy = JAX GRU, 1e-4): 6 / 6 pass. Gate 1 harness (`experiments/rl_pickup/gate1.py`) dry-run with an
 untrained actor: all 5 arms run (0 / 4 each, as expected).
 
+**Change before Stage 1 (user's review, in commit `1462713`):** the action head is **linear**, clipped
+to ±1 only when executed, not tanh. The expert's labels sit at exactly ±1 on 17.5 % of entries (76 % of steps have one,
+5c-B round-0 data), which tanh can fit only by saturating, leaving PPO little gradient there. Also: the sensor model's
+burst counter is clamped at 0 (no effect on outputs).
+
+**Stage 1 result.**
+- Data (`sft_data.py`, `outputs/rl_pickup/sft_data.log`): 2,000 expert episodes, 1,831 successes (92 %; by severity
+  90 / 92 / 93 %; the expert is privileged, so severity only changes the inputs), 213,503 steps, 308 s.
+- Training (`sft_train.py`, fixed recipe, 60 epochs, final epoch kept, 100 s on CPU): val action MSE 0.0162, no
+  overfitting (train loss 0.0194). `policies/rl_pickup/sft.npz` sha256 `724c3ace…a8a335d7d33fbb6a6d81bc1cb331c947675f`.
+- **Gate 1 (run once, `outputs/rl_pickup/gate1_sft.log`):**
+
+| Pair | (a) sensor | (b) pixels | (b) − (a) | Rule | Verdict |
+| --- | --- | --- | --- | --- | --- |
+| clean, n = 64 | 45 / 64 (70 %) | 44 / 64 (69 %) | −1.6 | ≥ −8 | **PASS** (prediction ±8 ✓) |
+| harsh, n = 32 | 15 / 32 (47 %) | 19 / 32 (59 %) | +12.5 | ≥ −10 | **PASS** (prediction (b) ≥ (a) ✓) |
+| moderate (a), n = 64 | 32 / 64 (50 %) | — | — | descriptive | — |
+
+  SFT success on (a) clean: **70 %**, at the top edge of my 40–70 % prediction; above the 30 % stop rule. For context
+  (different seed set, not a comparison): 5c-B's best DAgger student r3 reached 72 % on 2900. Here a pure BC student on
+  low-dimensional inputs, with no DAgger, matches it. Paired: same outcome on 46 / 64 clean episodes, 9 sensor-only and
+  8 pixel-only successes. The two input sources agree in aggregate, not per episode (single episodes are near coin flips
+  under sensor noise). Harsh: the sensor model is the harder input (+12.5, below the +15 "too pessimistic" flag), as
+  intended by calibrating it to the real traces. Medians 81–87 steps (expert from v7_start: 85).
+- **Real-trace replay (descriptive, `outputs/rl_pickup/real_replay_sft.log`):** phantom frames `trial05_a1`
+  k123–125: jaw +0.30 … +0.36 (not closing ✓), done 0.00 (correct: the ball was not seated), |arm 2–4| 0.53 / 0.49 /
+  0.44 (one frame just over 0.5). Policy-phase dropouts (n = 92): |arm| ≤ 0.5 on 59 % (max 0.95), jaw never ≤ −0.3.
+  Seated by 5c-A's flag (n = 58): jaw > −0.3 on 100 %, done median 0.95. Open loop on P2-start states from another
+  controller, so it says little either way.
+- **Not done yet:** Gate 0's MJX-coarse vs CPU-fine parity of this SFT actor. It needs the sensor model + actor inside
+  the MJX env (Stage 2 code) and must pass before PPO run 1.
+
 **Stage 2 (pre-registered in outline; reward and settings get their own entry before run 1).** Budget 3 PPO runs on
 Modal A10G (`wynzi2`); the critic warm-up and a short smoke test don't count. Gate 1b = Gate 1 on the PPO checkpoint.
 **Final paired gate** (seed 4900, run once; both 5c-A and the PPO policy from v7_start, same draws, same geometric
