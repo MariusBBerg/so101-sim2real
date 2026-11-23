@@ -158,6 +158,15 @@ def run_actor_attempt(bus, wrist_cap, map1, map2, c920_worker, policy, cup_kin, 
             break
         action = np.clip(action, -1.0, 1.0)
         goal, prop_dict, refused = screen_goal(goal, action, const)
+        # Handoff triggers BEFORE the new goal is written: on a handoff the arm is frozen where it is, not sent on
+        # (the first rule version wrote a dumping goal and then stopped: T02 / T06 of 20261123_182017 poured out).
+        learned = trigger.update(done_p, goal[5])
+        by_rule = rule.update(enc, np.asarray(info["wrist_rel_mm"]) / 1000, info["wrist_p"], goal)
+        done = learned or by_rule
+        if done:
+            fired_by = "learned" if learned else "rule"
+            prop_dict = {m: int(round(pos[m - 1])) for m in MOTORS}           # freeze at the measured pose
+            prop_dict[GRIPPER] = int(np.clip(prop_dict[GRIPPER], config.PICKUP_GRIPPER_FLOOR, config.PICKUP_GRIPPER_MAX))
         for m in MOTORS:
             val = prop_dict[m]
             if m == GRIPPER and not (config.PICKUP_GRIPPER_FLOOR <= val <= config.PICKUP_GRIPPER_MAX):
@@ -171,15 +180,11 @@ def run_actor_attempt(bus, wrist_cap, map1, map2, c920_worker, policy, cup_kin, 
             elif cup_z > 0.08 and k % 5 == 0 and snaps < 12:
                 cv2.imwrite(str(folder / f"{tag}_wrist_lift_k{k:03d}.jpg"), und)
                 snaps += 1
-        learned = trigger.update(done_p, goal[5])
-        by_rule = rule.update(enc, goal[5], np.asarray(info["wrist_rel_mm"]) / 1000, info["wrist_p"])
-        done = learned or by_rule
-        if done:
-            fired_by = "learned" if learned else "rule"
         steps_log.append({
             "k": k, "t": round(time.monotonic() - t_start, 3), "pos": np.round(pos, 1).tolist(),
             "goal": [prop_dict[m] for m in MOTORS], "action": np.round(action, 3).tolist(), "refused": refused,
-            "done_p": round(done_p, 3), "done_run": trigger.run, "rule_hits": int(sum(rule.hist)), "c920_age": age,
+            "done_p": round(done_p, 3), "done_run": trigger.run, "rule_hits": int(sum(rule.hist)), "frozen": bool(done),
+            "c920_age": age,
             "c920_ball_cm": None if c920_out is None else [round(v, 1) for v in c920_out["ball_cm"]],
             "c920_p": None if c920_out is None else round(float(c920_out["ball_vis"]), 3),
             "wrist_rel_mm": np.round(info["wrist_rel_mm"], 1).tolist(), "wrist_p": round(info["wrist_p"], 3),
@@ -200,6 +205,16 @@ def run_actor_attempt(bus, wrist_cap, map1, map2, c920_worker, policy, cup_kin, 
     with open(folder / f"{tag}.json", "x") as f:
         json.dump(attempt_log, f, indent=1, default=str)
     return succeeded, attempt_log
+
+
+def open_jaw_gently(bus, pose):
+    """Before the level-cup handoff: if the jaw is still more than 50 counts from open (e.g. after a learned-trigger
+    handoff with the jaw pinching), open it slowly where the cup is (session 20261123_182017 T04: the handoff opened it
+    in one step from 2495 and the ball popped out). Returns the pose after."""
+    if pose[GRIPPER] < OPEN - 50:
+        slow_gripper(bus, pose[GRIPPER], OPEN)
+        return {**pose, GRIPPER: OPEN}
+    return pose
 
 
 def main():
@@ -355,7 +370,7 @@ def main():
                 finally:
                     c920_worker.stop()
 
-                end_p = read_pose(bus)
+                end_p = open_jaw_gently(bus, read_pose(bus))
                 handoff_wps, handoff_max_tilt, handoff_probs = plan_level_handoff(end_p, start, pickup_model)
                 if handoff_probs:
                     print("  WARNING: direct level handoff failed screen:", handoff_probs[:3])

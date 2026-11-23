@@ -167,10 +167,15 @@ class SeatedRule:
     """Step 6 handoff rule without the learned done head (LAB_NOTES Step 6, seated-ball rule; real runner and sim
     checks share this code). Per 30 Hz step, from what the real arm has:
       pose ok  = from the ENCODERS' kinematics: cup tilt <= tilt_max_deg, the cup's seat point (where a seated ball's
-                 centre sits) >= height_min above the table (ball radius subtracted), and the jaw GOAL >= jaw_min;
+                 centre sits) >= height_min above the table (ball radius subtracted), and the MEASURED jaw >= jaw_min
+                 (released, not still pinching); and, when the commanded goal is given, its tilt <= tilt_max_deg too
+                 (not firing on the way down while the policy already commands a dump);
       wrist ok = wrist.pt p >= p_min and |rel_cup| < rel_max (the ball at the seat).
     Fires (once) when the current frame's pose is ok and at least `need` of the last `window` frames had pose ok AND
-    wrist ok."""
+    wrist ok.
+    The first real version (session 20261123_182017) checked the jaw GOAL and only the measured tilt: it fired with the
+    jaw still pinching (measured 2412-2491 vs goal ~3150; T04 dropped when the handoff snapped it open) and on the way
+    down (measured 15-20 deg, commanded 30-34 deg; T02, T06 poured out). Both fixed here."""
 
     def __init__(self, model, rest, window=10, need=5, p_min=0.8, rel_max=0.03, tilt_max_deg=20.0, height_min=0.06,
                  jaw_min=2900):
@@ -180,27 +185,42 @@ class SeatedRule:
         self.cup = model.body(CUP_BODY).id
         self.rest = np.asarray(rest, float)
         self.window, self.need, self.p_min, self.rel_max = window, need, p_min, rel_max
-        self.cos_tilt_min = float(np.cos(np.radians(tilt_max_deg)))
+        self.tilt_max_deg = tilt_max_deg
         self.height_min, self.jaw_min = height_min, jaw_min
         self.reset()
 
     def reset(self):
         self.hist, self.fired = [], False
 
-    def pose(self, enc, jaw_goal):
-        """(pose ok, tilt deg, seat height above the table m) from the encoders."""
-        from sim.throw_model import BALL_RADIUS
-        self.kin.qpos[:6] = enc
+    def _cup(self, q):
+        self.kin.qpos[:6] = q
         self._mj.mj_kinematics(self.model, self.kin)
         cr = self.kin.xmat[self.cup].reshape(3, 3)
-        seat = self.kin.xpos[self.cup] + cr @ self.rest
-        height = float(seat[2] - BALL_RADIUS)
-        ok = cr[2, 2] >= self.cos_tilt_min and height >= self.height_min and jaw_goal >= self.jaw_min
-        return bool(ok), float(np.degrees(np.arccos(np.clip(cr[2, 2], -1, 1)))), height
+        return cr, self.kin.xpos[self.cup] + cr @ self.rest
 
-    def update(self, enc, jaw_goal, wrist_rel, wrist_p):
-        """One step. Returns True on the step the rule fires (only once per attempt)."""
-        pose_ok, _, _ = self.pose(enc, jaw_goal)
+    def tilt_deg(self, q):
+        cr, _ = self._cup(q)
+        return float(np.degrees(np.arccos(np.clip(cr[2, 2], -1, 1))))
+
+    def pose(self, enc, goal_counts=None):
+        """(pose ok, measured tilt deg, seat height above the table m, measured jaw counts) from the encoders, plus
+        the commanded goal's tilt when goal_counts is given."""
+        from sim.throw_model import BALL_RADIUS, counts_to_angles, gripper_count_to_rad
+        tilt = self.tilt_deg(enc)
+        _, seat = self._cup(enc)
+        height = float(seat[2] - BALL_RADIUS)
+        g0 = gripper_count_to_rad(0.0)
+        jaw = float((enc[5] - g0) / (gripper_count_to_rad(1.0) - g0))
+        ok = tilt <= self.tilt_max_deg and height >= self.height_min and jaw >= self.jaw_min
+        if goal_counts is not None:
+            q_goal = counts_to_angles({m + 1: float(goal_counts[m]) for m in range(6)}, calibrated=True)
+            ok = ok and self.tilt_deg(q_goal) <= self.tilt_max_deg
+        return bool(ok), tilt, height, jaw
+
+    def update(self, enc, wrist_rel, wrist_p, goal_counts=None):
+        """One step: enc = the measured joint angles (rad, the jaw included); goal_counts = the goal about to be
+        commanded (optional). Returns True on the step the rule fires (only once per attempt)."""
+        pose_ok = self.pose(enc, goal_counts)[0]
         wrist_ok = wrist_p >= self.p_min and float(np.linalg.norm(wrist_rel)) < self.rel_max
         self.hist = (self.hist + [pose_ok and wrist_ok])[-self.window:]
         if self.fired or not pose_ok or sum(self.hist) < self.need:

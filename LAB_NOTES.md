@@ -92,6 +92,39 @@ False handoff on the arm = the handoff fired but the user scores the pickup as f
 empty-cup meaning. GO for keeping the OR trigger: end-to-end ≥ 7 / 10 and ≤ 1 false handoff. Also reported: which
 trigger fired in each pickup.
 
+**Real session 4 (`data/pickup_step6_real/20261123_182017/`, 6 trials, OR trigger v1): stopped by the user — two bugs
+in my rule / runner (found by a Gemini 4 Neon reading of the logs, user-relayed; both checked in the traces).**
+Pickup 3 / 6, all handoffs by the rule; T02, T04, T06 dropped, with the ball in the cup at the firing step in all six.
+
+| Attempt | measured tilt at fire | **commanded tilt** | **measured jaw** | jaw goal | result |
+| --- | --- | --- | --- | --- | --- |
+| T01 a1 | 8.2° | 11.7° | **2443** | 3194 | ✓ |
+| T02 a2 | 15.1° | **34.3°** | 3198 | 3200 | poured out |
+| T03 a1 | 2.3° | 3.7° | **2412** | 3146 | ✓ |
+| T04 a1 | 2.6° | 9.9° | **2480** | 3163 | popped out at the handoff |
+| T05 a1 | 1.7° | 4.0° | **2491** | 3153 | ✓ |
+| T06 a1 | 19.9° | **29.6°** | 3198 | 3200 | poured out |
+
+1. **Fired on the way down:** the rule saw the measured cup at 15–20° while the policy already commanded a 30–34° dump;
+   the runner wrote that goal and only then stopped, so the arm kept tipping.
+2. **Jaw goal, not jaw position:** the rule checked the jaw goal (~3150) while the real jaw still pinched (2412–2491);
+   the level-cup handoff then opened it in one step (T04). **My post-hoc assumption was wrong:** the sim's
+   "13–21 mm from the seat" fires were a ball still pinched by a jaw not yet open, not a ball settling.
+   The real jaw lags its goal by ~10–15 steps (goal 3200 at k66, measured 3112–3198 at k78–84, `s3 trial01_a1`); the
+   learned trigger also fires with the jaw still opening (s2 `trial09_a1`: 2877).
+
+**Fixes (`sim/pickup_rl.SeatedRule`, `real_step6_pick_and_throw.py`):** (a) the rule uses the **measured** jaw (≥ 2900)
+and requires the **commanded** goal's tilt ≤ 20° as well as the measured; (b) both triggers are evaluated **before**
+the new goal is written, and on a handoff the arm is **frozen at its measured pose**; (c) before the level-cup handoff,
+a jaw more than 50 counts from open is opened slowly (`open_jaw_gently`, `slow_gripper`). Regression tests
+(`tests/test_real_step6.py`, 33 / 33 with the related suites): a pinching jaw never fires; a commanded dump never fires;
+on a handoff the last written goals equal the measured pose; the jaw opens in a monotone ramp. The fixed rule does not
+fire at any of the six session-4 firing steps.
+**Cost:** replayed on sessions 1–3 the fixed rule fires in only 4 attempts (was 18): s1 T06 a2, T12 a2, s2 T07 a1,
+T08 a1. In the s3 beige-wall failures the jaw is open from ~k78 but the wrist only sees the ball clearly again from
+~k99, when the policy already commands the dump, so the rule (rightly) stays silent: it cannot rescue those. The CPU
+check 2 numbers were for the old rule and are not re-run.
+
 ## 2026-11-23 — Step 6 run 3: long lift-phase blindness — sensor model change and its check on run 2
 
 **Sensor model change** (`sim/sensor_model.py` "blind", `experiments/rl_pickup/fit_blind.py` →

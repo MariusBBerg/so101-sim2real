@@ -140,7 +140,7 @@ def run(args):
         if trigger_step is None and done_run >= DONE_STEPS:
             in_cup, _, tilt, height = env.ball_in_cup()
             trigger_step, trigger_seated = t, bool(done_label(in_cup, height, tilt, env.goal[5]))
-        if rule_step is None and rule.update(enc, env.goal[5], np.asarray(rel), float(p)):
+        if rule_step is None and rule.update(enc, np.asarray(rel), float(p), env.goal):
             in_cup, _, tilt, height = env.ball_in_cup()
             rule_step, rule_seated = t, bool(done_label(in_cup, height, tilt, env.goal[5]))
             cr = env.data.xmat[env.cup].reshape(3, 3)

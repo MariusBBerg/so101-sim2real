@@ -177,9 +177,20 @@ def _upright_pose(rule):
     for wrist in range(2800, 2600, -10):
         pose = np.array([V7_START[0], V7_START[1], V7_START[2], wrist, V7_START[4], 3200.0])
         enc = counts_to_angles({m + 1: float(pose[m]) for m in range(6)}, calibrated=True)
-        if rule.pose(enc, pose[5])[0] and not screen_pose({m + 1: int(pose[m]) for m in range(6)}, "pickup")[0]:
+        if rule.pose(enc, pose)[0] and not screen_pose({m + 1: int(pose[m]) for m in range(6)}, "pickup")[0]:
             return pose, enc
     pytest.skip("no upright pose found near v7_start")
+
+
+def _tilted_goal(rule, pose, deg=30.0):
+    """The same pose with the wrist turned until the cup is tilted >= deg (a commanded dump)."""
+    for d in range(10, 800, 10):
+        for sign in (1, -1):
+            g = pose.copy()
+            g[3] += sign * d
+            if rule.tilt_deg(counts_to_angles({m + 1: float(g[m]) for m in range(6)}, calibrated=True)) >= deg:
+                return g
+    pytest.skip("no tilted goal found")
 
 
 def test_seated_rule_needs_five_of_ten_confirmed_frames(const):
@@ -187,30 +198,55 @@ def test_seated_rule_needs_five_of_ten_confirmed_frames(const):
     pose, enc = _upright_pose(rule)
     v7 = counts_to_angles({m + 1: float(V7_START[m]) for m in range(6)}, calibrated=True)
     seated, far = np.array([0.010, 0.0, 0.003]), np.array([0.08, 0.0, 0.0])
-    assert not any(rule.update(enc, 3200, seated, 0.95) for _ in range(4))
-    assert rule.update(enc, 3200, seated, 0.95)                  # the 5th confirmed frame
-    assert not rule.update(enc, 3200, seated, 0.95)              # fires once
+    assert not any(rule.update(enc, seated, 0.95, pose) for _ in range(4))
+    assert rule.update(enc, seated, 0.95, pose)                   # the 5th confirmed frame
+    assert not rule.update(enc, seated, 0.95, pose)               # fires once
     rule.reset()
-    assert not any(rule.update(enc, 3200, seated, 0.6) for _ in range(20))     # wrist unsure: never
+    assert not any(rule.update(enc, seated, 0.6, pose) for _ in range(20))     # wrist unsure: never
     rule.reset()
-    assert not any(rule.update(enc, 3200, far, 0.99) for _ in range(20))       # ball not at the seat: never
+    assert not any(rule.update(enc, far, 0.99, pose) for _ in range(20))       # ball not at the seat: never
     rule.reset()
-    assert not any(rule.update(enc, 2700, seated, 0.99) for _ in range(20))    # jaw goal closed: never
-    rule.reset()
-    assert not any(rule.update(v7, 3200, seated, 0.99) for _ in range(20))     # v7_start: tilt 20.07 deg > 20
+    assert not any(rule.update(v7, seated, 0.99) for _ in range(20))           # v7_start: tilt 20.07 deg > 20
+
+
+def test_seated_rule_needs_the_measured_jaw_open(const):
+    """Real bug 2 (20261123_182017): the jaw GOAL was open (~3150) while the measured jaw still pinched (2412-2491)."""
+    rule = SeatedRule(build_pickup_model(), const["rest"])
+    pose, _ = _upright_pose(rule)
+    pinching = pose.copy()
+    pinching[5] = 2450
+    enc_pinch = counts_to_angles({m + 1: float(pinching[m]) for m in range(6)}, calibrated=True)
+    assert abs(rule.pose(enc_pinch)[3] - 2450) < 1
+    assert not any(rule.update(enc_pinch, np.array([0.010, 0.0, 0.003]), 0.99, pose) for _ in range(20))
+
+
+def test_seated_rule_does_not_fire_while_a_dump_is_commanded(const):
+    """Real bug 1 (20261123_182017): measured tilt 15-20 deg, commanded 30-34 deg (on the way down)."""
+    rule = SeatedRule(build_pickup_model(), const["rest"])
+    pose, enc = _upright_pose(rule)
+    dump = _tilted_goal(rule, pose)
+    assert not any(rule.update(enc, np.array([0.010, 0.0, 0.003]), 0.99, dump) for _ in range(20))
 
 
 class _SeatedStub:
-    """Holds the pose (zero actions), done never confident, wrist.pt reports the ball at the seat."""
+    """wrist.pt reports the ball at the seat, done never confident; holds the pose, except a pan step from k = 4 on
+    (so the goal it asks for differs from the measured pose at the firing step)."""
+
+    def __init__(self):
+        self.k = 0
 
     def reset(self):
-        pass
+        self.k = 0
 
     def step(self, wrist_rgb_small, c920_in, enc, qvel, goal):
-        return np.zeros(6), 0.05, {"wrist_rel_mm": np.array([10.0, 0.0, 3.0]), "wrist_p": 0.95}
+        self.k += 1
+        a = np.zeros(6)
+        if self.k >= 5:
+            a[0] = 0.8
+        return a, 0.05, {"wrist_rel_mm": np.array([10.0, 0.0, 3.0]), "wrist_p": 0.95}
 
 
-def test_attempt_hands_off_by_the_rule(tmp_path, const, monkeypatch):
+def test_attempt_hands_off_by_the_rule_and_freezes_the_arm(tmp_path, const, monkeypatch):
     model = build_pickup_model()
     rule = SeatedRule(model, const["rest"])
     pose, _ = _upright_pose(rule)
@@ -222,4 +258,19 @@ def test_attempt_hands_off_by_the_rule(tmp_path, const, monkeypatch):
     ok, log = R.run_actor_attempt(bus, _MockCap(fail_every=1000), map1, map2, _MockC920Worker(), _SeatedStub(),
                                   R.CupHeight(model), const, tmp_path, "trial01_a1", rule)
     assert ok and log["trigger"] == "rule" and log["steps"] == 5
+    last = {m: v for m, v in bus.writes[-6:]}
+    assert last == {m: int(pose[m - 1]) for m in MOTORS}          # frozen at the measured pose, the pan step not sent
+    assert log["trace"][-1]["frozen"] is True
     assert json.loads((tmp_path / "trial01_a1.json").read_text())["trigger"] == "rule"
+
+
+def test_jaw_opens_gently_before_the_handoff(monkeypatch):
+    import experiments.pickup.real_session1 as RS
+    monkeypatch.setattr(RS.time, "sleep", lambda s: None)
+    bus = _MockBus(np.array([2048, 2048, 2048, 2048, 2048, 2495]))
+    pose = {m: int(v) for m, v in zip(MOTORS, (2048, 2048, 2048, 2048, 2048, 2495))}
+    after = R.open_jaw_gently(bus, pose)
+    jaw = [v for m, v in bus.writes if m == 6]
+    assert after[6] == R.OPEN and jaw[-1] == R.OPEN and len(jaw) > 5 and all(b >= a for a, b in zip(jaw, jaw[1:]))
+    bus2 = _MockBus(np.array([2048, 2048, 2048, 2048, 2048, R.OPEN]))
+    assert R.open_jaw_gently(bus2, {**pose, 6: R.OPEN - 20})[6] == R.OPEN - 20 and not bus2.writes

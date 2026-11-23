@@ -32,7 +32,7 @@ def main():
             fire = None
             for s in a["trace"]:
                 enc = counts_to_angles({m + 1: float(s["pos"][m]) for m in range(6)}, calibrated=True)
-                if rule.update(enc, s["goal"][5], np.asarray(s["wrist_rel_mm"]) / 1000, s["wrist_p"]):
+                if rule.update(enc, np.asarray(s["wrist_rel_mm"]) / 1000, s["wrist_p"], np.asarray(s["goal"], float)):
                     fire = s["k"]
                     break
             learned = next((s["k"] for s in a["trace"] if s["done_run"] >= 10), None)
