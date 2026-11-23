@@ -56,6 +56,66 @@ it).** The 5c-A / 5c-B protocol, unchanged except the pickup brain:
 frames and traces (vision vs contact vs handoff) before any run 3. Comparison with 5c-A is descriptive only: 5c-A's
 10-trial benchmark was never completed (its commissioning runs: `20261122_225652` 5 / 5 pickups, 3 / 3 throws with
 fixes; `20261122_232456` partial).
+(Pre-flight cam check: optional; only needed if a camera moved. The runner previews the framing itself.)
+
+### Result (`data/pickup_step6_real/20261123_160515/`, run by the user; 10 main + 2 of 5 nudge trials)
+
+| Trial | Ball (c920, cm) | Angle | Attempts (done fired, steps) | Pickup | Handoff | Throw | E2E |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 1 | (15.9, −9.7) | −28° | a1 ✓ 76 | ✓ | ✓ | ✓ | ✓ |
+| 2 | (8.5, +14.6) | **+53°** (out of zone) | a1 ✓ 76 | ✓ | ✓ | ✓ | ✓ |
+| 3 | (14.4, +1.7) | +6° | a1 ✓ 71 | ✓ | ✓ | ✓ | ✓ |
+| 4 | (20.4, −4.3) | −11° | a1 ✗ 240, a2 ✓ 82 | ✓ | ✓ | ✓ | ✓ |
+| 5 | (9.8, −10.1) | **−39°** (out of zone) | a1 ✗, a2 ✗ | ✗ | – | – | ✗ |
+| 6 | (16.6, +5.0) | +15° | a1 ✗, a2 ✗ | ✗ (scooped, not registered) | – | – | ✗ |
+| 7 | (20.4, −2.6) | −6° | a1 ✓ 77 | ✓ | ✓ | ✓ | ✓ |
+| 8 | (12.1, −7.3) | −26° | a1 ✓ 69 | ✓ | ✓ | ✓ | ✓ |
+| 9 | (12.5, +13.0) | **+41°** (out of zone) | a1 ✓ 74 | ✓ | ✓ | ✗ (short) | ✗ |
+| 10 | (19.2, +4.7) | +12° | a1 ✗, a2 ✗ | ✗ (scooped, dropped) | – | – | ✗ |
+| 11 nudge | (16.5, −8.9) | −25° | a1 ✓ 146 | ✓ | ✓ | ✓ | ✓ |
+| 12 nudge | (12.4, −10.1) | −34° | a1 ✗, a2 ✗ | ✗ | – | – | ✗ |
+
+| Pre-registered | Prediction | Result | |
+| --- | --- | --- | --- |
+| Pickup | 6–10 / 10 (central 8) | **7 / 10** | ✓ |
+| Done trigger fired in physical pickups | ≥ 80 % | 7 / 7 user-scored pickups; **7 / 9 (78 %) if T06 / T10's scoops count** | ✓ / borderline ✗ |
+| False handoffs | ≤ 1 / 10 | **0** (every fired trigger was a real pickup) | ✓ |
+| Handoff given pickup | ≥ 85 % | **7 / 7** | ✓ |
+| Throw given handoff | 70–90 % | **6 / 7 (86 %)** (T09 short) | ✓ |
+| End-to-end | 4–8 / 10 (central 6) | **6 / 10** | ✓ |
+| Pickup steps (attempt-1 successes) | median ≤ 120 | **median 75.5** (69–77; 2.3–2.6 s) | ✓ |
+| Nudge trials (descriptive) | 2–4 / 5 | 1 / 2 (only 2 run) | – |
+
+**Decision rule: GO** (6 ≥ 5 end-to-end). Step 6's sim-only actor transfers to the real arm. Real latency per step
+2.4–2.7 ms (median). Out of the training zone (±35°, placed by eye): T02 and T09 still succeeded, T05 is the only plain
+miss.
+
+**Failure analysis** (checked against traces and frames; a Gemini 4 Neon reading of the same data, user-relayed, was
+the starting point; where it disagrees with the data, the data is used):
+- **T06 and T10 (+12–15°): wrist blinded during the lift.** Both scooped the ball (cup at 3 cm, wrist p 1.0, 10–15 mm
+  off). As the cup curled up, the wrist camera faced a bright white monitor page directly behind the ball
+  (`trial06_a2_wrist_k000.jpg`, `trial10_a1_wrist_lift_k075.jpg`). For **~30–40 frames** (k64–k108) wrist.pt gave
+  dropouts mixed with **confident wrong outputs** (p up to 1.0 at 50–113 mm). The done probability reached 0.88 (T10,
+  k68) and fell to 0; the policy treated the cup as empty and went back down to scoop, pouring the ball out (T10) or
+  re-scooping into the same view (T06, timeout). The sensor model's harsh bursts were 2–8 frames, phantoms 4–9 cm:
+  the failure kind was modelled, its length was not.
+- **T12 (nudge, −34°): not the monitor.** The lift frames (k55–k75) show an **empty cup**: the post-nudge scoop
+  missed, and the policy lifted and curled anyway, then came back down at ~k108. The open-loop "scoop then curl" of
+  run 1 is still there in this case.
+- **T05 (−39°, out of zone):** both attempts missed. 17 / 240 refused goals in attempt 1, but that rate (~7 %) is
+  the same as in other long attempts (T06 13, T10 15), so refusals do not explain it; the out-of-zone position does
+  (not shown further).
+- **T04 a1:** the ball was scooped away off the table; with both cameras unsure, the C920 input holds its last
+  position and the policy kept returning there (MJX ends such episodes as "lost", so it never learned to wait). The
+  retry from v7_start succeeded in 82 steps.
+- **T11 (nudge):** missed the first scoop at k54, lifted, re-acquired at ~k96, re-scooped, done at k146 — a real
+  recovery, one trial.
+
+**What I'd change (not done):** (1) environment: the monitor dark or off during trials (the cheapest test of the T06 /
+T10 explanation); (2) sensor model: dropout / phantom runs up to ~40 frames during the lift, and wrist.pt
+augmentation with blown-out white backgrounds behind a seated ball; (3) the done head / policy should keep "seated"
+through a long dropout unless there is evidence of a drop (cup tilt, jaw load). (2) and (3) would be run 3's
+material. Comparison with 5c-A stays descriptive (its 10-trial benchmark was never run).
 
 ## 2026-11-23 — Step 6 Stage 2 PRE-REGISTRATION: recurrent asymmetric PPO on MJX (Gate 0 result, design, run 1)
 
