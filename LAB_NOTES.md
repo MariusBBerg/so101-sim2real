@@ -144,6 +144,23 @@ loses the ball, and the less precise scoop pushes the ball away (the user's note
 effect (final gate clean 100 % over ±35°). Reading: a lighting gap, not a kinematic one; unconfirmed until a run with
 that light moved or off.
 
+### Session 3 (`data/pickup_step6_real/20261123_171532/`, 2 right-side trials after the user changed the lighting)
+
+T01 (−37°) and T02 (−25°): both failed (2 attempts each), but **differently**: the approach is now fixed (wrist.pt p
+during the descent **0.95–1.00**, was 0.48–0.72), confirming the session-2 lighting reading. New failure, in the lift:
+the ball is scooped and seated (T01 k45–51: p 1.0, 8–17 mm from the seat); then, with the cup 25–31 cm up (k63–96),
+wrist.pt's **p drops to 0.1–0.5 for ~30 frames while its position stays right** (~10 mm, the seat). The frames
+(`trial01_a1_wrist_lift_k075.jpg`, `k085`) show the ball seated in front of a **beige wall with a bright glow**: a
+light ball on a light background. The done probability peaks at 0.56 (T02: 0.77) and falls to ~0; from k99 the ball is
+seen again at p 1.0, 4–6 mm, but the policy has already "decided" the cup is empty: done stays 0.0–0.18, the arm
+lowers and closes the jaw to scoop again, and drops the ball. Same mechanism as session 1's monitor (T06 / T10), other
+background. Left side not re-tested under the new lighting (5 / 5 before).
+
+**Common thread of the real failures so far:** a long (~30–40 frame) stretch of low wrist confidence or confident
+wrong outputs during the lift makes the policy abandon a seated ball. The sensor model trained 2–8 frame bursts. Fixing
+the room one background at a time is whack-a-mole; the policy should keep "seated" through a long dropout when nothing
+says the ball left (the cup stays upright, no drop seen). That is run 3's target.
+
 ## 2026-11-23 — Step 6 Stage 2 PRE-REGISTRATION: recurrent asymmetric PPO on MJX (Gate 0 result, design, run 1)
 
 Written before any GPU run. Budget: **3 PPO runs** (user), then re-decide. Plan: `plans/step6_rl_pickup.md`.
