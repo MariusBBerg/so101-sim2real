@@ -240,15 +240,16 @@ def _sample_high_poses(rng, const, n_target):
 
 
 def _shard(job):
-    split, seed = job
-    path = OUT / split / f"shard_{seed}.npz"
+    split, seed, out, backdrop_p = job if len(job) == 4 else (*job, OUT, 0.0)
+    path = out / split / f"shard_{seed}.npz"
     if path.exists():
         return str(path)
     from sim.pickup_scene import PickupScene
 
     const = _W["const"]
     rng = np.random.default_rng(seed * 997 + 13)
-    scene = PickupScene(seed=seed, c920_size=(C920_W, C920_H), wrist_size=(WRIST_W, WRIST_H))
+    scene = PickupScene(seed=seed, c920_size=(C920_W, C920_H), wrist_size=(WRIST_W, WRIST_H),
+                        bright_backdrop_p=backdrop_p)
     m, d = scene.model, scene.data
     cup_id = m.body(CUP_BODY).id
 
@@ -325,14 +326,16 @@ def _shard(job):
     return str(path)
 
 
-def main():
+def main(out=OUT, splits=SPLITS, backdrop_p=0.0):
+    """backdrop_p > 0: sim/pickup_scene's bright backdrop panels (Step 6 wrist.pt v3, experiments/rl_pickup/
+    wrist_v3_data.py); the defaults reproduce v1."""
     t0 = time.time()
-    for split in SPLITS:
-        (OUT / split).mkdir(parents=True, exist_ok=True)
+    for split in splits:
+        (out / split).mkdir(parents=True, exist_ok=True)
     const = build_const()
-    jobs = [(split, seed) for split, seeds in SPLITS.items() for seed in seeds]
+    jobs = [(split, seed, out, backdrop_p) for split, seeds in splits.items() for seed in seeds]
     print(f"Rendering {len(jobs)} shards x {FRAMES_PER_SCENE} = {len(jobs) * FRAMES_PER_SCENE} paired frames "
-          f"into {OUT} ({WORKERS} workers)...", flush=True)
+          f"into {out} ({WORKERS} workers, backdrop_p {backdrop_p})...", flush=True)
     with mp.Pool(WORKERS, initializer=_init_worker, initargs=(const,), maxtasksperchild=15) as pool:
         for n, path in enumerate(pool.imap_unordered(_shard, jobs), 1):
             if n % 10 == 0 or n == len(jobs):
