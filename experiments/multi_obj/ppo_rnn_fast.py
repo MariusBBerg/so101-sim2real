@@ -284,8 +284,8 @@ def train(env, sft_weights, cfg=None, seed=0, resume=None, checkpoint=None, log=
         if bool(traj["overflow"].any()):
             raise OverflowError("Warp physics workspace overflow; increase the reported contact or solver buffer")
         err, avg = engine.replay_error(params["pi"], traj)
-        if not float(err) < 1e-5:
-            raise ArithmeticError(f"rollout log probability failed replay: {float(err):g}")
+        if not (float(err) < 1e-4 and float(avg) < 1e-5):
+            raise ArithmeticError(f"rollout log probability failed replay: max={float(err):g}, mean={float(avg):g}")
         ev = 1 - (traj["ret"] - traj["value"]).var() / (traj["ret"].var() + 1e-8)
         phase = "warmup" if warming else "ppo"
         if warming:

@@ -11,7 +11,10 @@ from pathlib import Path
 import cv2
 import numpy as np
 
-from sim.image_augment import FLARE_P, MOTION_BLUR_P, ZIP_P, _glare, _lens_flare, _motion_blur, _zip_ties
+from sim.image_augment import (
+    FLARE_P, MOTION_BLUR_P, ZIP_P, _bright_background, _bright_distractors, _glare, _highlight_bloom, _lens_flare,
+    _motion_blur, _vignette, _zip_ties,
+)
 
 _SRGB_CODES = np.arange(256, dtype=np.float32) / 255
 _LINEAR_CODES = np.where(
@@ -20,7 +23,8 @@ _LINEAR_CODES = np.where(
 _LUMA_WEIGHTS = (0.2126, 0.7152, 0.0722)
 _METER_LIMIT = 2.5
 _GAIN_LIMITS = (2.0 ** -4, 2.0 ** 2)
-_GLARE_P = 0.35
+_GLARE_P = 0.75
+_BULB_FLARE_P = 0.50
 _REAL_WRIST_DIR = Path(__file__).resolve().parents[1] / "data" / "pickup_step6_real"
 
 
@@ -114,16 +118,35 @@ def augment_wrist_general(rgb, rng, *, bright_backdrop=False, backdrop_mask=None
     """Add a single-frame wrist camera's optical and electronic effects to RGB."""
     linear = _scene_radiance(rgb, rng, bright_backdrop, backdrop_mask)
     if rng.random() < _GLARE_P:
-        linear += _glare(np.zeros_like(linear), rng) * np.float32(rng.uniform(0.15, 0.65))
+        # Scale specular/emissive patches into HDR radiance so bright-wall AE dimming does not turn them dim gray.
+        linear += _glare(np.zeros_like(linear), rng) * np.float32(rng.uniform(0.8, 3.8))
+        if rng.random() < 0.50:
+            linear = _highlight_bloom(np.clip(linear, 0.0, 1.0), rng).astype(np.float32) + np.maximum(linear - 1.0, 0.0)
+        if rng.random() < 0.45:
+            linear += _bright_distractors(np.zeros_like(linear), rng).astype(np.float32) * np.float32(rng.uniform(1.2, 4.5))
+        if rng.random() < 0.35:
+            linear += _bright_background(np.zeros_like(linear), rng).astype(np.float32) * np.float32(rng.uniform(1.5, 6.0))
     if rng.random() < MOTION_BLUR_P:
         # Filter HDR radiance before the sensor clips. Camera-fixed zip ties stay sharp.
         linear = _motion_blur(linear / 16.0, rng) * 16.0
     if rng.random() < ZIP_P:
         linear = _zip_ties(linear, rng).astype(np.float32)
-    if rng.random() < FLARE_P:
-        linear += _lens_flare(np.zeros_like(linear), rng, strength=0.55)
+    if rng.random() < max(FLARE_P, _BULB_FLARE_P):
+        # Ceiling bulbs are true HDR emitters (3-10x scene white), so they still clip to 255 white under bright-wall AE.
+        flare_hdr = _lens_flare(np.zeros_like(linear), rng, strength=float(rng.uniform(0.6, 1.8)))
+        linear += flare_hdr.astype(np.float32) * np.float32(rng.uniform(2.5, 10.0))
+    linear = _vignette(linear / 16.0, rng).astype(np.float32) * 16.0
     linear *= _meter_gain(linear, rng, None)
-    return _to_sensor_rgb(linear, rng, noise=True)
+    img = _to_sensor_rgb(linear, rng, noise=True)
+    # Match real USB wrist webcam softness and MJPG compression artefacts.
+    sigma = float(rng.uniform(0.0, 1.2))
+    if sigma > 0.35:
+        img = cv2.GaussianBlur(img, (0, 0), sigma)
+    if rng.random() < 0.85:
+        ok, enc = cv2.imencode(".jpg", img[:, :, ::-1], [cv2.IMWRITE_JPEG_QUALITY, int(rng.uniform(45, 95))])
+        if ok:
+            img = cv2.imdecode(enc, cv2.IMREAD_COLOR)[:, :, ::-1].copy()
+    return img
 
 
 def _frame_stats(frames):

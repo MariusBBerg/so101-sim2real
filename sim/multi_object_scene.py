@@ -77,6 +77,13 @@ class MultiObjectScene(PickupScene):
             body = spec.worldbody.add_body(name=name, mocap=True, pos=PARKED_POS)
             body.add_geom(name=name, type=mujoco.mjtGeom.mjGEOM_BOX, size=[0.004, 0.5, 0.4],
                           material=f"{name}_mat", contype=0, conaffinity=0)
+        # Dark monitor / bookshelf / room-clutter panel behind lifted cups (models dark screens & desk clutter
+        # seen directly behind the empty cup lip in real Step 6 frames without counting as a bright backdrop).
+        dark_tex = _noise_texture(np.random.default_rng(seed + 7919), 64, [0.35, 0.35, 0.38], [0.22, 0.22, 0.22], "cloth")
+        _add_texture_material(spec, "backdrop_dark_mat", dark_tex, [2, 2])
+        dark_body = spec.worldbody.add_body(name="backdrop_dark", mocap=True, pos=PARKED_POS)
+        dark_body.add_geom(name="backdrop_dark", type=mujoco.mjtGeom.mjGEOM_BOX, size=[0.006, 0.28, 0.18],
+                           material="backdrop_dark_mat", contype=0, conaffinity=0)
 
         width, height = c920_size
         VisionScene.__init__(self, seed=seed, width=width, height=height, clutter=clutter, spec=spec)
@@ -103,6 +110,11 @@ class MultiObjectScene(PickupScene):
             (m.body_mocapid[m.body(name).id], m.geom(name).id, m.material(f"{name}_mat").id, half)
             for name, half in (("backdrop_wall", BACKDROP_WALL_HALF), ("backdrop_screen", BACKDROP_SCREEN_HALF))
         ]
+        self.dark_backdrop = (
+            m.body_mocapid[m.body("backdrop_dark").id],
+            m.geom("backdrop_dark").id,
+            m.material("backdrop_dark_mat").id,
+        )
         m.vis.map.znear = NEAR_CLIP_M / m.stat.extent
         m.vis.map.zfar = FAR_CLIP_M / m.stat.extent
         self.wrist_nominal = dict(wrist_camera or WRIST_CAMERA)
@@ -188,6 +200,7 @@ class MultiObjectScene(PickupScene):
             bright_backdrop = rng.random() < self.bright_backdrop_p
         self.bright_backdrop = bool(bright_backdrop)
         self._place_bright_backdrop(rng, cup)
+        self._place_dark_backdrop(rng, cup)
         self._update_pose()
         return bowl, cam, look, roll, fov
 
@@ -245,6 +258,55 @@ class MultiObjectScene(PickupScene):
         tint = np.ones(3) if screen else np.array([1.0, rng.uniform(0.88, 0.99), rng.uniform(0.77, 0.96)])
         m.mat_rgba[mat] = np.r_[white * tint, 1]
         m.mat_emission[mat] = rng.uniform(*BACKDROP_EMISSION)
+
+    def _place_dark_backdrop(self, rng, cup):
+        """Optionally place a dark monitor / shelf panel behind the cup (lower/side if a bright backdrop is active)."""
+        m, d = self.model, self.data
+        mocap, geom, mat = self.dark_backdrop
+        d.mocap_pos[mocap] = PARKED_POS
+        if rng.random() >= 0.55:
+            return
+        eye = d.cam_xpos[self.wrist_cam]
+        forward = -d.cam_xmat[self.wrist_cam].reshape(3, 3)[:, 2]
+        if forward[2] < -0.55:  # looking steeply down at table
+            return
+        heading = forward[:2] / max(np.linalg.norm(forward[:2]), 1e-8)
+        side = np.array([-heading[1], heading[0]])
+        half_width = rng.uniform(0.14, 0.34)
+        half_height = rng.uniform(0.08, 0.22)
+        thickness = 0.006
+        protected = np.array([d.xpos[self.base_body], d.xpos[self.gripper], cup])
+        camera = d.cam_xpos[self.cam]
+        rays = protected - camera
+        ray_dot = rays[:, :2] @ heading
+        # When a bright wall/screen is active, offset the dark monitor lower/sideways so the bright backdrop stays visible.
+        lat = rng.uniform(-0.18, 0.18)
+        z_bias = rng.uniform(-0.18, -0.04) if self.bright_backdrop else rng.uniform(-0.14, 0.12)
+        for distance in rng.uniform(0.28, 0.54, 8):
+            centre = eye + forward * distance + np.r_[side * lat, z_bias]
+            centre[2] = max(half_height * 0.5, centre[2])
+            delta = centre - camera
+            t = np.divide(delta[:2] @ heading, ray_dot, out=np.full(3, np.inf), where=abs(ray_dot) > 1e-8)
+            crossing = (t > 0) & (t < 1.05)
+            hit = camera + t[crossing, None] * rays[crossing] - centre
+            if not np.any((abs(hit[:, :2] @ side) < half_width + 0.07) & (abs(hit[:, 2]) < half_height + 0.07)):
+                break
+        else:
+            return
+        d.mocap_pos[mocap] = centre
+        yaw = math.atan2(heading[1], heading[0]) + rng.uniform(-0.35, 0.35)
+        d.mocap_quat[mocap] = [math.cos(yaw / 2), 0, 0, math.sin(yaw / 2)]
+        m.geom_size[geom] = [thickness, half_width, half_height]
+        # Dark monitor bezel/screen, brown bookshelf, or muted dark wall furniture.
+        palette = int(rng.integers(3))
+        if palette == 0:
+            rgb = rng.uniform(0.02, 0.14, 3)  # black / dark charcoal monitor
+        elif palette == 1:
+            rgb = rng.uniform(0.12, 0.35) * np.array([1.0, rng.uniform(0.55, 0.80), rng.uniform(0.30, 0.55)])  # wood/shelf
+        else:
+            rgb = rng.uniform(0.06, 0.28, 3)  # dark room clutter
+        m.mat_rgba[mat] = np.r_[rgb, 1]
+        m.mat_emission[mat] = rng.uniform(0.0, 0.08)
 
     def wrist_backdrop_mask(self, segs_renderer):
         """Return the rendered wrist wall and screen pixels using a segmentation renderer."""

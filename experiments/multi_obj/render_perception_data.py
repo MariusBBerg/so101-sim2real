@@ -24,6 +24,7 @@ from sim.multi_object_model import OPENING, SHAPES, make_object
 from sim.multi_object_scene import MultiObjectScene
 from sim.pickup_cpu import counts_to_q, unsafe
 from sim.pickup_env_mjx import LIFT_OFFSET_DEG
+from sim.pickup_ik import pregrasp_table
 from sim.pickup_model import ball_rest_in_cup
 from sim.pickup_safety import count_ranges
 from sim.pickup_vision import WRIST_H, WRIST_W
@@ -53,18 +54,36 @@ def _seat_offset(obj):
     return (intercept + support[int(obj.shape_id)]).max() - (intercept + BALL_RADIUS * normal).max()
 
 
-def _sample_state(scene, rng, shape, lifted, limits, rest):
+def _sample_state(scene, rng, shape, lifted, limits, rest, table=None, allow_mid_curl=True):
     extent = rng.uniform(0.018, OPENING if shape == 0 else 0.048)
     obj = make_object(shape, extent, rng.uniform(1, 1.8), rng.uniform(0.003, 0.060))
     lift = np.deg2rad(rng.uniform(*LIFT_OFFSET_DEG))
     qpos = scene.model.qpos0.copy()
+    mid_curl = lifted and allow_mid_curl and rng.random() < 0.25
     for _ in range(64):
-        if lifted:
+        if lifted and not mid_curl:
             centre = EMPTY_CUP_POSE
-            jitter = [420, 145, 110, 95, 120, 260]
+            jitter = [450, 160, 130, 120, 140, 260]
+        elif mid_curl:
+            centre = np.array([1381, 1650, 2400, 2400, 2048, 2550], float)
+            jitter = [450, 220, 220, 350, 180, 350]
+        elif table is not None and rng.random() < 0.75:
+            # Sample realistic pre-grasp / descent / hover / high-start poses across the full pickup zone.
+            k = int(rng.integers(0, len(table["poses"])))
+            p_pre = table["poses"][k].copy()
+            p_pre[0] = np.clip(p_pre[0] + rng.uniform(-420, 420), limits[0, 0], limits[1, 0])
+            u = rng.random()
+            if u < 0.45:
+                frac = rng.uniform(0.0, 0.35)  # pre-grasp / low descent
+            elif u < 0.80:
+                frac = rng.uniform(0.35, 0.85)  # mid descent / hover
+            else:
+                frac = rng.uniform(0.85, 1.0)  # high-start (k000)
+            centre = p_pre + frac * (HIGH_START - p_pre)
+            jitter = [80, 90, 90, 110, 120, 320]
         else:
             centre = PREGRASP + rng.uniform() * (HIGH_START - PREGRASP)
-            jitter = [470, 95, 80, 85, 120, 200]
+            jitter = [470, 95, 80, 85, 120, 250]
         counts = np.clip(centre + rng.uniform(-1, 1, 6) * jitter, *limits)
         if unsafe(counts):
             continue
@@ -72,24 +91,38 @@ def _sample_state(scene, rng, shape, lifted, limits, rest):
         scene.set_state(qpos, None, present=False)
         rotation = scene.data.xmat[scene.cup_body].reshape(3, 3)
         seat = scene.data.xpos[scene.cup_body] + rotation @ rest
-        if not lifted or (rotation[2, 2] > np.cos(np.deg2rad(20)) and seat[2] > 0.06):
+        if not lifted or mid_curl or (rotation[2, 2] > np.cos(np.deg2rad(25)) and seat[2] > 0.06):
             break
     else:
         raise RuntimeError("Could not draw a screened arm pose")
 
     yaw = Rotation.from_euler("z", rng.uniform(-np.pi, np.pi))
     if lifted:
-        xy = rng.uniform(-0.001, 0.001, 2)
-        xyz = seat + rotation @ np.r_[xy, _seat_offset(obj)]
+        xy = rng.uniform(-0.014, 0.014, 2) if mid_curl else rng.uniform(-0.008, 0.008, 2)
+        dz_jit = rng.uniform(-0.004, 0.015) if mid_curl else rng.uniform(-0.004, 0.006)
+        xyz = seat + rotation @ np.r_[xy, _seat_offset(obj) + dz_jit]
         yaw = Rotation.from_matrix(rotation) * yaw
     else:
-        # Sample from near the jaw to the edge of the wrist view on the table.
-        angle = rng.uniform(-np.pi, np.pi)
-        radius = rng.uniform(0.025, 0.115)
-        xyz = np.r_[seat[:2] + radius * np.array([np.cos(angle), np.sin(angle)]), float(obj.z0)]
+        # Place the object primarily in front of the cup opening / under the cup so near-cup grasp (0-5 cm)
+        # and hover/descent (5-18 cm) views match real pickup geometry.
+        cup_fwd = rotation[:2, 2]
+        fwd_norm = float(np.linalg.norm(cup_fwd))
+        fwd = cup_fwd / fwd_norm if fwd_norm > 0.15 else np.array([1.0, 0.0])
+        side = np.array([-fwd[1], fwd[0]])
+        if rng.random() < 0.50:
+            # Near-cup / pinch / close-descent zone (0..6 cm ahead, +-3.5 cm sideways)
+            ahead = rng.uniform(-0.010, 0.060)
+            lat = rng.uniform(-0.035, 0.035)
+            xy = seat[:2] + ahead * fwd + lat * side
+        else:
+            # Mid/hover/high approach zone (3..20 cm ahead/around cup, matching real k000/k060 approach depths)
+            ahead = rng.uniform(-0.03, 0.20)
+            lat = rng.uniform(-0.09, 0.09)
+            xy = seat[:2] + ahead * fwd + lat * side
+        xyz = np.r_[xy, float(obj.z0)]
     address = scene.object_qpos_adrs[shape]
     qpos[address:address + 7] = np.r_[xyz, np.roll(yaw.as_quat(), 1)]
-    return qpos, obj, xyz, rotation.T @ (xyz - seat)
+    return qpos, obj, xyz, rotation.T @ (xyz - seat), (lifted and not mid_curl)
 
 
 def _jpeg(rgb):
@@ -107,6 +140,7 @@ def _render_shard(job):
     ranges = count_ranges()
     limits = np.array([ranges[m] for m in range(1, 7)]).T
     rest = np.asarray(ball_rest_in_cup())
+    table = pregrasp_table()
     with ExitStack() as stack:
         scene = MultiObjectScene(seed=seed, c920_size=(WIDTH, HEIGHT), wrist_size=(WRIST_W, WRIST_H))
         stack.callback(scene.close)
@@ -118,14 +152,16 @@ def _render_shard(job):
             if pair % 4 == 0:
                 shapes = rng.permutation(len(SHAPES))
             shape = int(shapes[pair % 4])
-            lifted = pair % 2 == 0
-            bright = pair % 4 in (0, 3)
-            qpos, obj, xyz, rel = _sample_state(scene, rng, shape, lifted, limits, rest)
+            lifted = pair % 3 == 0
+            bright = pair % 6 in (0, 1, 4)
+            qpos, obj, xyz, rel, upright = _sample_state(
+                scene, rng, shape, lifted, limits, rest, table=table, allow_mid_curl=(pair > 0),
+            )
             scene.set_state(qpos, obj)
             # An upright bright draw must actually show the panel in the wrist image.
-            for _ in range(20):
+            for _ in range(20 if (bright and upright) else 1):
                 bowl, *_ = scene.randomize(rng, bright_backdrop=bright)
-                if not (bright and lifted) or scene.wrist_backdrop_mask(wseg).mean() >= 0.05:
+                if not (bright and upright) or scene.wrist_backdrop_mask(wseg).mean() >= 0.05:
                     break
             else:
                 raise RuntimeError("Could not place a visible bright panel behind the lifted cup")
@@ -182,9 +218,12 @@ def generate(out=OUT, splits=SPLITS, frames_per_shard=FRAMES_PER_SHARD, workers=
     if workers == 1:
         return [_render_shard(job) for job in jobs]
     with mp.get_context("spawn").Pool(workers) as pool:
-        return pool.map(_render_shard, jobs)
+        for i, shard in enumerate(pool.imap_unordered(_render_shard, jobs), 1):
+            if i == 1 or i % 10 == 0 or i == len(jobs):
+                print(f"rendered {i}/{len(jobs)} shards ({shard.parent.name}/{shard.name})", flush=True)
+    return [job[0] for job in jobs]
 
 
 if __name__ == "__main__":
-    for shard in generate():
-        print(shard)
+    shards = generate()
+    print(f"done: {len(shards)} shards in {OUT}", flush=True)

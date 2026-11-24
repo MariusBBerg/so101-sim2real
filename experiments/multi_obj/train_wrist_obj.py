@@ -5,6 +5,7 @@ training defaults below. The exported checkpoint loads in WristObjectEstimator.
 """
 
 import os
+import resource
 from bisect import bisect_right
 from pathlib import Path
 from tempfile import NamedTemporaryFile
@@ -27,8 +28,10 @@ WARM_START = config.POLICY_DIR / "pickup_vision" / "wrist.pt"
 EPOCHS = 30
 BATCH_SIZE = 64
 WORKERS = 4
-DEVICE = "cuda" if torch.cuda.is_available() else "cpu"
-LEARNING_RATE = 5e-4
+DEVICE = "cuda" if torch.cuda.is_available() else ("mps" if torch.backends.mps.is_available() else "cpu")
+LEARNING_RATE = 1.5e-3
+COM_LOSS_WEIGHT = 6.0
+EXTENT_LOSS_WEIGHT = 2.0
 SEED = 7
 VIS_THRESH = 0.20
 PRED_VIS_THRESH = 0.50
@@ -110,13 +113,17 @@ class _ShardShuffle(Sampler):
 
 
 def _forward(net, batch, device):
-    rgb, label, visible, _, _ = batch
+    rgb, label, visible, group, _ = batch
     rgb = rgb.to(device).permute(0, 3, 1, 2).float().div_(255)
-    label, visible = label.to(device), visible.to(device)
+    label, visible, group = label.to(device), visible.to(device), group.to(device)
     prediction = net(rgb)
-    regression = F.smooth_l1_loss(prediction[:, :6], label, reduction="none").mean(dim=1)
-    visibility = F.binary_cross_entropy_with_logits(prediction[:, 6], visible, reduction="none")
-    return prediction, visibility + visible * regression
+    dist_m = torch.linalg.norm(label[:, :3] * WRIST_SCALE_M, dim=1)
+    com_w = torch.where(dist_m < 0.08, 2.0, 1.0)
+    com_loss = F.smooth_l1_loss(prediction[:, :3], label[:, :3], beta=0.05, reduction="none").mean(dim=1) * com_w
+    ext_loss = F.smooth_l1_loss(prediction[:, 3:6], label[:, 3:6], beta=0.05, reduction="none").mean(dim=1)
+    empty_cup_w = torch.where(group == len(SHAPES), 2.0, 1.0)
+    visibility = F.binary_cross_entropy_with_logits(prediction[:, 6], visible, reduction="none") * empty_cup_w
+    return prediction, visibility + visible * (COM_LOSS_WEIGHT * com_loss + EXTENT_LOSS_WEIGHT * ext_loss)
 
 
 def _rate(mask):
@@ -192,18 +199,32 @@ def train(data_dir, checkpoint, epochs=1, batch_size=4, device="cpu", workers=0)
     data_dir, checkpoint, device = Path(data_dir), Path(checkpoint), torch.device(device)
     if checkpoint.resolve() == WARM_START.resolve():
         raise ValueError("Checkpoint output must differ from the wrist ball warm-start checkpoint")
+    if workers > 0:
+        soft, hard = resource.getrlimit(resource.RLIMIT_NOFILE)
+        target = min(4096, hard) if hard != resource.RLIM_INFINITY else 4096
+        if soft < target:
+            resource.setrlimit(resource.RLIMIT_NOFILE, (target, hard))
     torch.manual_seed(SEED)
     training = _WristDataset(data_dir / "train")
     validation = _WristDataset(data_dir / "val")
     train_loader = DataLoader(
         training, batch_size=batch_size, num_workers=workers, sampler=_ShardShuffle(training)
     )
-    val_loader = DataLoader(validation, batch_size=batch_size, num_workers=workers)
+    val_loader = DataLoader(
+        validation, batch_size=batch_size, num_workers=workers, persistent_workers=workers > 0,
+    )
     net = WristObjectNet()
     if WARM_START.is_file():
         net.load_wrist_ball_init(WARM_START)
     net = net.to(device=device, memory_format=torch.channels_last)
-    optimizer = torch.optim.AdamW(net.parameters(), lr=LEARNING_RATE)
+    optimizer = torch.optim.AdamW(net.parameters(), lr=LEARNING_RATE, weight_decay=1e-4)
+    scheduler = (
+        torch.optim.lr_scheduler.OneCycleLR(
+            optimizer, max_lr=LEARNING_RATE, total_steps=epochs * len(train_loader), pct_start=0.08,
+        )
+        if epochs >= 2
+        else None
+    )
     best_loss = float("inf")
     history = []
     for epoch in range(1, epochs + 1):
@@ -214,7 +235,10 @@ def train(data_dir, checkpoint, epochs=1, batch_size=4, device="cpu", workers=0)
             optimizer.zero_grad(set_to_none=True)
             _, loss = _forward(net, batch, device)
             loss.mean().backward()
+            torch.nn.utils.clip_grad_norm_(net.parameters(), 1.0)
             optimizer.step()
+            if scheduler is not None:
+                scheduler.step()
             train_loss += float(loss.detach().sum())
         metrics = _validate(net, val_loader, device)
         if not np.isfinite(metrics["val_loss"]):
@@ -224,6 +248,14 @@ def train(data_dir, checkpoint, epochs=1, batch_size=4, device="cpu", workers=0)
         if metrics["val_loss"] < best_loss:
             _export(net, checkpoint)
             best_loss = metrics["val_loss"]
+        sp = metrics["per_group"]["sphere"]
+        fmt = lambda v, s: "n/a" if v is None else format(v, s)  # noqa: E731
+        print(
+            f"epoch {epoch:2d}/{epochs} | train {metrics['train_loss']:.4f} val {metrics['val_loss']:.4f} "
+            f"| sphere vis {fmt(sp['visibility_accuracy'], '.3f')} com {fmt(sp['median_com_error_mm'], '.1f')}mm "
+            f"ext {fmt(sp['median_extent_mae_mm'], '.1f')}mm | bright_empty_fp {fmt(metrics['empty_bright_cup_fp_rate'], '.3f')}",
+            flush=True,
+        )
     return history
 
 

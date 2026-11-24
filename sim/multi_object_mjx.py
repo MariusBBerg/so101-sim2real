@@ -29,6 +29,8 @@ from sim.throw_model import BALL_RADIUS, CALIBRATION_DELTA_DEG, _mapping, grippe
 
 EMPTY_CUP_POSE = (1381, 2000, 2900, 1250, 2048, 3200)  # screened, open and level
 PRIV_DIM = R.PRIV_DIM + 10  # shape one-hot, extents, radius, mass, Cd
+# Exclude non-buffer Warp solver/linesearch iteration-limit flags (OverflowType.ITERATIONS=1<<9, LS_ITERATIONS=1<<10).
+_WARP_BUFFER_OVERFLOW_MASK = ~((1 << 9) | (1 << 10))
 
 
 class Frame(NamedTuple):
@@ -121,6 +123,7 @@ class Plant(E.PickupMJX):
         self.impl = impl
         self.mx = mjx.put_model(model, impl=impl)
         if impl == "warp":
+            self.mx = self.mx.replace(opt=self.mx.opt.replace(_impl=self.mx.opt._impl.replace(warn_overflow=0)))
             limits = dict(
                 naconmax=config.PICKUP_WARP_CONTACTS_PER_ENV * worlds,
                 naccdmax=config.PICKUP_WARP_CCD_PER_ENV * worlds,
@@ -668,7 +671,8 @@ class MultiObjectMJX(R.PickupRLMJX):
             "in_cup": in_cup,
             "carried": carried,
             "nudged_now": nudged_now,
-            "overflow": jnp.any(overflow != 0),
+            "overflow": jnp.any((overflow & _WARP_BUFFER_OVERFLOW_MASK) != 0),
+            "overflow_bits": jnp.bitwise_or.reduce(overflow),
             "terminated": success | lost,
             "truncated": timeout,
             "dropped_now": dropped,
