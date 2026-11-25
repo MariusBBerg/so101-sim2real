@@ -306,6 +306,8 @@ class MultiObjectMJX(R.PickupRLMJX):
         worlds=1,
         sensor_params=None,
         empty_probability=0.05,
+        min_extent_m=0.018,
+        timeout_penalty=False,
         **warp_buffers,
     ):
         if steps < 1 or post_seat_hold_steps < 0 or worlds < 1:
@@ -315,6 +317,9 @@ class MultiObjectMJX(R.PickupRLMJX):
         self.base = Plant(impl, worlds, warp_buffers)
         self.steps, self.post_seat_hold_steps = steps, post_seat_hold_steps
         self.empty_probability = empty_probability
+        # Step 7 run 2 options (defaults = run 1): the smallest object's longest extent, and whether a timeout ends with
+        # the lost penalty (run 2B: otherwise running out the clock is free and losing the object is not).
+        self.min_extent_m, self.timeout_penalty = min_extent_m, timeout_penalty
         self.drop_probability, self.drag_probability = drop_probability, drag_probability
         self.nudge_cfg = jnp.asarray([nudge_p, R.NUDGE_GEOMETRIC_SHARE, *R.NUDGE_ABOVE_M, *R.NUDGE_M], jnp.float32)
         self.P = jax.tree.map(jnp.asarray, S.load_params() if sensor_params is None else sensor_params)
@@ -353,7 +358,7 @@ class MultiObjectMJX(R.PickupRLMJX):
             start,
             0,
         )
-        return Draw(plant, sample_object(k[12], self.drag_probability), uniform(13, (0.0, 1.0)) < self.drop_probability)
+        return Draw(plant, sample_object(k[12], self.drag_probability, self.min_extent_m), uniform(13, (0.0, 1.0)) < self.drop_probability)
 
     def reset_from(self, draw, key, sev=None, nudge_cfg=None):
         cfg = self.nudge_cfg if nudge_cfg is None else nudge_cfg
@@ -534,6 +539,11 @@ class MultiObjectMJX(R.PickupRLMJX):
         angle = jax.random.uniform(key, (), minval=-jnp.pi, maxval=jnp.pi)
         direction = jnp.array([jnp.cos(angle), jnp.sin(angle)])
         drop = state.drop_planned & ~state.dropped & (seated | near) & (height > E.MILESTONE_HEIGHT_M)
+        # A drop lands within +-90 deg of the direction to the pickup zone's centre (Neon audit 2026-11-24: a fully
+        # random 9 cm jump could land behind the object, at the base or out of reach). Nudges keep any direction.
+        centre = b.from_ruler(b.axis + (0.005 * sum(E.ZONE_X_CM) + b.edge_x - b.axis[0]) * jnp.array([1.0, 0.0]))
+        inward = jnp.arctan2(centre[1] - ball[1], centre[0] - ball[0]) + angle / 2
+        direction = jnp.where(drop, jnp.array([jnp.cos(inward), jnp.sin(inward)]), direction)
         dist = jnp.where(drop, 0.09, state.nudge_dist)
         # Preserve orientation on a table nudge. Restore upright posture on a drop.
         moved = jnp.append(ball[:2] + dist * direction, jnp.where(drop, obj.z0 + 0.0005, ball[2]))
@@ -646,7 +656,7 @@ class MultiObjectMJX(R.PickupRLMJX):
         reward = reward + jnp.where(
             outcome == R.CODE["success"],
             E.SUCCESS_BONUS + remaining * E.MAX_STEP_REWARD,
-            jnp.where(outcome == R.CODE["lost"], E.FAILURE_REWARD, 0.0),
+            jnp.where((outcome == R.CODE["lost"]) | (self.timeout_penalty & timeout), E.FAILURE_REWARD, 0.0),
         )
         reward = reward * E.REWARD_SCALE
         env = E.State(

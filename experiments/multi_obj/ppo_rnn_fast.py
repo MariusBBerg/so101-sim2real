@@ -278,13 +278,28 @@ def train(env, sft_weights, cfg=None, seed=0, resume=None, checkpoint=None, log=
         history, warm, warming = saved["history"], saved["warm"], saved["warming"]
         if carry.h.shape[0] != engine.n:
             raise ValueError("checkpoint world count differs from configured envs")
+    preroll = c.get("norm_preroll_chunks", 0)
+    if resume is None and preroll > 0:
+        # Fit the frozen critic normalization over `preroll` chunks (>= one episode), not chunk 0 alone: all worlds
+        # start at step 0, so a first-chunk fit never sees lift, hold or done features (std clamped to 0.01, later
+        # inputs x100). These chunks are not used for updates; they also spread the worlds' episode phases.
+        privs = []
+        for _ in range(preroll):
+            key, kr = jax.random.split(key)
+            carry, traj, _ = engine.collect(carry, params, norm, kr, False)
+            privs.append(traj["priv"].reshape(-1, traj["priv"].shape[-1]))
+        privs = jnp.concatenate(privs)
+        norm = {"mean": privs.mean(0), "std": jnp.maximum(privs.std(0), 0.01)}
+        del privs
     for i in range(len(history), c["iterations"]):
         key, kr, ku = jax.random.split(key, 3)
-        carry, traj, norm = engine.collect(carry, params, norm, kr, i == 0)
+        carry, traj, norm = engine.collect(carry, params, norm, kr, i == 0 and not preroll)
         if bool(traj["overflow"].any()):
             raise OverflowError("Warp physics workspace overflow; increase the reported contact or solver buffer")
         err, avg = engine.replay_error(params["pi"], traj)
-        if not (float(err) < 1e-4 and float(avg) < 1e-5):
+        # The max error scales with 1/sigma (a 5-sigma draw at a small std amplifies fp32 differences); the mean
+        # catches real replay bugs. Both thresholds configurable, defaults unchanged.
+        if not (float(err) < c.get("replay_max", 1e-4) and float(avg) < c.get("replay_mean", 1e-5)):
             raise ArithmeticError(f"rollout log probability failed replay: max={float(err):g}, mean={float(avg):g}")
         ev = 1 - (traj["ret"] - traj["value"]).var() / (traj["ret"].var() + 1e-8)
         phase = "warmup" if warming else "ppo"
@@ -294,9 +309,12 @@ def train(env, sft_weights, cfg=None, seed=0, resume=None, checkpoint=None, log=
             warming = warm < c["critic_warmup_max"] and float(ev) < c["critic_warmup_ev"]
         else:
             j = i - warm
-            lr = np.interp(j / max(c["iterations"] - warm - 1, 1), [0, 1], c["lr"])
+            # A continuation restarts the LR schedule at lr_restart_at (Step 6 run 2 style); 0 = one schedule.
+            start = max(warm, c.get("lr_restart_at", 0))
+            lr = np.interp((i - start) / max(c["iterations"] - start - 1, 1), [0, 1], c["lr"])
             kl = np.interp(j / max(c["kl_decay_iterations"], 1), [0, 1], c["kl_coef"])
             params, opt, metrics = engine.update(params, opt, norm, traj, ku, lr, kl)
+            metrics["lr"] = lr
         active = traj["reward"].size
         metrics.update(
             explained_variance=ev,

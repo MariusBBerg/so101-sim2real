@@ -57,11 +57,12 @@ def make_object(shape_id, extent, aspect, mass, drag_coeff=0.0, torsional=0.005)
     return Object(shape_id, extents, radius, jnp.asarray(mass), jnp.asarray(drag_coeff), jnp.asarray(torsional))
 
 
-def sample_object(key, drag_probability):
+def sample_object(key, drag_probability, min_extent=0.018):
+    """min_extent: the smallest longest-extent (m); Step 7 run 2 uses 0.025 (the cup lip hides smaller objects)."""
     k, ukey = jax.random.split(key)
     u = jax.random.uniform(ukey, (6,))
     shape = jax.random.randint(k, (), 0, 4)
-    extent = 0.018 + (jnp.where(shape == 0, OPENING, 0.048) - 0.018) * u[0]
+    extent = min_extent + (jnp.where(shape == 0, OPENING, 0.048) - min_extent) * u[0]
     return make_object(
         shape,
         extent,

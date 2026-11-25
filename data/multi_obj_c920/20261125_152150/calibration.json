@@ -1,0 +1,28 @@
+{
+ "source": "ball + c920.pt",
+ "leave_one_out_cm": [
+  0.9326912816835133,
+  0.7431616991530239,
+  0.56479740981802,
+  0.6118784695732744,
+  4.569277597799289,
+  0.1267212761924432,
+  1.4361542642039768,
+  1.53906677577371,
+  0.4452289497771636,
+  0.44099407823439923
+ ],
+ "areas": [
+  "near left",
+  "far centre",
+  "near right",
+  "far right",
+  "far left",
+  "near centre",
+  "far right",
+  "near left",
+  "near right",
+  "far right"
+ ],
+ "ball_ckpt_sha256": "d0fa9bbd2d248df561fd5374ecd8822bfc0a14abf0523a9a8141666b809558bc"
+}

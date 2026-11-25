@@ -709,3 +709,97 @@ PICKUP_STEP6_REAL = {
     "max_pickup_steps": 240,                      # 8 s per attempt, as 5c-A / 5c-B (and the RL episode length)
     "allow_retry": True,                          # at most 1 retry, from v7_start
 }
+
+# Step 7 multi-object RL pickup (experiments/multi_obj/modal_ppo_multi.py; LAB_NOTES Step 7 pickup PRE-REGISTRATION).
+# Engine: experiments/multi_obj/ppo_rnn_fast.py on MultiObjectMJX(impl="warp", worlds=envs), env defaults (15 % drops,
+# 5 % empty-cup starts, 50 % nudges, 40-step hold). Warm start = the winner of the validation compare (sft vs ppo_run2).
+MULTI_OBJ_PPO = {
+    "envs": 1024, "chunk_steps": 32,
+    "iterations": 900,                    # 900 x 1024 x 32 = 29.5M env steps (~42 min at the bench's 11.8k steps/s)
+    "checkpoint_every": 75,               # resume point + validation eval (12 evals per run)
+    "val_seed": 3900,                     # validation: may steer choices (warm start, best checkpoint)
+    "gate_seed": 4900,                    # held-out: run once, after the checkpoint is chosen; never tuned on
+    "eval_per_cell": 64,                  # validation: 4 shapes x 4 arms (clean, empty_start, drop, nudge) x 64 = 1024
+    "gate_per_cell": 256,                 # held-out gate: x 256 = 4096 episodes (4 batches; Neon: 64 too noisy)
+    # Engine overrides of ppo_rnn_fast.CONFIG (Neon pre-training audit 2026-11-24, each checked in the code):
+    "engine": {
+        "norm_preroll_chunks": 8,         # fit the critic normalization over 256 steps, not chunk 0 (steps 0-31)
+        "bootstrap_timeout": False,       # the critic sees step_count / 240 and the episode really ends at 240
+        "kl_coef": (0.0, 0.0),            # no anchor to the warm start (as Step 6 run 2): it would pull the hold
+                                          # back toward ppo_run2's dumping
+        "critic_warmup_ev": 0.9,          # a longer critic warm-up (chunks are 7.5x shorter than Step 6's episodes)
+        "critic_warmup_max": 60,
+        "replay_max": 1e-2,               # max |logp error| scales with 1/sigma; the mean check (1e-5) stays
+    },
+    "warm_starts": {"sft": POLICY_DIR / "rl_pickup" / "sft.npz", "ppo_run2": POLICY_DIR / "rl_pickup" / "ppo_run2.npz"},
+}
+
+# Step 7 C920 object locator: empty-desk background difference (sim/table_locator.py; check:
+# experiments/multi_obj/c920_bgdiff_check.py, read-only; LAB_NOTES Step 7 PRE-REGISTRATION D).
+MULTI_OBJ_C920 = {
+    "dir": DATA_DIR / "multi_obj_c920",
+    "size": (640, 360),                        # the Step 6 C920 capture size (head_v4.pt uses the same frames)
+    # Homography from the BALL, no ruler (user, 2026-11-25): the 40 mm ball at >= 10 spread spots; the Step 6 ball net
+    # c920.pt (real median 1.0 cm) gives each spot's cm, the background difference its pixel centre.
+    "calib_ball_spots": 10,
+    "ball_ckpt": PICKUP_5CA_REAL["c920_ckpt"],
+    "ball_sha256": PICKUP_5CA_REAL["c920_sha256"],
+    "ball_diameter_cm": 4.0,                   # measured (sim/throw_model.BALL_RADIUS): the ruler-free scale check
+    # Attempt 2 (LAB_NOTES Step 7 D'): leave-one-out median 0.54 / max 1.86 cm; ball sizes +0.33 / +0.05 cm: PASS
+    "homography": DATA_DIR / "multi_obj_c920" / "20261125_153322" / "homography.json",
+    # Attempt 1's map (failed D' on leave-one-out max only), used ONLY to pick which blob is the ball during the next
+    # calibration (the user's moving shirt made ball-like blobs); never as a fit target.
+    "calib_prior_homography": DATA_DIR / "multi_obj_c920" / "20261125_152150" / "homography.json",
+    "calib_prior_radius_px": 45,               # the ball's blob centre must lie this close to the prior's prediction
+    "camera_cm": (THROW_4B_CAMERA_NOMINAL["x_cm"], THROW_4B_CAMERA_NOMINAL["y_cm"], THROW_4B_CAMERA_NOMINAL["z_cm"]),
+    "zone_margin_cm": 3.0,                     # the mask reaches this far beyond the 10-25 cm, +-35 deg pickup zone
+    "reference_frames": 5,
+    "empty_checks": 3,
+}
+
+# Step 7 real multi-object pick -> weigh -> throw (experiments/multi_obj/real_multi_pick_and_throw.py). Hardware rules
+# as Step 6. The actor stays None until the held-out sim gate (LAB_NOTES Step 7 C) passes: the runner refuses without it.
+MULTI_OBJ_REAL = {
+    "dir": DATA_DIR / "multi_obj_real",
+    "trials": 10,
+    # Run 2A-cont it 400 = outputs/multi_obj/multi_obj_run2A_cont/actor_it0400.npz. Gate C NOT met (held-out 4900:
+    # clean 87/73/66/80 %); used for DESCRIPTIVE real trials by user decision (LAB_NOTES Step 7, 2026-11-25).
+    "actor": POLICY_DIR / "multi_object_pickup" / "run2A_cont_it0400.npz",
+    "actor_sha256": "9e9b891084bc218d24c2e38b987a7677fe0f3f16780cfda0e37b84cbde0bad6d",
+    "wrist_obj_ckpt": POLICY_DIR / "multi_object_vision" / "wrist_obj.pt",
+    "wrist_obj_sha256": "2cfd5f72f5c911e2380f3e52221e1343537ea63bc67c3658f2b4effabaa58527",
+    "throw_policy": GPU_THROW_V7A_POLICY_DIR / "seed2.npz",
+    "throw_policy_sha256": "6ec2e19d27fedaf72b38af9b1cecf4f28335f75d7264f42fda15bf8d67191c70",
+    "known_ball_g": 28.5,                         # session tare for the throw's mass (LAB_NOTES Step 7 heft caveat)
+    "empty_threshold_g": 1.5,                     # paired mass minus the EMPTY-cup tare below this -> cup empty, no throw
+    "heft_torque_limit": 1000,
+    "extents_min_p": 0.5,                         # wrist_obj frames with p >= this give the object's size at handoff
+}
+
+# Step 7 PPO runs after run 1 (LAB_NOTES Step 7 runs 2A / 2B PRE-REGISTRATION). Each: env kwargs for MultiObjectMJX
+# (training, validation and gate alike) and engine overrides on top of MULTI_OBJ_PPO["engine"]. Run 1 = MULTI_OBJ_PPO.
+_STEP6_REGIME = {"chunk_steps": 240,             # full-episode BPTT and Step 6's update rate: 200 x 4 epochs x 4
+                 "iterations": 200,              # minibatches = 3,200 updates over 49 M steps (run 1: 14,400 / 29.5 M)
+                 "checkpoint_every": 20,
+                 "norm_preroll_chunks": 1,       # one chunk already spans an episode
+                 # A FIXED 15-iteration critic warm-up (EV target unreachable): an EV-gated exit could differ between 2A
+                 # and 2B (the timeout penalty changes the return variance) and confound them (Neon high review).
+                 "critic_warmup_ev": 1.01, "critic_warmup_max": 15,
+                 "replay_mean": 1e-4}            # 240-step unrolls accumulate more fp32 drift (run 1: ~2e-6 at 32)
+MULTI_OBJ_RUNS = {
+    "2A": {"env": {"post_seat_hold_steps": 0, "min_extent_m": 0.025, "timeout_penalty": False},
+           "engine": _STEP6_REGIME},
+    "2B": {"env": {"post_seat_hold_steps": 0, "min_extent_m": 0.025, "timeout_penalty": True},
+           "engine": _STEP6_REGIME},
+    # 2A continued (LAB_NOTES Step 7 run 2A-cont PRE-REGISTRATION): from 2A's final state (critic, Adam, normalization),
+    # +200 iterations with a fresh LR schedule over them, as Step 6 run 2 (1e-4 -> 2e-5; 2A ended at 2e-5).
+    "2A_cont": {"init_run": "multi_obj_run2A",
+                "env": {"post_seat_hold_steps": 0, "min_extent_m": 0.025, "timeout_penalty": False},
+                "engine": {**_STEP6_REGIME, "iterations": 400, "lr_restart_at": 200, "lr": (1e-4, 2e-5)}},
+    # 2A-cont + a 30-step post-seat hold (LAB_NOTES Step 7 run 2A-hold PRE-REGISTRATION): real trial 1 seated the ball,
+    # then the policy, never trained past a 10-step hold, tilted it out. Success = 40 held steps; val.json is NOT
+    # copied (measured at hold 0): it 400 is re-scored under hold 30 as the baseline.
+    "2A_hold": {"init_run": "multi_obj_run2A_cont", "copy_val": False,
+                "env": {"post_seat_hold_steps": 30, "min_extent_m": 0.025, "timeout_penalty": False},
+                "engine": {**_STEP6_REGIME, "iterations": 500, "lr_restart_at": 400, "lr": (1e-4, 2e-5)}},
+}

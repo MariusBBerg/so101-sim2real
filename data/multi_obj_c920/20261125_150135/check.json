@@ -1,0 +1,18 @@
+{
+ "time": "2026-11-25 15:01:39",
+ "settings": {
+  "dir": "/Users/Marius/Documents/Prosjekter/Robotics/data/multi_obj_c920",
+  "size": "(640, 360)",
+  "calib_ball_spots": "10",
+  "ball_ckpt": "/Users/Marius/Documents/Prosjekter/Robotics/policies/pickup_vision/c920.pt",
+  "ball_sha256": "d0fa9bbd2d248df561fd5374ecd8822bfc0a14abf0523a9a8141666b809558bc",
+  "ball_diameter_cm": "4.0",
+  "homography": "None",
+  "camera_cm": "(59.0, 0.0, 50.0)",
+  "zone_margin_cm": "3.0",
+  "reference_frames": "5",
+  "empty_checks": "3"
+ },
+ "empty": [],
+ "placements": []
+}

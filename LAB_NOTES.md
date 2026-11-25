@@ -2,6 +2,367 @@
 
 Prediction first, then result. Newest entry at the top.
 
+## 2026-11-25 — Step 7 CLOSED (paused by the user)
+
+Stopped after real trial 1 (entry below); no further runs. Pickup: 1 real trial, 0 handoffs, 0 throws. What is
+established, and the limits it ran into:
+- **Pickup policy** (run 2A-cont it 400): sim held-out 0.61, clean 87 / 73 / 66 / 80 % (sphere / box / cylinder /
+  capsule); gate C not met. On the real arm it seated the ball on its first try, but it was trained only up to a
+  10-step hold, so with no handoff it tilted the ball out. Untested fix: train with a post-seat hold (run 2A-hold,
+  cancelled before its first checkpoint).
+- **Handoff on the real arm**: neither trigger fired with the ball seated; the wrist net's confidence was 0.1–0.5
+  with the cup high and the wrist camera facing a bright wall (SeatedRule needs p ≥ 0.8).
+- **Heft**: one reading has about ±10 g uncertainty (session tares: empty 4.2 ± 10.1 g, the 28.5 g ball
+  38.4 ± 10.4 g). It separates the ball from empty, but not light objects; the 1.5 g occupancy threshold is
+  below the noise (an empty cup read OCCUPIED in trial 1).
+- **Throw solve**: a 15 g capsule-like object found no planned target in sim (refused); untested on the arm.
+- **C920 locator**: ball-calibrated map, rule D' PASS (leave-one-out 0.54 / 1.86 cm, ball size +0.33 / +0.05 cm).
+  The bowl must be outside the zone mask or in the reference.
+Kept: the code, the frozen actor `policies/multi_object_pickup/run2A_cont_it0400.npz`, and all real data in
+`data/multi_obj_*`. Removed locally (copies on the Modal volume `so101-gpu`, checked): the 1.4 GB perception set
+`outputs/multi_obj_perception/` (`multi_obj_perception/`) and `c920_obj.pt` (`multi_obj_vision/c920_obj_20261125_094138/`,
+same sha256).
+
+## 2026-11-25 — Step 7: real trial 1 (stopped after 1 / 10), then run 2A-hold PRE-REGISTRATION (last try)
+
+**CANCELLED (user, 2026-11-25 15:20 UTC): Step 7 is stopped.** Run 2A-hold was spawned at 15:17 UTC and cancelled
+~3 min later, before any checkpoint (no result). The Neon review was cancelled by the user before it answered
+(the critic was to be left un-re-warmed: my call, untested). Nothing below this paragraph was carried out except
+what it says; the runner fixes were not made (only `throw_solve.py` was changed: always all 4 shapes per solve,
+~37 s each on CPU, no recompile). What Step 7 leaves that works: the ball-calibrated C920 locator (D' PASS), and a
+GRU pickup policy that seated a ball on its first real try but has no trained behaviour after the 10-step hold.
+
+**Trial 1** (`data/multi_obj_real/20261125_155000/`, ball, sphere; stopped by the user after it): pickup attempt 1
+**seated the ball** (wrist frames k55–k153: ball in the cup; |rel| 1–10 mm). The cup was level and open (tilt ≤ 20°,
+jaw ≥ 2900, seat 24–32 cm up: pose ok) from k73 to k101, but no handoff fired:
+- learned trigger: done p peaked 0.57 at k69, while the jaw was still at 2749 (< 2900), and was ≤ 0.05 from k81;
+- SeatedRule (5 of 10, p ≥ 0.8): wrist_obj p was 0.12–0.51 in that window (the cup high, the wrist camera facing a
+  bright wall / window), so its wrist part held in 1 of 8 sampled steps.
+From k105 the policy tilted the cup steadily (21° → 63° at k160) with the ball still in it (p 0.9–0.99 at k137–153);
+the ball fell out around k165 (p → 0.02 at k170). Attempt 2 then chased a C920 "object" at (27.4, +2.8) that touches
+the zone edge, most likely the bowl's rim (bowl at 31.5, +4.7, placed after the reference). Heft then ran on an
+EMPTY cup (attempt-2 frames k60 / k120: no ball): 11.9 ± 10.8 g against the empty tare 4.2 ± 10.1 g, i.e. empty
+within noise; it was reported OCCUPIED (+7.7 g > the 1.5 g threshold, which sits far below the ±10 g noise).
+**My errors (reported here):** I first told the user the heft "cannot measure mass" (I assumed the ball was in the
+cup); wrong: the session tares (empty 4.2, ball 38.4 g, snr 3.7) separate the ball from empty by 34 g. I also told the
+user the bowl could go anywhere ≥ 28 cm; its rim reaches into the zone mask's margin. A third-party review relayed by
+the user found the heft error; its claim that SeatedRule needs 10 consecutive frames is wrong (5 of 10, `sim/pickup_rl.py:180`).
+Reading: the sim's 10-step success ends every episode at the first moment the handoff could fire, so the policy has no
+trained behaviour after it, and a missed trigger on the real arm turns into a slow dump.
+
+**Run 2A-hold** (user-approved, `config.MULTI_OBJ_RUNS["2A_hold"]`): continue `multi_obj_run2A_cont` from it 400,
++100 iterations, `post_seat_hold_steps` 30 (success = 40 consecutive held states; done label unchanged), LR
+1e-4 → 2e-5 over the 100. Validation seed 3900 re-scored under hold 30 for the warm start (it 0) and for it 400
+(the run's baseline; the old hold-0 numbers are not copied). No held-out gate (4900 is spent): this is validation only.
+**Prediction (mine):** it 400 at hold 30: score 0.50–0.58, trigger in success 70–80 %; best of it 420–500: score
+0.55–0.65, trigger in success 85–95 %, clean shapes within ±5 points of it 400 at hold 30.
+**Sim rule (to go to the real arm):** the best validation score among it 420–500 has clean success ≥ it 400's (hold 30)
+− 3 points AND trigger in success ≥ it 400's + 5 points. Otherwise multi-object pauses (no further run).
+**Runner fixes before real trials (no tuning on trial 1's numbers):** (1) the bowl's disc (head_v4 position, bowl
+radius + margin) is masked out of the C920 locator; (2) a pickup retry only when the C920 sees the object on the
+table at v7_start; (3) the throw solver precompiles the batch size it uses (trial 1 recompiled ~90 s mid-trial).
+SeatedRule and the occupancy threshold unchanged (changing them on n = 1 would be fitting to one trial).
+**Real stop rule:** 10 trials as pre-registered above (same mix, same predictions for pickup / end-to-end). If fewer
+than 5 / 10 reach a handoff with the object in the cup (user-observed), multi-object pauses and work returns to
+hardening single-object.
+
+## 2026-11-25 — Step 7: first real multi-object pick → weigh → throw, DESCRIPTIVE (PRE-REGISTRATION)
+
+**Not a gate.** Gate C was not met (entry below); the user chose a descriptive real-arm look before any sim
+redesign. Nothing here is tuned on the result: every model and setting is frozen by sha256 in config.
+**Frozen:** actor `policies/multi_object_pickup/run2A_cont_it0400.npz` (sha 9e9b8910…, = run 2A-cont it 400;
+numpy actor vs the JAX eval actor over 60 random steps: max action diff 5e-7, max p diff 3e-9); `wrist_obj.pt`;
+v7a `seed2.npz`; `head_v4.pt` (bowl); C920 locator with map `data/multi_obj_c920/20261125_153322/homography.json`
+(D' PASS). Runner `experiments/multi_obj/real_multi_pick_and_throw.py`, unchanged, `MULTI_OBJ_REAL["trials"]` 10.
+**Protocol:** 10 trials, one object each, placed by the user well inside the zone (~13–22 cm, not at the ±35°
+sides: D' showed edge-clipped blobs, and the runner rejects edge fixes). Suggested mix (the user may swap
+objects before the first trial; the shape class typed per trial is what counts): 3 rounded (ball, ping-pong,
+tomato-sized), 3 capsule-like (cream tube), 4 box / cylinder if available (chunky: width ≥ 22 mm, longest side
+2.5–4.8 cm). Heft = occupancy check plus mass for the throw solve (ball tare, LAB_NOTES heft caveat).
+At most one pickup retry, as in the runner. Outcomes per trial as typed by the user (pickup, end-to-end).
+**Prediction (mine):** sim held-out clean: sphere 87, box 73, cylinder 66, capsule 80 %; the moderate-noise
+half of validation scored ~9 points lower, and Step 6's ball went 8/10 end-to-end on the real arm. So:
+**pickup 5–8 / 10** (spheres best, cylinders worst); **end-to-end 3–6 / 10** (the throw was tuned for the
+28.5 g ball; much lighter or heavier objects may be refused by the solve or miss). Ping-pong (~2.7 g) is
+below the trained mass range (3–60 g): flagged, not excluded. Any wrong handoff (trigger with the cup empty)
+is reported separately; sim rate 11 % of fired.
+**What would change plans:** pickup ≤ 3 / 10 → the sim-to-real gap is the problem (look at the logs before any
+training); pickup ≥ 7 / 10 with cylinders failing → the sim cylinder weakness transfers, work there next.
+
+## 2026-11-25 — Step 7: held-out sim run of 2A-cont it 400, DESCRIPTIVE (PRE-REGISTRATION)
+
+User-approved protocol change: rule B was not met (entry below), but the user chose a descriptive real-arm look
+before a sim redesign. To have honest numbers to compare the real arm against (validation steered the checkpoint
+and the continuation, so it is optimistic), seed 4900 is run once on `multi_obj_run2A_cont` it 400 (256 per cell,
+4,096 episodes; the warm start `ppo_run2` on the same draws). **Not a GO/NO-GO:** rule C is reported, and it is
+expected to fail (cylinder). Seed 4900 is then spent: any later pickup policy gets a new held-out seed.
+**Prediction (mine):** score 0.55–0.60; clean sphere 78–86 %, box 72–80 %, cylinder 46–58 %, capsule 72–80 %;
+false handoffs 10–14 % of fired; ppo_run2 0.35–0.40.
+
+**Result (held-out 4900, run once; `outputs/multi_obj/ppo_multi_gate_4900_multi_obj_run2A_cont_it0400.json`;
+0 overflow):**
+
+| | score | clean | empty_start | drop | nudge | clean sph / box / cyl / cap | false / fired | empty_start false |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 2A-cont it 400 | 0.61 | 76 % | 65 % | 50 % | 53 % | 87 / 73 / 66 / 80 % | 11.2 % | 4.2 % |
+| ppo_run2 | 0.38 | 51 % | 20 % | 38 % | 42 % | 70 / 42 / 38 / 53 % | 30.1 % | 6.3 % |
+
+**Rule C (reported, not a decision): NOT met** (box, cylinder, capsule < 85 %; false handoffs 11 % > 5 %).
+**Predictions:** score 0.55–0.60 ✗ (0.61, just above); sphere ✗ (87, above), box ✓, cylinder ✗ (66, above 46–58),
+capsule ✓ (edge), false ✓, ppo_run2 ✓. Validation was not optimistic overall (0.605 vs 0.612). Cylinder 66 % at
+n 256 vs 53 % at n 64 on validation: the validation per-shape cells (SE ~6) were noisier than I treated them;
+the plateau verdict rests on the flat trend, which this does not overturn, but the cylinder gap is smaller than
+it looked (66 vs 80–87 %). Seed 4900 is now spent.
+
+### D' (replaces D; user, 2026-11-25: no ruler). C920 locator: background difference, homography from the ball
+Why not `c920_obj.pt` (the sim-trained object net, run `c920_obj_20261125_094138`): its sim validation median is
+2.06 cm (bowl 2.93 cm), 2× the Step 6 ball net's *real* 1.0 cm that the policy's sensor model is fitted to, and
+flat over its last epochs. Validation diagnostic: the moderate-noise half (both cameras ×2 bias) scores 9 points
+lower (clean cylinders 72 → 50 %, n 32 each).
+**Method** (`c920_bgdiff_check.py`, read-only, no bus): the 40 mm ball at ≥ 10 spots over all 6 zone areas (no
+ruler); per spot the frozen Step 6 `c920.pt` (sha checked) gives the ball's cm, the background difference its
+pixel centre; the cm is pushed down to the table along the camera ray (centre 2 cm up; without that the map is
+off by ~1.5 cm, `tests/test_table_locator.py`). Absolute accuracy is bounded by c920.pt's bias (real 1.0 cm
+median), not the 6 mm of rule D.
+**Use rule for the runner:** leave-one-out median ≤ 1.0 cm and max ≤ 2.5 cm; at ≥ 2 ball placements the locator's
+silhouette size within ±0.5 cm of the computed one (an oblique sphere shows a 4.6–5.0 cm ellipse, not 4.0: the
+ruler-free check of the map's scale); 0 blobs on 3 empty-desk frames; no placed object missed. Ruler error optional.
+**Prediction:** leave-one-out median 0.6–1.0 cm (synthetic test at c920.pt-like noise: 0.79, true map error
+0.3–0.4 cm); ball size within ±0.3 cm.
+**Result, attempt 1 (`data/multi_obj_c920/20261125_152150/`): FAIL.** Leave-one-out median 0.68 cm (predicted
+0.6–1.0, met) but max **4.57 cm** (> 2.5): spot 5 at (20.9, +14.0) cm was the only spot on the +y side beyond
+y = +8 (most spots at y −11 to −24), so leaving it out extrapolates; its in-fit residual is 0.28 cm. Likely a
+coverage gap, not label noise (not proven). Two spots were in front of the zone (x 2.7, 7.0 cm). The other checks
+pass: ball size −0.08 / +0.15 cm (prediction ±0.3, met), c920.pt vs locator 0.29 / 0.53 cm, 0 empty-desk blobs,
+none missed (cream tube found, 4.2 cm). Two bugs of mine before this run: the reference had no ball guard (user's
+first try had the ball in it), and calibration watched the whole frame, so the user's body made blobs; fixed by a
+ball-net check on the reference and a ball-like blob filter (round, solid, 150–5000 px, off the frame border).
+**Protocol change after seeing attempt 1 (logged as such):** ≥ 2 spots per area (≥ 12 total), then a fresh
+attempt 2 under the unchanged rule. Attempt 1's data stays as is.
+Attempt 2 try 1 (`20261125_152925`, aborted): the user's shirt at the top of the view still made a ball-like blob
+in most frames. Fix: attempt 1's map is used only to pick the blob nearest the ball net's spot (≤ 45 px), never as
+a fit target. On the two saved rejected frames it keeps only the ball; the prior's pixel was 24–32 px (~4 cm) off
+the blob, more than attempt 1's leave-one-out median suggests (camera nudged? c920.pt bias near x = 10 cm?). Open.
+**Attempt 2 (`20261125_153322`): FAIL as written**, on the ball-size check only. 12 spots, 2 per area;
+leave-one-out median 0.54 / max 1.86 cm (pass; the prediction 0.6–1.0 for the median was slightly pessimistic).
+Ball sizes +0.40 (inside ±0.5, outside the predicted ±0.3) and **−1.08 cm**: that placement sat on the zone mask's
+edge (`touches_zone_edge`, image p02: half the ball outside the mask, so the blob was clipped), a placement error
+rather than a scale error as far as I can tell. A 40 mm ping-pong ball (not part of the rule) gave +0.22 / 0.00 cm.
+4 of 8 placements touched the zone edge (the runner's `consistent` rejects such fixes: place objects well inside).
+Config now points at attempt 2's map; the ball-size check is rerun placements-only (calibration skipped) with the
+ball well inside the zone. Same rule, same map; a second try of one check, logged as such.
+
+## 2026-11-25 — Step 7: 2A / 2B diagnostic (validation), then run 2A-cont PRE-REGISTRATION
+
+**Diagnostic** (validation 3900 only; `modal_ppo_multi.py diag <run> 200 0,30`,
+`outputs/multi_obj/ppo_multi_diag_3900_multi_obj_run2A|2B.json`). New in `multi_eval.make_evaluate`, outputs only
+(outcomes unchanged): the done label's parts (in cup / near / tilt / height / jaw, from the privileged inputs; indices
+checked against `done_label`, held steps and step count, max error 1.5e-5) at the trigger's firing state and at
+the final state. Hold 0 = as trained and validated; hold 30 = 30 more held steps before success (Step 6's
+`gate1.py` ran 30 steps past success so the trigger could fire). 2A it 200 (2B alike):
+
+| | success | true fire among episodes with ≥ 10 held steps | false / fired | false: near, not seated / not near the cup |
+| --- | --- | --- | --- | --- |
+| hold 0 | 50 % | 48 % | 13 % | 25 / 12 |
+| hold 30 | 45 % | 75 % | 9 % | 28 / 11 |
+
+1. **Trigger recall 40–49 % was my measurement artefact**, confirmed: true fires come at held step 9–10 (median),
+   i.e. right when a hold-0 episode ends. With room to fire, recall is 75 %.
+2. **No seated-label bug found.** Two thirds of the false fires have the object near (median 20 mm from the seat
+   point, which for tall objects is not their rest point) but not seated; 25 % of those episodes succeed later.
+   Ambiguous, but at most ~2.5 % of episodes; it does not decide rule B.
+3. **Timeouts are not "in the cup but rejected":** at the final step 85–90 % of timeouts have the object neither in
+   nor near the cup (≤ 4 % seated). The policy fails to get it in.
+4. **Cylinders, by width (narrow side), all arms, 2A:** 13–22 mm 21 %, 22–30 mm 43 %, 30–38 mm 57 %, ≥ 38 mm 50 %
+   (clean only: 43 / 57 / 75 / 71 %, n 14–23). Slender sticks are worst, but wide cylinders are also below spheres
+   and capsules. Boxes: 30–33 mm wide (diagonal ≈ the 46 mm opening) 41 %, below 22–30 mm (60 %). Capsules and
+   spheres ≥ 30 mm: 58–68 % over all arms, 88–100 % clean. Reading: flat-sided objects and slender sticks fail,
+   mostly as timeouts with the object outside the cup; the actor gets no size or shape input.
+
+**Run 2A-cont PRE-REGISTRATION** (user-approved conditional on the diagnostic: no env / seated bug → continue 2A;
+2B dropped, equal within noise and the reward stays unchanged). `config.MULTI_OBJ_RUNS["2A_cont"]`: from 2A's final
+state (actor, critic, Adam, normalization), iterations 200 → 400, same env and engine as 2A, a fresh LR schedule
+1e-4 → 2e-5 over the 200 new iterations (`ppo_rnn_fast` `lr_restart_at`; Step 6 run 2 did the same; the user
+proposed 5e-5 → 1e-5 "as Step 6 run 2", but run 2 used 1e-4 → 2e-5, `config.py` RL_PICKUP_RUNS[2]). Validation
+every 20 iterations, unchanged eval (hold 0) and **unchanged rule B**; the gate (C, seed 4900) only if a checkpoint
+qualifies.
+**Prediction (mine):** best score 0.53–0.60; clean cylinder 55–70 %, box 70–80 %; **rule B not met** (cylinder < 80 %).
+**Decision rule:** rule B met → gate once. Else, if best score < 0.49 + 0.05 (≈ 2 SE of a score difference at 1,024
+episodes) or clean cylinder < 70 % → PPO on these inputs has plateaued: next is the 45-input actor with the object's
+extents (`sim/multi_object_vision.MultiObjectActorInputs`; real input from `wrist_obj.pt`), no further continuation.
+**Result 2A-cont (validation 3900; `outputs/multi_obj/multi_obj_run2A_cont/val.json`; healthy: EV ~0.86, replay
+mean 1.5e-6):**
+
+| it | score | clean sph / box / cyl / cap | empty_start | drop | nudge | false / fired | empty_start false |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 200 (2A) | 0.49 | 81 / 70 / 53 / 78 | 31 % | 51 % | 45 % | 11 % | – |
+| 300 | 0.60 | 84 / 75 / 58 / 73 | 57 % | 52 % | 57 % | 13 % | 6.6 % |
+| 400 | 0.61 | 84 / 80 / 53 / 78 | 64 % | 48 % | 56 % | 11 % | 4.3 % |
+
+Score rose to 0.60 by it 300, then flat (0.59–0.61); clean cylinder flat at 47–59 % throughout (± ~6 at n 64).
+**Prediction:** score 0.53–0.60 ✓ (0.61, at the edge); cylinder 55–70 % ✗ (53 %); box 70–80 % ✓; rule B not met ✓.
+**Rule B: no checkpoint qualifies** (best = it 400, flagged) → no gate. **Decision rule: plateau** (cylinder < 70 %).
+**Amendment before acting on it (a Gemini review relayed by the user, which I accept):** the registered next step "extents into the
+actor" cannot separate a cylinder from a capsule of the same extents (capsules 78 %, cylinders 53 %), so extents
+alone is not expected to fix the cylinder gap; the next step is open (shape-aware input or grasp, or a descriptive
+real-arm look first). Own process error: I cancelled this run as "hung" at it ~285 after misreading the container's
+UTC log times as CET (it was running); resumed from the it 280 checkpoint with the same RNG state, ~12 min A10G lost.
+**C920 (user, 2026-11-25):** no manual homography; the locator will be the sim-trained `C920ObjectEstimator`
+(`modal_c920_obj.py`), once the pickup looks on track. Its real-camera error is unmeasured.
+
+## 2026-11-24 — Step 7 runs 2A / 2B PRE-REGISTRATION (parallel, one factor each)
+
+User-approved after the run-1 diagnostic (entry below). Settings `config.MULTI_OBJ_RUNS`; warm start `ppo_run2`.
+**Scope change, post-hoc (stated as such):** objects with longest extent ≥ 25 mm (cup-lip occlusion limit, known
+before run 1) and success after a 10-step hold (the real runner freezes the arm at the trigger). Validation (3900) and
+the gate (4900) use the same scope. Both runs: Step 6's update regime (240-step chunks = full-episode BPTT, 200
+iterations, 3,200 updates over 49 M steps, Step 6's critic warm-up), engine amendments of run 1 otherwise.
+- **2A:** reward unchanged. Tests: was run 1's recovery collapse the update rate?
+- **2B:** 2A + a timeout ends with `FAILURE_REWARD` (as a lost object). Tests: was it the free timeout?
+
+**Baseline** = `ppo_run2` on the same validation draws (logged as iteration 0 of each run; the diagnostic's estimate
+for this scope: ~0.38 over all arms, clean 0.53).
+**Collapse** (per run, at its best and its last checkpoint) = drop or empty_start success below baseline − 10 points.
+**Attribution rule:** 2A no collapse → the update rate was enough to explain it; 2A collapses and 2B does not → the
+free timeout; both collapse → neither alone; neither run beats baseline by 10 points on score → PPO on these inputs
+is not the lever (next: object size into the actor / sensor model), no third run without a new design.
+**Prediction (mine):** 2A does not collapse and ends at score 0.50–0.65; 2B has fewer timeouts than 2A and a score
+within ±5 points of 2A. Clean ≥ 85 % on every shape (rule C.1) is unlikely in either (box was 50 % at baseline).
+**Gate:** the better of 2A / 2B by rule B (validation only) goes to the held-out gate C once, unchanged rules, in the
+new scope. If neither qualifies under rule B, no gate.
+**Neon 4 (high) review of the run-2 diff (before the spawn; each checked in the code):** fixed — the EV-gated
+critic warm-up could exit at different iterations in 2A and 2B (the penalty changes the return variance) → a fixed
+15-iteration warm-up in both; replay mean-error threshold 1e-5 → 1e-4 for 240-step unrolls; `diag` now uses the
+run's env settings. Accepted — auto-reset is not Step 6's masked synchronous regime (each update sees ~2–3× more
+active steps than Step 6; vs run 1 it is still ~4.5× fewer updates per step, the tested factor); slender prisms can
+still be ~14 mm wide (same in both runs). Timeout penalty: fires only on timeouts and only in 2B (also my smoke test:
+2A 0, 2B −0.05 = FAILURE_REWARD × REWARD_SCALE). Note: that penalty is small next to the success bonus (~28 scaled),
+so 2B tests a small push.
+
+**Result 2A / 2B (validation 3900; `outputs/multi_obj/multi_obj_run2A|2B/val.json`; 200 iterations each, A10G, healthy:
+replay mean ≤ 2e-6, EV ~0.85):**
+
+| | score | clean | empty_start | drop | nudge | lost | timeout | clean sph / box / cyl / cap | false / fired |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| ppo_run2 (it 0) | 0.37 | 54 % | 20 % | 34 % | 40 % | 28 % | 34 % | – | – |
+| 2A it 200 | 0.49 | 71 % | 31 % | 51 % | 45 % | 23 % | 27 % | 81 / 70 / 53 / 78 % | 11 % |
+| 2B it 200 | 0.51 | 68 % | 44 % | 43 % | 47 % | 23 % | 26 % | 81 / 67 / 55 / 70 % | 14 % |
+
+**Attribution (rule above):** 2A does not collapse (drop 34 → 51 %, empty_start 20 → 31 %) → run 1's collapse is
+explained by the update rate; the timeout penalty adds nothing beyond noise (score +0.013). Both beat the baseline by
+> 10 points, so PPO is a lever. **Predictions:** 2A 0.50–0.65 → 0.49 (just below); 2B within ±5 of 2A ✓; fewer
+timeouts in 2B: 1 point, noise. **Rule B: no checkpoint qualifies** in either run (cylinder clean 53–55 %, false
+handoffs 11–14 % of fired) → **no gate**; seed 4900 untouched. Both curves still rising at 200 (false handoffs 26 → 11 %).
+Open measurement doubts (not yet checked): trigger recall 40–49 % may be an artefact of the 10-step hold (the episode
+ends at the 10th held step, the learned trigger needs 10 in a row); "false" handoffs may include objects in the cup
+that the privileged seated label rejects (as Step 6's 13–21 mm case).
+
+
+## 2026-11-24 — Step 7 run 1: NO-GO on validation (killed at ~450 / 900); size × hold diagnostic
+
+Pre-registration: the entry below (B). Run `multi_obj_run1` (warm start `ppo_run2`, engine as amended), A10G, healthy
+mechanics (critic EV 0.92–0.94, replay error ~2e-5, 0 overflow). Validation 3900 (`outputs/multi_obj/multi_obj_run1_val.json`):
+
+| it | score | clean | empty_start | drop | nudge | lost | timeout | false / fired |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 0 (ppo_run2) | 0.224 | – | – | – | – | 33 % | 44 % | – |
+| 150 | 0.221 | 38 % | 7 % | 19 % | 25 % | 29 % | 49 % | 22 % |
+| 300 | 0.158 | 38 % | 5 % | 3 % | 17 % | 25 % | 59 % | 18 % |
+| 450 | 0.145 | – | – | – | – | 25 % | 61 % | – |
+
+**Prediction B (best ≥ 0.75, clean ≥ 85 % per shape) wrong by far.** No checkpoint qualifies for rule B, so the
+held-out gate (C) is **not run**: it would spend seed 4900 on a known NO-GO. Killed at ~450 (user).
+
+**Diagnostic (validation only; `experiments/multi_obj/modal_ppo_multi.py diag`,
+`outputs/multi_obj/ppo_multi_diag_3900_multi_obj_run1.json`), clean arm by the object's longest extent:**
+
+| | < 25 mm (n 64) | 25–35 mm (n 82) | 35–49 mm (n 110) | spheres 35–49 mm (n 24) | all arms ≥ 25 mm |
+| --- | --- | --- | --- | --- | --- |
+| ppo_run2, hold 40 | 0 % | 24 % | 59 % | 96 % | 30 % |
+| ppo_run2, hold 10 | 2 % | 32 % | 68 % | 100 % | 38 % |
+| it 375, hold 40 | 9 % | 41 % | 56 % | 75 % | 20 % (drop 3 %, empty 5 %) |
+
+Reading (descriptive): (1) size dominates; ppo_run2 is at Step 6 level on ball-sized spheres and fails < 25 mm;
+(2) a 10-step hold adds 6–9 points, not the main lever; (3) training moved success from big spheres and the recovery
+arms (drop 21 → 2 %, empty 12 → 4 %) to small / non-sphere objects, while lost fell and timeouts rose: consistent
+with avoiding the lost penalty (a timeout has none) and/or with the 7.5× higher update rate per env step than Step 6
+(900 × 16 vs 200 × 16 updates over 29.5 M vs 49 M steps, at the same lr, no KL). Not separated yet.
+Neon flagged the update-rate scaling before the run (audit #8); I scaled only the critic warm-up. My miss.
+
+**Proposed run 2 (not yet approved): one factor** — Step 6's update regime (240-step chunks = full-episode BPTT,
+~200 iterations, 49 M steps), reward unchanged; task scope ≥ 25 mm objects and a 10-step hold (both post-hoc,
+justified independently: the cup-lip occlusion limit, and the real runner freezes the arm at the trigger).
+
+## 2026-11-24 — Step 7 Phase 2 PRE-REGISTRATION: multi-object RL pickup (sim), C920 background-diff locator
+
+Plan: `plans/step7_multi_object.md`. Written before the compare, the training run or any camera-check frame exists.
+
+**Phase 1 caveat, logged here because Phase 1 has no entry (descriptive, from `data/multi_obj_heft/20261124_152616/`):**
+raw paired heft minus true mass: ball +14.0, hair band +13.3, AirTag +14.4, plastic +14.0 g; **empty cup +4.7 g**. The
+scatter after a constant offset is ±0.4 g (slope ≈ 1.00), but that offset (~14 g) is fitted from the items' known
+weights. Tared with the empty cup, every item reads ~+9 g heavy (n = 1 empty wiggle; repeatability of the empty
+reading unknown). Occupancy (empty vs any item: ≥ 9.6 g apart) is supported; "±0.4 g after an empty-cup tare" is not.
+
+### A. Warm-start compare (validation seed 3900; may steer the choice)
+`experiments/multi_obj/modal_ppo_multi.py compare`: `sft.npz` and `ppo_run2.npz`, unchanged, on
+`experiments/multi_obj/multi_eval.py` (4 shapes × {clean, empty_start, drop, nudge} × 64 = 1024 episodes, severities
+alternating clean / moderate, deterministic actor, 240 steps, success = 10 + 30 held steps).
+**Rule:** warm start = the higher **score** (mean success over the 16 cells); a tie within 2 points → `ppo_run2`.
+**Prediction (mine):** `ppo_run2` wins. Both drop clearly below their Step 6 ball numbers because of the 40-step hold
+(Step 6 lesson: the policy dumped held balls when the handoff was slow) and the non-sphere shapes: `ppo_run2` score
+0.25–0.55, sphere/clean 50–90 %, box and cylinder lowest; `sft` 0.10–0.40.
+
+**Result A (`outputs/multi_obj/ppo_multi_compare_3900.json`, A10G, 0 overflow episodes): warm start = `ppo_run2`.**
+
+| | score | clean sphere / box / cylinder / capsule | empty_start | drop | nudge | false handoffs (of fired) | lost | timeout |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| `sft` | 0.03 | 23 / 5 / 8 / 11 % | 0 % | 0 % | 1 % | 785 / 817 (96 %) | 16 % | 81 % |
+| `ppo_run2` | **0.20** | 47 / 31 / 23 / 33 % | 10 % | 14 % | 21 % | 70 / 263 (27 %) | 33 % | 47 % |
+
+Prediction wrong on the low side for both (`ppo_run2` predicted 0.25–0.55, `sft` 0.10–0.40); sphere/clean 47 % just
+under the predicted 50–90 %. `sft` fires the handoff on 63 / 64 empty-cup starts in every shape (the raised, open,
+level cup looks "done" to it); `ppo_run2` loses the object (knocked out of the zone) in a third of the episodes.
+
+**AMENDMENT before any training data (Neon 4 pre-training audit, user-requested; each point checked in the code
+by me — agreement is not verification):**
+- *Fixed, engine* (`config.MULTI_OBJ_PPO["engine"]`, `ppo_rnn_fast.py`): the critic normalization was fitted on chunk 0
+  only (all worlds at steps 0–31: lift / hold / done features had std 0.01, later inputs ×100–400) → fitted over an
+  8-chunk pre-roll; timeouts were bootstrapped although the critic sees step_count / 240 → `bootstrap_timeout False`;
+  KL to the warm start 0.05 → **0** (as Step 6 run 2; it would pull the hold back toward ppo_run2's dumping); critic
+  warm-up until EV 0.9, max 60; replay max-error threshold 1e-4 → 1e-2 (scales with 1/σ; the 1e-5 mean check stays).
+- *Fixed, env* (`sim/multi_object_mjx.py`): a forced drop now lands within ±90° of the direction to the zone centre
+  (was any direction: could land at the base or out of reach).
+- *Fixed, my eval bug* (`multi_eval.py`): the env's own 5 % empty-cup starts leaked into the clean / drop / nudge cells
+  (~3 per cell). Result A above has this leak, in both policies alike; 0.20 vs 0.03 does not depend on it, so A is
+  not re-run. Validation and gate also shared the eval noise key; the key now depends on the seed.
+- *Accepted, not fixed:* 32-step truncated BPTT (shorter than the 40-step hold); a Warp overflow crash would replay
+  deterministically on resume.
+
+### B. Training run (one run; validation 3900 every 75 iterations)
+`config.MULTI_OBJ_PPO`: 900 iterations × 1024 worlds × 32 steps (29.5 M steps), ppo_rnn_fast defaults (Step 6's PPO
+settings with the amendment above; lr 1e-4 → 2e-5), env defaults (15 % drops, 5 % empty starts, 50 % nudges).
+**Best checkpoint (amended)** = the highest validation score among checkpoints with every clean shape ≥ 80 %, pooled
+false handoffs ≤ 5 % of fired and empty_start false handoffs ≤ 5 % of its episodes (none qualifies: the highest score,
+flagged).
+**Prediction:** best validation score ≥ 0.75; clean ≥ 85 % on every shape; best checkpoint in the last third.
+
+### C. Held-out gate (seed 4900, run ONCE, on the checkpoint chosen in B; the warm start on the same draws)
+GO for a real-arm test (all must hold). **Amended:** 256 episodes per cell (4096; Neon: at 64 per cell a true-88 %
+policy fails "≥ 85 % on all 4 shapes" ~2/3 of the time; at 256 one cell's standard error is ~2 points):
+1. clean success ≥ 85 % for **each** of the 4 shapes;
+2. pooled false handoffs ≤ 5 % of fired **and** empty_start false handoffs ≤ 5 % of its episodes **and** the learned
+   trigger fires in ≥ 80 % of successes (learned trigger only; the real runner adds SeatedRule);
+3. empty_start pooled ≥ 75 %, drop pooled ≥ 60 %, nudge pooled ≥ 70 %;
+4. score ≥ the warm start's score on the same draws + 10 points.
+NO-GO → back to the user; no tuning on 4900.
+
+### D. C920 background-diff locator, read-only camera check (light ceremony: a calibration)
+`experiments/multi_obj/c920_bgdiff_check.py` (no servo bus). Homography from a flat marker at ≥ 6 known cm points;
+then ≥ 10 placements of ≥ 4 chunky objects in the pickup zone (10–25 cm, ±35°), the true centre measured with the
+ruler. **Use rule for the runner:** median centre error ≤ 6 mm, max ≤ 15 mm, no blob on 3 empty-desk frames.
+**Prediction:** median 3–6 mm (the ruler itself ~2 mm; parallax and shadows add some); the "~2 mm" in the request is
+below what I expect from a 640×360 frame at ~60 cm (~1.5 mm per pixel).
+
 ## 2026-11-23 — Step 6 wrist.pt v3 PRE-REGISTRATION: bright backdrops behind the lift
 
 Agreed with the user (option B after session 6). `policies/pickup_vision/wrist.pt` (v2, sha256 `b4f3b50c…`) stays
