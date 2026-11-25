@@ -1,0 +1,25 @@
+{
+ "square_mm": 7.2,
+ "calib": "/Users/Marius/Documents/Prosjekter/Robotics/data/wrist_cam_calib/20261122_104703/calib.json",
+ "views": [
+  {
+   "file": "view_00.png",
+   "counts_before": {
+    "1": 1483,
+    "2": 1899,
+    "3": 2460,
+    "4": 2684,
+    "5": 2088,
+    "6": 2982
+   },
+   "counts_after": {
+    "1": 1483,
+    "2": 1899,
+    "3": 2460,
+    "4": 2684,
+    "5": 2088,
+    "6": 2982
+   }
+  }
+ ]
+}

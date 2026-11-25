@@ -4,3 +4,6 @@ __pycache__/
 .stop_teleop
 .DS_Store
 outputs/
+
+# MuJoCo crash/warning log written to the working directory
+MUJOCO_LOG.TXT

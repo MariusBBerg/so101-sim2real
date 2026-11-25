@@ -1,0 +1,9 @@
+23:05:35 Baseline (scripted grid, best per target with hindsight) ...
+23:11:46 Baseline: {"nominal": {"outcomes": {"landed": 100}, "median_error_cm": 3.01043342338273, "within_2cm": 0.24, "within_5cm": 0.81}, "randomized": {"outcomes": {"landed": 100}, "median_error_cm": 3.199687504684734, "within_2cm": 0.27, "within_5cm": 0.77}}
+23:11:51 Seed 0: training 10,000,000 steps
+01:29:22 Seed 0: {"nominal": {"outcomes": {"landed": 100}, "median_error_cm": 3.067952123913696, "within_2cm": 0.34, "within_5cm": 0.72}, "randomized": {"outcomes": {"landed": 99, "drop": 1}, "median_error_cm": 2.521214305754764, "within_2cm": 0.36, "within_5cm": 0.69}, "train_minutes": 137.5}
+01:29:25 Seed 1: training 10,000,000 steps
+03:51:34 Seed 1: {"nominal": {"outcomes": {"landed": 100}, "median_error_cm": 3.067952123913696, "within_2cm": 0.42, "within_5cm": 0.72}, "randomized": {"outcomes": {"landed": 99, "drop": 1}, "median_error_cm": 1.97877103321036, "within_2cm": 0.5, "within_5cm": 0.69}, "train_minutes": 142.2}
+03:51:36 Seed 2: training 10,000,000 steps
+06:13:57 Seed 2: {"nominal": {"outcomes": {"landed": 100}, "median_error_cm": 3.067952123913696, "within_2cm": 0.42, "within_5cm": 0.72}, "randomized": {"outcomes": {"landed": 99, "drop": 1}, "median_error_cm": 1.97877103321036, "within_2cm": 0.5, "within_5cm": 0.69}, "train_minutes": 142.3}
+06:13:57 Done.
