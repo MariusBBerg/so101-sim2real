@@ -39,6 +39,7 @@ image = (
     .add_local_file(REPO / "outputs" / "pickup_pinched_pool.npz", f"{REMOTE}/outputs/pickup_pinched_pool.npz")
     .add_local_file(REPO / "outputs" / "pickup_approached_pool.npz", f"{REMOTE}/outputs/pickup_approached_pool.npz")
     .add_local_file(REPO / "policies" / "rl_pickup" / "sensor_model.npz", f"{REMOTE}/policies/rl_pickup/sensor_model.npz")
+    .add_local_file(REPO / "policies" / "rl_pickup" / "sensor_model_run3.npz", f"{REMOTE}/policies/rl_pickup/sensor_model_run3.npz")
     .add_local_file(REPO / "policies" / "rl_pickup" / "sft.npz", f"{REMOTE}/policies/rl_pickup/sft.npz")
     .add_local_file(REPO / "outputs" / "rl_pickup" / "val3900_draws.npz",
                     f"{REMOTE}/outputs/rl_pickup/val3900_draws.npz")
@@ -52,19 +53,29 @@ def _setup():
     os.environ["XLA_PYTHON_CLIENT_PREALLOCATE"] = "false"   # Warp allocates outside JAX
     os.chdir(REMOTE)
     sys.path.insert(0, REMOTE)
+    import jax
+    jax.config.update("jax_default_matmul_precision", "highest")
 
 
-def _build(n_envs, nudge_quarters=False):
+def _build(n_envs, nudge_quarters=False, env_cfg=None):
     """(env, sft weights, eval episodes (seed 3900's 64 draws x n_envs / 64), eval severities, eval nudge flags).
     Without nudge_quarters: clean / moderate halves, no nudges (run 1). With: {clean, moderate} x {none, nudge}."""
     import jax.numpy as jnp
     import numpy as np
     import config
+    from sim import sensor_model as SM
     from sim.pickup_rl import load_actor
     from sim.pickup_rl_mjx import PickupRLMJX, episodes_from_draws
+    cfg = env_cfg or {}
+    kw = {}
+    for k in ("success_steps", "drop_p", "drop_cup_z_m", "hold_still_coef", "zone_angle_deg"):
+        if k in cfg:
+            kw[k] = cfg[k]
+    if cfg.get("sensor_model"):
+        kw["sensor_params"] = SM.load_params(config.POLICY_DIR / "rl_pickup" / cfg["sensor_model"])
     env = PickupRLMJX(impl="warp", steps=config.RL_PICKUP_PPO["episode_steps"],
                       naconmax=config.PICKUP_WARP_CONTACTS_PER_ENV * n_envs, njmax=config.PICKUP_WARP_NJMAX,
-                      naccdmax=config.PICKUP_WARP_CCD_PER_ENV * n_envs)
+                      naccdmax=config.PICKUP_WARP_CCD_PER_ENV * n_envs, **kw)
     draws = list(np.load(config.ROOT / "outputs" / "rl_pickup" / "val3900_draws.npz", allow_pickle=True)["draws"])
     tiled = [draws[i % len(draws)] for i in range(n_envs)]
     if nudge_quarters:
@@ -130,7 +141,7 @@ def train_remote(seed: int, run: str, settings: int = 1) -> dict:
     init = None
     if resume is None and T.get("init_run"):
         init = (pathlib.Path("/vol") / T["init_run"] / "checkpoint.pkl").read_bytes()
-    env, sft, eval_eps, eval_sev, eval_nudge = _build(T["envs"], nudge_quarters=T.get("eval_nudge", False))
+    env, sft, eval_eps, eval_sev, eval_nudge = _build(T["envs"], nudge_quarters=T.get("eval_nudge", False), env_cfg=T)
     log(f"settings {settings}: {config.RL_PICKUP_RUNS[settings]}")
     _, _, _, history = ppo_rnn.train(env, sft, seed=seed, eval_episodes=eval_eps, eval_sev=eval_sev,
                                      eval_nudge=eval_nudge, log=log, checkpoint=checkpoint, resume=resume, init=init)

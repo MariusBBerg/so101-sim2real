@@ -137,7 +137,7 @@ def make(env, n_envs, steps, sft_weights, eval_episodes=None, eval_sev=None, eva
     W_sft = {k: jnp.asarray(v) for k, v in sft_weights.items()}
     sft_log_std = float(T["log_std_init"])
     reset = jax.vmap(env.reset, in_axes=(0, None, None))
-    reset_eval = jax.vmap(env.reset_from, in_axes=(0, 0, 0, None))
+    reset_eval = jax.vmap(env.reset_from, in_axes=(0, 0, 0, None, None))
     no_nudge = jnp.zeros_like(env.nudge_cfg)
     step = jax.vmap(env.step)
 
@@ -314,7 +314,7 @@ def make(env, n_envs, steps, sft_weights, eval_episodes=None, eval_sev=None, eva
         """Deterministic: eval_episodes (a batched Episode of n_envs draws) at the severities eval_sev; no nudges,
         except the eval_nudge episodes (geometric: the seat within 7 cm above the resting ball, a 4 cm shove)."""
         k_reset, k_run = jax.random.split(key)
-        states = reset_eval(eval_episodes, jax.random.split(k_reset, n_envs), eval_sev, no_nudge)
+        states = reset_eval(eval_episodes, jax.random.split(k_reset, n_envs), eval_sev, no_nudge, 0.0)
         planned = jnp.zeros(n_envs, bool) if eval_nudge is None else eval_nudge
         states = states._replace(nudge_mode=jnp.where(planned, 1, 0).astype(jnp.int32),
                                  nudge_above=jnp.full(n_envs, EVAL_NUDGE_ABOVE_M), nudge_dist=jnp.full(n_envs, EVAL_NUDGE_M))
@@ -370,8 +370,14 @@ def train(env, sft_weights, seed=0, iterations=None, n_envs=None, steps=None, ev
         params = jax.tree.map(jnp.asarray, saved["params"])
         norm = jax.tree.map(jnp.asarray, saved["norm"])
         opt = jax.tree.map(jnp.asarray, saved["opt"])
-        phase = "ppo"
-        log(f"initialized from a checkpoint at its iteration {saved['iteration']} ({saved['phase']})")
+        if T.get("init_warmup", 0) > 0:
+            opt["pi"] = adam_init(params["pi"])
+            phase = "warmup"
+            log(f"initialized from a checkpoint at its iteration {saved['iteration']} ({saved['phase']}); "
+                f"critic warm-up for {T['init_warmup']} iterations")
+        else:
+            phase = "ppo"
+            log(f"initialized from a checkpoint at its iteration {saved['iteration']} ({saved['phase']})")
     if resume is not None:
         saved = pickle.loads(resume)
         params = jax.tree.map(jnp.asarray, saved["params"])
@@ -398,7 +404,9 @@ def train(env, sft_weights, seed=0, iterations=None, n_envs=None, steps=None, ev
             params, opt, losses = update_critic(params, opt, norm, traj, k_upd, T["critic_lr"])
             warm += 1
             ev = float(losses["explained_variance"])
-            if ev >= T["critic_warmup_ev"] or warm >= T["critic_warmup_max"]:
+            fixed_warm = T.get("init_warmup", 0)
+            done_warm = (warm >= fixed_warm) if fixed_warm > 0 else (ev >= T["critic_warmup_ev"] or warm >= T["critic_warmup_max"])
+            if done_warm:
                 phase = "ppo"          # the critic's Adam state carries over; the actor's starts fresh
                 log(f"critic warm-up done after {warm} iterations (explained variance {ev:.3f})")
         else:

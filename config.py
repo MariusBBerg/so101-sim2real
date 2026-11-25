@@ -388,6 +388,12 @@ THROW_BOWL_RICE_M = 0.035            # rice depth (not modelled in the sim; logg
 THROW_BOWL_AIM_TABLE = ((30.0, 32), (30.5, 32), (31.0, 32), (31.5, 32), (32.0, 33), (32.5, 33), (33.0, 33),
                         (33.5, 33), (34.0, 33), (34.5, 34), (35.0, 36), (35.5, 38), (36.0, 38), (36.5, 38),
                         (37.0, 38))
+# Rim-centered aim table (2026-11-25 audit of 32 real throws + bowl_check.json): uses the exact same 5 frozen
+# screened targets {32, 33, 34, 36, 38} in throw_4b_throws/plan.json, achieving 100 % sim bowl entry across real
+# throw biases from -1.5 cm to +0.5 cm (fixes short misses at 32.9 / 33.6 / 34.4 cm with zero risk of overshooting).
+THROW_BOWL_AIM_TABLE_RIM = ((30.0, 32), (30.5, 32), (31.0, 33), (31.5, 33), (32.0, 34), (32.5, 34), (33.0, 34),
+                            (33.5, 36), (34.0, 36), (34.5, 36), (35.0, 36), (35.5, 38), (36.0, 38), (36.5, 38),
+                            (37.0, 38))
 # Step 4a session (pre-registered in LAB_NOTES before any throw): 5 bowl places x 2 = 10 throws, the straight
 # one first. Bowl centres in cm from the base's front edge (x out, y + = LEFT seen from behind), rounded to
 # 0.5 cm for placing: P1 (33, 0) line 33.0 cm; P2/P5 (28, +-14) line 31.0 at +-24.6 deg; P3/P4 (32.5, -+16.5)
@@ -681,7 +687,14 @@ RL_PICKUP_RUNS = {
         "nudge_cfg_start": (0.7, 0.8, 0.03, 0.10, 0.015, 0.04),   # small shoves first: dense re-centering signal (user)
         "nudge_cfg": (0.7, 0.8, 0.03, 0.10, 0.03, 0.06),          # ... ramped to 3-6 cm
         "nudge_ramp_iterations": 45,
-        "eval_nudge": True},                      # validation quarters: {clean, moderate} x {none, geometric 4 cm}
+        "eval_nudge": True},                      # validation quarters: {clean, moderate} x {none, nudge}
+    # Run 3 (2026-11-25): from run 2's final state, fix post-pickup spilling/carelessness (40-step calm level hold,
+    # 1.33 s), add 15 % mid-lift drops (empty-lift guardrail), run-3 lift-blindness sensor model, and +-42 deg zone.
+    3: {"init_run": "rl_pickup_run2", "iterations": 110, "init_warmup": 10,
+        "lr": (8e-5, 1.5e-5), "kl_coef": (0.0, 0.0),
+        "nudge_cfg": (0.5, 0.8, 0.03, 0.10, 0.03, 0.06), "nudge_ramp_iterations": 1,
+        "eval_nudge": True, "sensor_model": "sensor_model_run3.npz",
+        "success_steps": 40, "drop_p": 0.15, "hold_still_coef": 0.25, "zone_angle_deg": 42.0},
 }
 
 # Step 6 real arm (experiments/rl_pickup/real_step6_pick_and_throw.py): the PPO GRU (sim final gate passed, LAB_NOTES
@@ -691,16 +704,17 @@ PICKUP_STEP6_REAL = {
     "trials": 10,
     "nudge_trials": 5,                            # descriptive bonus, after the 10: the user pokes the ball 3-5 cm
     "wrist_calib": PICKUP_5CA_REAL["wrist_calib"],
-    "actor": POLICY_DIR / "rl_pickup" / "ppo_run2.npz",
-    "actor_sha256": "d461ac49174f4895ff52d09c01957baaf1d93b922e4f55c26d6e1a2ad699d273",   # run 2, it 200
-    "wrist_ckpt": PICKUP_5CA_REAL["wrist_ckpt"],
-    "wrist_sha256": PICKUP_5CA_REAL["wrist_sha256"],
+    "actor": POLICY_DIR / "rl_pickup" / "ppo_run3.npz",
+    "actor_sha256": "589f94837f8bd4bb82c0eb9a76e7fecd2aeee5bbce666a2e8b9a2d9d732b272a",   # run 3, it 60 (40-step hold)
+    "wrist_ckpt": POLICY_DIR / "pickup_vision" / "wrist_v4.pt",
+    "wrist_sha256": "b23b5ea4ea4f6209285a6a23e2768d6bb0bfea8ba7f8cf4105e5ba30280c028b",   # HDR auto-exposure v4
     "c920_ckpt": PICKUP_5CA_REAL["c920_ckpt"],
     "c920_sha256": PICKUP_5CA_REAL["c920_sha256"],
     "throw_head": PICKUP_5CA_REAL["throw_head"],
     "throw_head_sha256": PICKUP_5CA_REAL["throw_head_sha256"],
     "throw_plan": PICKUP_5CA_REAL["throw_plan"],
     "throw_plan_sha256": PICKUP_5CA_REAL["throw_plan_sha256"],
+    "throw_aim_table": THROW_BOWL_AIM_TABLE_RIM,
     "pickup_torque_limit": PICKUP_TORQUE_LIMIT,   # 500 during pickup (register 48), verified by readback
     "throw_torque_limit": 1000,                   # restored (verified) before every throw
     "c920_every": 5,                              # a new C920 output every 5 steps (the sim gates' cadence)

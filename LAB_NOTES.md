@@ -2,6 +2,58 @@
 
 Prediction first, then result. Newest entry at the top.
 
+## 2026-11-25 — Step 6 hardening: HDR `wrist_v4.pt`, rim-centered aim table, and PPO Run 3 (`ppo_run3.npz`)
+
+Returned to single-object ball pick-and-throw (`experiments/rl_pickup/real_step6_pick_and_throw.py`) to fix the three
+real-arm bottlenecks observed across Step 6 and Step 7: bright-wall wrist dropouts, short throws at elevated bowl rim
+height, and post-pickup carelessness / spilling past the 10-step hold horizon. All frozen originals (`wrist.pt`,
+`ppo_run2.npz`, `sft.npz`, `c920.pt`, `head_v4.pt`, `plan.json`) remain untouched.
+
+1. **HDR wrist net `wrist_v4.pt`** (`experiments/rl_pickup/train_wrist_v4.py`, `tests/test_train_wrist_v4.py`, sha256
+   `b23b5ea4ea4f6209285a6a23e2768d6bb0bfea8ba7f8cf4105e5ba30280c028b`): fine-tuned from frozen `wrist.pt` (v2) for 12
+   epochs on existing `pickup_perception_v1` + `v3` shards (96k train / 8k val) with 70 % HDR auto-exposure
+   (`sim/auto_exposure.augment_wrist_general(..., bright_backdrop=True)`) + 30 % `augment_wrist`.
+   - Real-frame check (`wrist_v3_check`): bright-wall `seated-lift` rose `9/34 (26 %) -> 17/34 (50 %)`, `success-lift`
+     `42/62 (68 %)`, `0/25` empty Step 6 lift false positives (`1/2` on 5c-A ceiling bulb `k117`).
+   - CPU pixel gate (`gate1.py`, seed 3900, `ppo_run2.npz` + `wrist_v4.pt`): clean `32/32 (100 %)`, harsh `21/24 (88 %)`,
+     nudge `22/24 (92 %)`, drop `21/24 (88 %)`, `SeatedRule` false handoffs `0/77`.
+2. **Real session 1 (`data/pickup_step6_real/20261125_175931/`, `ppo_run2.npz` + `wrist_v4.pt` + first rim table):**
+   - 6 trials: **6/6 (100 %) pickups**, **5/6 handoffs**, **4/5 throws** (**4/6 E2E**), 0 empty false handoffs.
+   - Limits exposed by logs and photos: `T01` lifted cleanly then whipped downward past step 75 (`z 30 -> 25.5 cm`,
+     `pan -21 counts/step`) and lost the ball at handoff; `T05` and `T06_a1` spilled on fast lifts (cup empty in
+     `trial06_a1_wrist_lift_k070.jpg`); `T04` (`33.62 cm -> tgt 33`) missed short.
+3. **Rim-centered throw aim table (`config.THROW_BOWL_AIM_TABLE_RIM`) & post-freeze damping:**
+   - Re-optimized over `outputs/bowl_check.json` using the exact same 5 frozen screened targets `{32, 33, 34, 36, 38}`:
+     `31.0->33`, `32.0..33.0->34`, `33.5..35.0->36`, `35.5..37.0->38` (100 % sim entry on every row for real biases
+     `-1.5..+0.5 cm`). Added 0.25 s settle pause after freezing at `done` before `plan_level_handoff`.
+4. **Step 6 PPO Run 3 (`rl_pickup_run3`, Modal A10G, `config.RL_PICKUP_RUNS[3]`):**
+   - Warm-started from `rl_pickup_run2` (10-iter critic warm-up + 100 full 240-step BPTT PPO iters, 33.7 min,
+     `logp_replay_error = 0.000`). Trained with `success_steps = 40` (1.33 s continuous level hold), `hold_still_coef =
+     0.25`, `drop_p = 0.15` (mid-lift drops), `sensor_model_run3.npz` (lift blindness), and `zone_angle_deg = 42.0`.
+   - MJX validation (seed 3900, 40-step hold + Run 3 sensor model): `ppo_run2` baseline (it 10) `79.9 %` (`no_nudge
+     85.9 %`, `moderate 68.4 %`) -> `it 60` `89.6 %` (`no_nudge 96.7 %`, `moderate 82.6 %`, `false_handoff 1.7 %`).
+   - Seed 3900 CPU fine-cup pixel validation (`wrist_v4.pt`, 40-step hold, `n=104`): `it 60` (`98/104 = 94.2 %`, 1 false
+     handoff) beat `ppo_run2` (`93/104 = 89.4 %`, 5 false) and `it 70` (`96/104 = 92.3 %`, 3 false) -> selected `it 60`
+     as `policies/rl_pickup/ppo_run3.npz` (sha256 `589f94837f8bd4bb82c0eb9a76e7fecd2aeee5bbce666a2e8b9a2d9d732b272a`).
+   - **Held-out seed `4900` paired pixel gate (`wrist_v4.pt`, fine cup, 40-step hold, `n=160` each):**
+
+| Arm (held-out `4900`, `wrist_v4.pt` pixels) | `ppo_run2.npz` | `ppo_run3.npz` (`it 60`) |
+| --- | --- | --- |
+| `clean` (`n=64`) | 63 / 64 (98 %, 2 spills) | **63 / 64 (98 %, 0 spills)** |
+| `harsh` (`n=32`) | 28 / 32 (88 %, 2 spills) | **29 / 32 (91 %, 0 spills)** |
+| `nudge` (`n=32`) | 29 / 32 (91 %, 1 spill) | **31 / 32 (97 %, 0 spills)** |
+| `drop` (`n=32`) | 25 / 32 (78 %, 3 spills, 4 false) | **30 / 32 (94 %, 0 spills, 2 false)** |
+| **Total (`n=160`)** | **145 / 160 (90.6 %, 8 spills)** | **153 / 160 (95.6 %, 0 spills)** |
+
+5. **Real session 2 (`data/pickup_step6_real/20261125_200352/`, `ppo_run3.npz` + `wrist_v4.pt` + updated rim table):**
+   - **Main (10 trials):** **9/10 (90 %) pickups**, **9/9 (100 %) handoffs**, **8/9 (89 %) throws**, **8/10 (80 %) E2E**
+     (8-in-a-row perfect streak T02–T09; every pickup succeeded on attempt 1 with 0 retries, including wide angles
+     `+39.4°` on T03 and `+40.7°` on T08; end cup tilts 2.2–6.9° on T02–T08).
+   - **Nudge (1 trial, T11):** **1/1 (100 %) E2E** (attempt 1, 204 steps, `end_tilt 3.0°`). Total: **9/11 (82 %) E2E**.
+   - **The 2 misses:** `T01` scooped the ball but bounced it over the rim during jaw opening (`trial01_a1_wrist_done.jpg`,
+     k221; 0 `wrist_v4.pt` false positives all session); `T10` threw short to a far-left corner bowl (`(28.4, +18.3) cm`
+     at `+31°`, `line 33.4 cm -> tgt 36`), consistent with edge-of-frame bowl distance underestimate.
+
 ## 2026-11-25 — Step 7 CLOSED (paused by the user)
 
 Stopped after real trial 1 (entry below); no further runs. Pickup: 1 real trial, 0 handoffs, 0 throws. What is

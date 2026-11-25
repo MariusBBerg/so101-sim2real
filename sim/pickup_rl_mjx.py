@@ -66,6 +66,8 @@ class RLState(NamedTuple):
     nudge_above: jax.Array       # () m (geometric)
     nudge_dist: jax.Array        # () m
     nudged: jax.Array            # () bool
+    drop_enabled: jax.Array      # () bool (run 3: mid-lift drop guardrail)
+    dropped: jax.Array           # () bool
     obs: jax.Array               # (42,) the actor inputs of the current state
     priv: jax.Array              # (72,)
     done_label: jax.Array        # () float
@@ -73,13 +75,22 @@ class RLState(NamedTuple):
 
 class PickupRLMJX:
     def __init__(self, impl="jax", steps=EPISODE_STEPS, sensor_params=None, lost_ends=True, nudge_p=NUDGE_P,
-                 **warp_buffers):
+                 success_steps=E.SUCCESS_STEPS, drop_p=0.0, drop_cup_z_m=0.15, hold_still_coef=0.0,
+                 zone_angle_deg=None, **warp_buffers):
         """lost_ends=False: a lost ball does not end the episode (as PickupCPU with end_on_knock=False).
-        nudge_p: share of nudged episodes (training); 0 for evaluation and parity checks against unnudged CPU runs."""
+        nudge_p: share of nudged episodes (training); 0 for evaluation and parity checks against unnudged CPU runs.
+        Run 3 optional overrides (default = run 1/2): success_steps (held steps for success), drop_p (share of episodes
+        where a carried ball is returned to the table past drop_cup_z_m), hold_still_coef (action/tilt stillness shaping
+        while held), zone_angle_deg (ball placement half-angle in sample_episode)."""
         self.base = PickupMJX(impl=impl, **warp_buffers)
         self.steps = steps
         self.lost_ends = lost_ends
         self.nudge_p = nudge_p
+        self.success_steps = int(success_steps)
+        self.drop_p = float(drop_p)
+        self.drop_cup_z_m = float(drop_cup_z_m)
+        self.hold_still_coef = float(hold_still_coef)
+        self.zone_angle_deg = None if zone_angle_deg is None else float(zone_angle_deg)
         # (p, geometric share, trigger height lo, hi, distance lo, hi): run 1's settings by default. reset() takes an
         # override, so a trainer can ramp it without recompiling (run 2).
         self.nudge_cfg = jnp.asarray([nudge_p, NUDGE_GEOMETRIC_SHARE, *NUDGE_ABOVE_M, *NUDGE_M], jnp.float32)
@@ -94,21 +105,28 @@ class PickupRLMJX:
     def sample_episode(self, key):
         """PickupMJX's randomization with the start at v7_start + jitter, the ball on the table (kind 0)."""
         b = self.base
-        k_ep, k_jit, k_lift, k_bias = jax.random.split(key, 4)
+        k_ep, k_jit, k_lift, k_bias, k_x, k_ang = jax.random.split(key, 6)
         e = b.sample_episode(k_ep, 1.0)
+        ball_xy = e.ball_xy
+        if self.zone_angle_deg is not None:
+            x_edge = jax.random.uniform(k_x, (), minval=E.ZONE_X_CM[0], maxval=E.ZONE_X_CM[1]) / 100
+            angle = jnp.radians(jax.random.uniform(k_ang, (), minval=-self.zone_angle_deg, maxval=self.zone_angle_deg))
+            r = x_edge + b.edge_x - b.axis[0]
+            ball_xy = b.from_ruler(b.axis + r * jnp.stack([jnp.cos(angle), jnp.sin(angle)]))
         jitter = jax.random.uniform(k_jit, (6,), minval=-1.0, maxval=1.0) * jnp.asarray(E.START_JITTER, float)
         start = jnp.clip(self.v7 + jitter, b.low, b.high)
         lift = jnp.radians(jax.random.uniform(k_lift, (), minval=E.LIFT_OFFSET_DEG[0], maxval=E.LIFT_OFFSET_DEG[1]))
-        return e._replace(start=start, target=start, kind=jnp.array(0, jnp.int32), lift_offset=lift,
+        return e._replace(ball_xy=ball_xy, start=start, target=start, kind=jnp.array(0, jnp.int32), lift_offset=lift,
                           ball_bias=jax.random.normal(k_bias, (2,)) * E.BALL_BIAS_M)
 
-    def reset(self, key, sev=None, nudge_cfg=None):
+    def reset(self, key, sev=None, nudge_cfg=None, drop_p=None):
         k_ep, k_rest = jax.random.split(key)
-        return self.reset_from(self.sample_episode(k_ep), k_rest, sev, nudge_cfg)
+        return self.reset_from(self.sample_episode(k_ep), k_rest, sev, nudge_cfg, drop_p)
 
-    def reset_from(self, episode, key, sev=None, nudge_cfg=None):
+    def reset_from(self, episode, key, sev=None, nudge_cfg=None, drop_p=None):
         """sev: None = drawn from SEVERITY_P, else a fixed index (evaluation). nudge_cfg: see __init__."""
         cfg = self.nudge_cfg if nudge_cfg is None else nudge_cfg
+        dp = self.drop_p if drop_p is None else drop_p
         b = self.base
         k = jax.random.split(key, 10)
         env_state, _ = b.reset_from(episode, k[0])
@@ -119,12 +137,14 @@ class PickupRLMJX:
                               jax.random.normal(k[3], (S.WRIST_EP_N,)))
         c920 = S.c920_reset(jnp, self.P, sev, jax.random.uniform(k[4], (S.C920_EP_U,)),
                             jax.random.normal(k[5], (S.C920_EP_N,)))
-        u = jax.random.uniform(k[6], (5,))
+        u = jax.random.uniform(k[6], (6,))
         mode = jnp.where(u[0] < cfg[0], jnp.where(u[1] < cfg[1], 1, 2), 0).astype(jnp.int32)
+        drop_enabled = u[5] < dp
         state = RLState(env=env_state, sensors=Sensors(wrist, c920), sev=sev, nudge_mode=mode,
                         nudge_step=jnp.floor(NUDGE_STEP[0] + u[2] * (NUDGE_STEP[1] - NUDGE_STEP[0])).astype(jnp.int32),
                         nudge_above=cfg[2] + u[3] * (cfg[3] - cfg[2]), nudge_dist=cfg[4] + u[4] * (cfg[5] - cfg[4]),
-                        nudged=jnp.array(False), obs=jnp.zeros(OBS_DIM, jnp.float32),
+                        nudged=jnp.array(False), drop_enabled=drop_enabled, dropped=jnp.array(False),
+                        obs=jnp.zeros(OBS_DIM, jnp.float32),
                         priv=jnp.zeros(PRIV_DIM, jnp.float32), done_label=jnp.array(0.0))
         return self.observe(state, k[7])
 
@@ -215,12 +235,34 @@ class PickupRLMJX:
                        seat_distance=jnp.where(now, new_distance, s.seat_distance))
         return s, now
 
+    def _maybe_drop(self, state):
+        """Run 3 empty-lift guardrail: in drop_p of episodes, when the cup first rises above drop_cup_z_m while
+        carrying the ball, return the ball to the table (matches gate1.py +drop)."""
+        b, s = self.base, state.env
+        d = s.data
+        rot = d.xmat[b.cup_body]
+        seat = d.xpos[b.cup_body] + rot @ b.rest
+        ball = d.xpos[b.ball_body]
+        carrying = jnp.linalg.norm(ball - seat) < E.NEAR_SEAT_M
+        now = state.drop_enabled & ~state.dropped & (d.xpos[b.cup_body][2] > self.drop_cup_z_m) & carrying
+        reset_pos = jnp.concatenate([s.episode.ball_xy, jnp.array([BALL_RADIUS + 5e-4], jnp.float32)])
+        reset_quat = jnp.array([1.0, 0.0, 0.0, 0.0], jnp.float32)
+        qpos = d.qpos.at[b.ball_q:b.ball_q + 3].set(jnp.where(now, reset_pos, d.qpos[b.ball_q:b.ball_q + 3]))
+        qpos = qpos.at[b.ball_q + 3:b.ball_q + 7].set(jnp.where(now, reset_quat, qpos[b.ball_q + 3:b.ball_q + 7]))
+        qvel = d.qvel.at[b.ball_v:b.ball_v + 6].set(jnp.where(now, 0.0, d.qvel[b.ball_v:b.ball_v + 6]))
+        new_distance = jnp.minimum(jnp.linalg.norm(rot.T @ (reset_pos - d.xpos[b.cup_body]) - b.rest), E.PROGRESS_CLIP_M)
+        s = s._replace(data=d.replace(qpos=qpos, qvel=qvel),
+                       seat_distance=jnp.where(now, new_distance, s.seat_distance),
+                       held_steps=jnp.where(now, jnp.zeros((), jnp.int32), s.held_steps))
+        return s, now
+
     def step(self, state, action, key):
         """One 30 Hz step. action: 6 goal deltas (clipped to [-1, 1] here). Returns (state, reward, done, info)."""
         b = self.base
         k_nudge, k_obs = jax.random.split(key)
         action = jnp.clip(action, -1.0, 1.0)
         s, nudged_now = self._maybe_nudge(state, k_nudge)
+        s, dropped_now = self._maybe_drop(state._replace(env=s))
         e = s.episode
         proposed = jnp.clip(s.goal_counts + action * b.max_delta, b.low, b.high)
         refused = b.goal_unsafe(proposed)
@@ -256,7 +298,10 @@ class PickupRLMJX:
                   + E.MILESTONE_BONUS * milestone
                   - E.STALL_PENALTY * saturated - E.ACTION_RATE_PENALTY * jnp.mean((action - s.prev_action) ** 2)
                   - E.REFUSED_PENALTY * refused)
-        success = held_steps >= E.SUCCESS_STEPS
+        if self.hold_still_coef > 0.0:
+            tilt_frac = jnp.minimum(tilt / math.radians(E.SUCCESS_TILT_DEG), 1.0)
+            reward = reward - jnp.where(held, self.hold_still_coef * jnp.mean(action ** 2) + 0.15 * tilt_frac ** 2, 0.0)
+        success = held_steps >= self.success_steps
         cm = self._cm(ball[:2])
         angle = jnp.degrees(jnp.arctan2(cm[1], cm[0] + (self.base.edge_x - self.base.axis[0]) * 100))
         lost = ~carried & ((cm[0] > LOST_X_CM) | (jnp.abs(angle) > LOST_ANGLE_DEG) | (ball[2] < 0.0)) & self.lost_ends
@@ -270,9 +315,10 @@ class PickupRLMJX:
         env = E.State(data=data, servo=servo_state, episode=e, goal_counts=goal, prev_action=action, command=command,
                       step_count=step_count, held_steps=held_steps, outcome=outcome, seat_distance=distance,
                       milestone_paid=s.milestone_paid | milestone)
-        state = self.observe(state._replace(env=env, nudged=state.nudged | nudged_now), k_obs)
+        state = self.observe(state._replace(env=env, nudged=state.nudged | nudged_now,
+                                            dropped=state.dropped | dropped_now), k_obs)
         info = {"outcome": outcome, "refused": refused, "in_cup": in_cup, "carried": carried, "nudged_now": nudged_now,
-                "saturated": saturated, "height": height}
+                "dropped_now": dropped_now, "saturated": saturated, "height": height}
         return state, reward, outcome != 0, info
 
 

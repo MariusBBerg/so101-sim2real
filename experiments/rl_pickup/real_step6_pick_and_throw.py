@@ -73,8 +73,8 @@ TORQUE_LIMIT_REG = 48
 
 def verify_frozen_models():
     checks = [
-        (S["actor"], S["actor_sha256"], "ppo_run2.npz"),
-        (S["wrist_ckpt"], S["wrist_sha256"], "wrist.pt"),
+        (S["actor"], S["actor_sha256"], S["actor"].name),
+        (S["wrist_ckpt"], S["wrist_sha256"], S["wrist_ckpt"].name),
         (S["c920_ckpt"], S["c920_sha256"], "c920.pt"),
         (S["throw_head"], S["throw_head_sha256"], "head_v4.pt"),
         (S["throw_plan"], S["throw_plan_sha256"], "throw plan.json"),
@@ -194,6 +194,7 @@ def run_actor_attempt(bus, wrist_cap, map1, map2, c920_worker, policy, cup_kin, 
             succeeded = True
             if und is not None:
                 cv2.imwrite(str(folder / f"{tag}_wrist_done.jpg"), und)
+            time.sleep(0.25)               # let arm/ball momentum damp at the frozen pose before handoff
             break
         rem = dt - (time.monotonic() - step_t0)
         if rem > 0:
@@ -347,7 +348,7 @@ def main():
                 throw_target = None
                 if not bowl_refused:
                     try:
-                        throw_target = int(policy_target_cm(bowl_aim["line_cm"]))
+                        throw_target = int(policy_target_cm(bowl_aim["line_cm"], table=S.get("throw_aim_table")))
                     except ValueError:
                         bowl_refused = True
                 print(f"  Bowl (head_v4): ({bx:.1f}, {by:+.1f}) cm p={bp:.2f} -> "

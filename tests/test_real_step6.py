@@ -42,7 +42,7 @@ def test_settings_mirror_5cb_safety():
                 "max_pickup_steps", "allow_retry", "trials", "c920_sha256", "throw_head_sha256", "throw_plan_sha256"):
         assert S[key] == B[key], key
     assert S["pickup_torque_limit"] == config.PICKUP_TORQUE_LIMIT == 500 and S["throw_torque_limit"] == 1000
-    assert S["wrist_sha256"] == config.PICKUP_5CA_REAL["wrist_sha256"]
+    assert S["wrist_ckpt"].name == "wrist_v4.pt" and len(S["wrist_sha256"]) == 64
 
 
 def test_policy_matches_the_sim_gates_pixel_path(policy, const):

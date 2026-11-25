@@ -45,7 +45,7 @@ WORKERS = 10
 _W = {}
 
 
-def _init(const, actor):
+def _init(const, actor, wrist_ckpt=WRIST_CKPT):
     warnings.filterwarnings("ignore", message=".*xFormers.*")
     import torch
     torch.set_num_threads(1)
@@ -63,7 +63,7 @@ def _init(const, actor):
     _W.update(const=const, env=env, inputs=ActorInputs(env.model, const["rest"]), actor=ActorNP(actor),
               sensor=SensorNP(), c920=None, wrist=None)
     _W["lazy"] = lambda: _W.update(c920=C920PickupEstimator(C920_CKPT, device="cpu"),
-                                   wrist=WristBallEstimator(WRIST_CKPT, device="cpu"))
+                                   wrist=WristBallEstimator(wrist_ckpt, device="cpu"))
 
 
 def run(args):
@@ -196,15 +196,15 @@ def _trigger_stats(rows, ok):
     return " | ".join(parts)
 
 
-def main(actor=ACTOR, arms=ARMS, seed=SEED):
+def main(actor=ACTOR, arms=ARMS, seed=SEED, wrist_ckpt=WRIST_CKPT):
     from experiments.pickup.teacher_cpu import make_job_data
     from sim.pickup_e2e import v7_episodes
     t0 = time.time()
     draws, const = make_job_data(seed=seed)
     episodes = v7_episodes(draws, seed)
-    print(f"Step 6 Gate 1: actor {actor} (seed {seed}, fine cup, v7_start)", flush=True)
+    print(f"Step 6 Gate 1: actor {actor}, wrist {wrist_ckpt} (seed {seed}, fine cup, v7_start)", flush=True)
     ok = {}
-    with get_context("spawn").Pool(WORKERS, initializer=_init, initargs=(const, str(actor))) as pool:
+    with get_context("spawn").Pool(WORKERS, initializer=_init, initargs=(const, str(actor), str(wrist_ckpt))) as pool:
         for name, source, level, n in arms:
             rows = pool.map(run, [(episodes[i], i, source, level, seed) for i in range(n)])
             ok[name] = np.array([r["outcome"] == "success" for r in rows])
