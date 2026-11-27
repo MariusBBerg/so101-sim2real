@@ -1,16 +1,15 @@
 # Step 6: SFT → asymmetric recurrent PPO pickup (one GRU replaces 5c-A's fusion + expert + IK + run8)
 
-**Status: DONE (2026-11-23).** Details and every deviation in LAB_NOTES (Step 6 entries).
-- **Sim, held-out seed 4900 (run once):** PPO (`policies/rl_pickup/ppo_run2.npz`) vs 5c-A on the same draws, frames and
-  nudges: clean 100 vs 78 %, harsh 94 vs 80 %, 4 cm nudge 98 vs 48 % (paired: 50 PPO-only wins vs 3 5c-A-only), median
-  74–76 vs 82–130 steps, 1.9 ms CPU. All pre-registered rules passed.
-- **Real arm (pre-registered OR-trigger test, sessions 6 + 7):** pickup 10 / 10, handoff 10 / 10, **end-to-end
-  8 / 10** (both misses short throws), 0 false handoffs, ~2.5 s pickups → GO. Caveats: a darker background on the right
-  from session 6 on; 4 of 11 balls outside the ±35° training zone; the handoff trigger (learned done head OR the seated
-  rule, `sim/pickup_rl.SeatedRule`) was designed after seeing data.
-- **Budget:** 2 of 3 PPO runs used (run 3 kept: no sim setup reproduced the real failure, so it had no target).
-  `wrist.pt` v2 stays frozen; v3 (bright-backdrop renders) failed its real-frame check and is unused.
-- **Lessons for the next step:**
+**Status: DONE (2026-11-23; hardened 2026-11-25).** Details and every deviation in LAB_NOTES (Step 6 entries).
+- **Initial close (2026-11-23, `ppo_run2.npz` + `wrist.pt` v2):**
+  - Sim, held-out seed 4900 (run once): PPO vs 5c-A on the same draws, frames and nudges: clean 100 vs 78 %, harsh 94 vs 80 %, 4 cm nudge 98 vs 48 % (paired: 50 PPO-only wins vs 3 5c-A-only), median 74–76 vs 82–130 steps, 1.9 ms CPU. All pre-registered rules passed.
+  - Real arm (pre-registered OR-trigger test, sessions 6 + 7): pickup 10 / 10, handoff 10 / 10, **end-to-end 8 / 10** (both misses short throws), 0 false handoffs, ~2.5 s pickups → GO.
+- **Hardening pass (2026-11-25, `ppo_run3.npz` + `wrist_v4.pt` + `THROW_BOWL_AIM_TABLE_RIM`, commit `bd9cc36`):**
+  - Directly addressed lessons 1 & 2 below: trained HDR auto-exposure wrist net `wrist_v4.pt` (bright-wall seated-lift 26 % → 50 %, 0/25 empty lift FPs), spent PPO Run 3 with 40-step continuous calm level hold (`hold_still_coef = 0.25`, `drop_p = 0.15`, `zone_angle_deg = 42°`, lift-blindness sensor model), and switched to rim-centered throw aim + 0.25 s post-freeze settle pause.
+  - Held-out seed 4900 paired pixel gate (`wrist_v4.pt`, fine cup, 40-step hold, `n=160`): **`ppo_run3.npz` 153 / 160 (95.6 %, 0 spills)** vs `ppo_run2.npz` 145 / 160 (90.6 %, 8 spills).
+  - Real arm (`data/pickup_step6_real/20261125_200352/`): **9 / 10 pickups, 9 / 9 handoffs, 8 / 9 throws, 8 / 10 main + 1 / 1 nudge = 9 / 11 (82 %) E2E** (8-in-a-row streak T02–T09, 0 retries needed, 0 `wrist_v4.pt` false positives; wide angles up to `+40.7°`). All frozen originals (`wrist.pt`, `ppo_run2.npz`, `sft.npz`, `c920.pt`, `head_v4.pt`, `plan.json`) remain untouched.
+- **Budget:** 3 of 3 PPO runs used (`ppo_run3.npz` selected from it 60).
+- **Lessons (verified in the 2026-11-25 hardening pass):**
   1. **Auto-exposure:** the remaining real failures sat in front of bright walls / a white page (failure frames median
      gray 132 vs 106 in successes). The webcam turns its exposure down, the ball goes grey; a fixed-exposure render
      does not show this (wrist v3 failed for this reason, untested hypothesis). Model the exposure, or lock it.

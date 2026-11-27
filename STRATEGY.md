@@ -80,12 +80,7 @@ prediction (≥ 50% with 0 min of real data) held. Not shown: that RL beats a si
 closed-loop controller (17/20; more precise, but with 3 clearance stops). **Next project: throwing
 a ball into a target, trained in sim only** (`plans/throw.md`).
 
-**Status (2026-11-23):** throwing done (v7a: 9/10 real throws into a moved bowl, aimed by vision). Step 5 (autonomous
-pick-and-throw) and **Step 6 done**: one GRU, trained only in sim (SFT on a scripted expert, then asymmetric recurrent
-PPO on MJX with a sensor model fitted to the real cameras), picked the loose ball 10/10 and completed pick-and-throw
-8/10 on the real arm (pre-registered), and beat the factorized expert stack in a held-out sim test (`plans/
-step6_rl_pickup.md`). The remaining real failures were perception in front of bright backgrounds, not the policy's
-grasp.
+**Status (2026-11-25):** Step 6 hardened and closed (`plans/step6_rl_pickup.md`): spent Run 3 (`ppo_run3.npz`, 40-step calm level hold, `zone_angle_deg = 42°`, lift-blindness sensor model), HDR auto-exposure wrist net (`wrist_v4.pt`), and rim-centered throw aim (`config.THROW_BOWL_AIM_TABLE_RIM`). Held-out seed 4900 pixel gate (40-step hold, `n=160`): **153/160 (95.6 %, 0 spills)** vs `ppo_run2` 145/160 (90.6 %, 8 spills). Real arm (`data/pickup_step6_real/20261125_200352/`): **8/10 main + 1/1 nudge = 9/11 (82 %) E2E**, 9/9 handoffs after pickup, 8-in-a-row streak, 0 retries, 0 wrist false positives. Step 7 (multi-object pick-weigh-throw, `plans/step7_multi_object.md`) paused after 1 real trial; high-arc throw RL (`v8`, passive open cup & cold-start jaw-pinch) tested and cancelled (physics viable with jaw pinch, but cold-start PPO failed to discover timed release). **Next direction:** automatic real-to-sim → zero-shot RL (directly testing the scalability half of the §2 thesis).
 
 | # | Stage | Exit criterion |
 | --- | --- | --- |
@@ -120,3 +115,5 @@ grasp.
 | 2026-11-18 | Next project: throwing a ball (sim-only RL, stock vs measured sim). | No feedback during flight, so sim accuracy matters most; a simple controller has no easy answer. Bouncing was already seen elsewhere. |
 | 2026-11-23 | Step 6 closed: SFT → asymmetric recurrent PPO GRU replaces 5c-A's fusion + expert + IK + RL grasp. | Held-out sim win on all pre-registered rules; real 10/10 pickups, 8/10 end-to-end. What the data supports: imitation alone plateaued (5c-B DAgger 72 % on 2900; SFT 70 % on 3900); RL post-training on the same inputs reached 100 % clean and 98 % nudge recovery (3900, CPU), the nudge skill only after targeted nudges (run 2). Not tested: pure RL from scratch under the same setup. |
 | 2026-11-23 | Run 3 not spent; wrist.pt v3 not adopted. | No sim setup reproduced the real lift failure, so run 3 had no target; v3 (bright-backdrop renders) failed its real-frame check. Lessons carried forward: model or lock the webcam's auto-exposure; train past the success step (hold until handoff); read measured, not commanded, jaw / pose in any rule; score sim checks like the real runner. |
+| 2026-11-25 | Step 7 (multi-object) paused; Step 6 hardened with `wrist_v4.pt`, `ppo_run3.npz`, and rim-centered aim. | Step 7 hit bright-wall dropouts, 10-step hold spills, and ±10 g heft noise on trial 1. Applying the Step 6 lessons directly fixed single-object: 0/160 spills in held-out 40-step sim gate (95.6 %) and 9/11 (82 %) E2E on the real arm with 0 retries and 9/9 handoffs. |
+| 2026-11-25 | High-arc throw (`v8`) cancelled; move on to automatic real-to-sim next. | Passive 9 mm cup stays flat (`rise ~0.3–0.4 cm`); jaw-pinch overhand whip works in sim (`~52 cm` apex) but cold-start PPO collapsed to `drop = 1.00`. Rather than sinking more runs into ball throwing, attack the core §2/§3.1 bottleneck: eliminating hand-modeled scenes and bespoke per-object vision nets via automatic real-to-sim. |
